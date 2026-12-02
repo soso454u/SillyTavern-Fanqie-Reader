@@ -52,16 +52,18 @@ export function element(tag, props = {}, children = []) {
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
   theme: [['纸页配色', 'theme'], ['细调颜色', 'customColors unified colors.paper colors.ink colors.canvas colors.panel colors.accent colors.quote']],
-  typography: [['文字与节奏', 'size leading paragraph letter'], ['书页留白', 'gutter width floorGap'], ['字体与段落', 'font customFont indent align separator']],
+  typography: [['文字与节奏', 'size leading paragraph font'], ['更多排版', 'letter gutter width floorGap indent align separator customFont']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions'], ['正文区分', 'userStyle']],
 };
-const modeNotes = { standard: '保留头像与消息操作', light: '居中章节 · 连贯书页', immersive: '全屏正文 · 点按唤出操作' };
+const modeNotes = { standard: '头像 · 消息操作', light: '章节 · 底部输入', immersive: '全屏 · 双击设置' };
+const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'];
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
   const note = text => element('p', { class: 'fq-note', text });
-  const group = (title, children = [], className = '') => element('section', { class: `fq-group ${className}` }, [element('h4', { text: title }), ...children]);
+  const folded = new Set(['细调颜色', '我的主题', '更多排版', '铺设方式', '我的图库']);
+  const group = (title, children = [], className = '') => element(folded.has(title) ? 'details' : 'section', { class: `fq-group ${folded.has(title) ? 'fq-disclosure' : ''} ${className}`, 'data-group': title }, [element(folded.has(title) ? 'summary' : 'h4', { text: title }), ...children]);
   const drawer = element('div', { id: 'fq-reader-drawer', class: 'drawer' });
   const toggle = element('div', { class: 'drawer-toggle drawer-header' }, [
     element('button', { type: 'button', class: 'drawer-icon fa-solid fa-book-open-reader fa-fw closedIcon', title: '书籍模式 · 外观与阅读', 'aria-label': '书籍模式 · 外观与阅读', 'aria-controls': 'fq-reader-panel', 'aria-expanded': 'false' }),
@@ -77,12 +79,12 @@ export function buildPanel(signal, onAction, onSetting) {
   }
   panel.append(tabs, ...Object.values(panes));
   for (const entries of Object.values(schema)) for (const [key, title, kind, unit = ''] of entries) {
-    const id = `fq-${key.replace('.', '-')}`, isChoice = ['theme', 'mode', 'method', 'animation', 'indent', 'align'].includes(key);
+    const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['theme', 'mode', 'method', 'animation', 'indent', 'align'].includes(key);
     const label = element(isChoice ? 'div' : 'label', { ...(isChoice ? { id: `${id}-label` } : { for: id }), text: title });
     let control;
     if (isChoice) {
       control = element('div', { id, class: `fq-choices fq-choices-${key}`, role: 'radiogroup', 'aria-labelledby': `${id}-label` }, kind.map(([value, text]) => {
-        const choice = element('button', { type: 'button', role: 'radio', 'aria-checked': 'false', tabindex: '-1', 'data-choice': key, 'data-value': value }, [element('span', { text })]);
+        const choice = element('button', { type: 'button', role: 'radio', 'aria-checked': 'false', tabindex: '-1', 'data-choice': key, 'data-value': value }, [element('span', { text: inlineChoice && value === 'auto' ? '自动' : text })]);
         if (key === 'mode') choice.append(element('small', { text: modeNotes[value] }));
         if (key === 'theme') choice.prepend(element('span', { class: `fq-swatch${value === 'auto' ? ' fq-swatch-auto' : ''}`, ...(PALETTES[value] ? { style: `--fq-swatch:${PALETTES[value][1]}` } : {}), 'aria-hidden': 'true' }));
         return choice;
@@ -94,10 +96,12 @@ export function buildPanel(signal, onAction, onSetting) {
     else control = element('input', { type: kind === 'check' ? 'checkbox' : kind, ...(kind === 'text' ? { maxlength: '100' } : {}) });
     control.id = id;
     if (!isChoice) control.dataset.setting = key;
-    fields[key] = element('div', { class: `fq-field${isChoice ? ' fq-choice-field' : ''}${kind === 'check' ? ' fq-switch-field' : ''}`, 'data-field': key }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: `恢复${title}默认值`, 'aria-label': `恢复${title}默认值`, text: '↺' })]);
+    fields[key] = element('div', { class: `fq-field${isChoice ? inlineChoice ? ' fq-inline-choice' : ' fq-choice-field' : ''}${kind === 'check' ? ' fq-switch-field' : ''}`, 'data-field': key }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: `恢复${title}默认值`, 'aria-label': `恢复${title}默认值`, text: '↺' })]);
   }
   for (const [tab, entries] of Object.entries(groups)) for (const [title, keys] of entries) {
-    panes[tab].append(group(title, keys.split(' ').map(key => fields[key]), tab === 'interface' ? 'fq-compact-group' : ''));
+    const content = keys.split(' ').filter(key => !key.startsWith('colors.')).map(key => fields[key]);
+    if (tab === 'theme' && title === '细调颜色') content.push(element('div', { class: 'fq-color-grid' }, keys.split(' ').filter(key => key.startsWith('colors.')).map(key => fields[key])));
+    panes[tab].append(group(title, content, tab === 'interface' ? 'fq-compact-group' : ''));
   }
   panes.theme.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
     element('input', { id: 'fq-theme-name', type: 'text', maxlength: '40', placeholder: '给主题起个名字', 'aria-label': '自定义主题名称' }), button('save-theme', '保存'),
@@ -119,11 +123,7 @@ export function buildPanel(signal, onAction, onSetting) {
     element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }),
   ]));
   panes.typography.append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
-  panes.reading.append(note('标准与轻阅读使用上下滑动。沉浸时点正文唤出操作，点笔打开输入；Esc 逐层收起，Alt+R 唤出顶栏。'), group('章节目录', [
-    element('input', { type: 'search', id: 'fq-search', placeholder: '搜索章节、角色或正文片段', 'aria-label': '搜索章节' }),
-    element('div', { class: 'fq-actions' }, [button('latest', '最新章节'), button('position', '上次位置'), button('bookmarks', '只看收藏')]),
-    element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }), element('div', { class: 'fq-actions fq-toc-paging' }, [button('toc-prev', '上一组'), element('span', { id: 'fq-toc-count' }), button('toc-next', '下一组')]),
-  ]));
+  panes.reading.append(note('沉浸：双击正文设置，点笔展开输入。'), group('章节目录', [button('directory', '打开章节目录')]));
   panes.interface.append(group('管理', [element('div', { class: 'fq-actions' }, [button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), note('恢复默认保留图库、主题库、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
@@ -135,7 +135,6 @@ export function buildPanel(signal, onAction, onSetting) {
     const btn = event.target.closest('button'); if (!btn) return;
     if (btn.dataset.tab) {
       for (const tab of tabs.children) { const selected = tab === btn; tab.setAttribute('aria-selected', selected); tab.tabIndex = selected ? 0 : -1; panes[tab.dataset.tab].hidden = !selected; }
-      if (btn.dataset.tab === 'reading') onAction('toc');
       if (btn.dataset.tab === 'background') onAction('images');
     }
     if (btn.dataset.choice) onSetting(btn.dataset.choice, btn.dataset.value);
@@ -155,19 +154,25 @@ export function buildPanel(signal, onAction, onSetting) {
 export function syncPanel(panel, state) {
   for (const input of panel.querySelectorAll('[data-setting]')) {
     const [key, sub] = input.dataset.setting.split('.'), value = sub ? state[key][sub] : state[key];
-    if (input.type === 'checkbox') input.checked = value; else input.value = value;
+    if (input.type === 'checkbox') { if (input.checked !== value) input.checked = value; } else if (input.value !== String(value)) input.value = value;
   }
   for (const button of panel.querySelectorAll('[data-choice]')) {
     const selected = state[button.dataset.choice] === button.dataset.value;
-    button.setAttribute('aria-checked', String(selected)); button.tabIndex = selected ? 0 : -1;
+    if (button.getAttribute('aria-checked') !== String(selected)) button.setAttribute('aria-checked', String(selected)); button.tabIndex = selected ? 0 : -1;
   }
   for (const output of panel.querySelectorAll('[data-output]')) output.value = `${state[output.dataset.output]} ${output.dataset.unit}`;
   for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === state.background));
   panel.querySelector('[data-field="customFont"]').hidden = state.font !== 'custom';
-  panel.querySelector('#fq-pane-reading .fq-group:nth-child(2)').hidden = state.mode !== 'immersive';
+  panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';
+  if (panel.fqCustomColors !== state.customColors) { panel.querySelector('[data-group="细调颜色"]').open = state.customColors; panel.fqCustomColors = state.customColors; }
+  if (state.font === 'custom' && panel.fqFont !== 'custom') panel.querySelector('[data-group="更多排版"]').open = true;
+  panel.fqFont = state.font;
   const saved = panel.querySelector('#fq-saved-themes'), selected = saved.value;
-  saved.replaceChildren(...state.themes.map((t, i) => element('option', { value: i, text: t.name })));
-  if (selected) saved.value = selected;
+  const names = JSON.stringify(state.themes.map(theme => theme.name));
+  if (saved.fqThemeNames !== names) {
+    saved.replaceChildren(...state.themes.map((t, i) => element('option', { value: i, text: t.name })));
+    if (selected) saved.value = selected; saved.fqThemeNames = names;
+  }
 }
 
 // 沉浸阅读的快捷设置：只呈现常用项，仍走同一个配置更新入口。
@@ -201,4 +206,28 @@ export function syncReadingSheet(sheet, state) {
   for (const output of sheet.querySelectorAll('[data-sheet-output]')) output.value = state[output.dataset.sheetOutput];
   for (const button of sheet.querySelectorAll('[data-sheet-choice]')) button.setAttribute('aria-pressed', String(state[button.dataset.sheetChoice] === button.dataset.value));
   sheet.querySelector('[data-sheet-action="night"]').textContent = state.theme === 'night' ? '日间' : '夜间';
+}
+
+
+// 目录与阅读设置分开，保留章节搜索、收藏和分组加载入口。
+export function buildDirectorySheet(signal, onAction) {
+  const button = (action, text, props = {}) => element('button', { type: 'button', 'data-action': action, text, ...props });
+  const sheet = element('section', { id: 'fq-directory-sheet', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fq-directory-heading' }, [
+    element('div', { class: 'fq-directory-handle', 'aria-hidden': 'true' }),
+    element('div', { class: 'fq-directory-heading' }, [element('h3', { id: 'fq-directory-heading', text: '章节目录' }), button('close-directory', '收起')]),
+    element('p', { id: 'fq-directory-story' }),
+    element('input', { type: 'search', id: 'fq-search', placeholder: '搜索章节、角色或正文片段', 'aria-label': '搜索章节' }),
+    element('div', { class: 'fq-directory-toolbar' }, [
+      element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' })]),
+      element('span', { id: 'fq-directory-total' }), button('toc-order', '倒序'),
+    ]),
+    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置')]),
+    element('p', { id: 'fq-directory-status', role: 'status', 'aria-live': 'polite' }),
+    element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }),
+    element('div', { class: 'fq-directory-paging' }, [button('toc-prev', '上一组'), element('span', { id: 'fq-toc-count' }), button('toc-next', '下一组')]),
+  ]);
+  sheet.addEventListener('click', event => {
+    const action = event.target.closest('[data-action]'); if (action) onAction(action.dataset.action);
+  }, { signal });
+  return sheet;
 }

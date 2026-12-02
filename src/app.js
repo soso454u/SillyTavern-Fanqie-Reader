@@ -5,7 +5,7 @@
 
 import { DEFAULTS, normalize, resolveColors, themeSnapshot } from './config.js';
 import { assetURL, imageStore, prepareImage } from './assets.js';
-import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, element } from './ui.js';
+import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element } from './ui.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
 
@@ -21,6 +21,7 @@ export class Reader {
   constructor(host) {
     this.host = host; this.state = normalize(host.load());
     this.active = false; this.tocOffset = 0; this.onlyBookmarks = false;
+    this.tocDescending = false;
     this.originalStyles = new Map(); this.originalAttributes = new Map(); this.urls = []; this.bgToken = 0;
     this.chatKey = this.getChatKey(); this.position = null;
   }
@@ -41,7 +42,7 @@ export class Reader {
     if (!this.originalStyles.has(node)) this.originalStyles.set(node, new Map());
     const map = this.originalStyles.get(node);
     if (!map.has(name)) map.set(name, [node.style.getPropertyValue(name), node.style.getPropertyPriority(name)]);
-    node.style.setProperty(name, value);
+    if (node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value);
     map.get(name)[2] = node.style.getPropertyValue(name);
     map.get(name)[3] = node.style.getPropertyPriority(name);
   }
@@ -50,7 +51,7 @@ export class Reader {
     const map = this.originalAttributes.get(node);
     if (!map.has(name)) map.set(name, [node.getAttribute(name), value]);
     else map.get(name)[1] = value;
-    if (value === null) node.removeAttribute(name); else node.setAttribute(name, value);
+    if (node.getAttribute(name) !== value) { if (value === null) node.removeAttribute(name); else node.setAttribute(name, value); }
   }
   async enable() {
     if (this.active) return;
@@ -111,6 +112,10 @@ export class Reader {
       } else this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
     });
     document.getElementById('sheld').append(this.readingSheet);
+    this.directoryBackdrop = element('button', { id: 'fq-directory-backdrop', type: 'button', hidden: '', 'aria-label': '关闭章节目录' });
+    this.directorySheet = buildDirectorySheet(signal, action => this.action(action).catch(error => this.notice(error.message)));
+    document.getElementById('sheld').append(this.directoryBackdrop, this.directorySheet);
+    this.directoryBackdrop.addEventListener('click', () => this.closeDirectory(), { signal });
     this.messageSelect = element('select', { id: 'fq-action-message', 'aria-label': '选择要操作的章节' });
     this.editMessageButton = readerButton('edit-message', '编辑', '编辑所选章节');
     this.moreMessageButton = readerButton('message-tools', '更多', '更多消息与阅读操作');
@@ -118,6 +123,7 @@ export class Reader {
     this.composerHead = element('div', { id: 'fq-composer-head' }, [this.messageSelect, element('div', {}, [this.editMessageButton, this.moreMessageButton, readerButton('close-compose', '收起')])]);
     this.messageTools = element('div', { id: 'fq-message-tools', hidden: '', 'aria-label': '消息与阅读操作' });
     document.getElementById('form_sheld')?.prepend(this.composerHead, this.messageTools);
+    this.observeDraft(signal);
     const onReaderAction = e => {
       const action = e.target.closest('[data-reader-action]')?.dataset.readerAction;
       if (action === 'more') { this.toggleReadingOptions(); return; }
@@ -144,7 +150,8 @@ export class Reader {
     document.addEventListener('click', e => { if (!this.controls.contains(e.target)) this.toggleReadingOptions(false); }, { signal });
     this.pager = new ViewportPager(chat, () => this.state, text => this.notice(text), signal);
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !this.messageTools.hidden) { this.messageTools.hidden = true; this.moreMessageButton.setAttribute('aria-expanded', 'false'); this.moreMessageButton.focus(); }
+      if (e.key === 'Escape' && !this.directorySheet.hidden) this.closeDirectory();
+      else if (e.key === 'Escape' && !this.messageTools.hidden) { this.messageTools.hidden = true; this.moreMessageButton.setAttribute('aria-expanded', 'false'); this.moreMessageButton.focus(); }
       else if (e.key === 'Escape' && document.body.hasAttribute('data-fq-composing')) this.compose(false);
       else if (e.key === 'Escape' && !this.readingOptions.hidden) { this.toggleReadingOptions(false); this.moreButton.focus(); }
       else if (e.key === 'Escape' && this.state.mode === 'immersive') {
@@ -153,14 +160,23 @@ export class Reader {
       }
       if (e.altKey && e.code === 'KeyR') { e.preventDefault(); this.reveal(!document.body.hasAttribute('data-fq-revealed')); }
     }, { signal });
-    let tap;
-    chat.addEventListener('pointerdown', e => { tap = { x: e.clientX, y: e.clientY, top: chat.scrollTop }; }, { signal, passive: true });
-    chat.addEventListener('click', e => {
-      if (this.state.mode !== 'immersive' || e.defaultPrevented || e.target.closest(complexSelector + ',.mes_button,.swipe_left,.swipe_right,.swipeRightBlock') || window.getSelection()?.isCollapsed === false) return;
-      if (tap && (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 12 || Math.abs(chat.scrollTop - tap.top) > 3)) return;
-      if (this.pager.active() && this.pager.edge(e)) return;
-      if (document.body.hasAttribute('data-fq-composing')) this.compose(false);
-      else this.showReaderTools(!document.body.hasAttribute('data-fq-tools'));
+    let tap, previousTap, lastTouchDouble = -Infinity;
+    const plainReadingTarget = event => this.state.mode === 'immersive' && !event.defaultPrevented &&
+      !event.target.closest(complexSelector + ',summary,label,[role="button"],[role="link"],[onclick],[data-action],.mes_button,.swipe_left,.swipe_right,.swipeRightBlock,.mes_text > div') &&
+      !(this.pager.active() && this.pager.edge(event));
+    const toggleQuickSettings = () => { const open = this.readingSheet.hidden; this.compose(false); this.showReaderTools(open); };
+    chat.addEventListener('pointerdown', event => { tap = { x: event.clientX, y: event.clientY, top: chat.scrollTop, time: performance.now(), selected: window.getSelection()?.isCollapsed === false }; }, { signal, passive: true });
+    chat.addEventListener('pointerup', event => {
+      if (event.pointerType !== 'touch' || !tap || !plainReadingTarget(event) || tap.selected || window.getSelection()?.isCollapsed === false || performance.now() - tap.time > 350 || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 12 || Math.abs(chat.scrollTop - tap.top) > 3) { previousTap = null; return; }
+      const now = performance.now();
+      if (previousTap && now - previousTap.time < 330 && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) < 24) {
+        previousTap = null; lastTouchDouble = now; toggleQuickSettings();
+      } else previousTap = { time: now, x: event.clientX, y: event.clientY };
+    }, { signal, passive: true });
+    chat.addEventListener('touchend', event => { if (performance.now() - lastTouchDouble < 80) event.preventDefault(); }, { signal, passive: false });
+    chat.addEventListener('dblclick', event => {
+      if (performance.now() - lastTouchDouble < 450 || !plainReadingTarget(event) || tap?.selected) return;
+      event.preventDefault(); event.stopPropagation(); window.getSelection()?.removeAllRanges(); toggleQuickSettings();
     }, { signal });
     const viewport = window.visualViewport;
     if (viewport) {
@@ -175,7 +191,8 @@ export class Reader {
       this.scrollFrame = requestAnimationFrame(() => {
         this.scrollFrame = 0; if (!this.active) return;
         this.updateBackgroundScroll();
-        if (this.pager.active()) { this.pager.onScroll(); this.updateControls(); }
+        if (this.pager.active()) this.pager.onScroll();
+        if (this.state.mode === 'immersive') this.updateControls();
         clearTimeout(this.positionTimer);
         this.positionTimer = setTimeout(() => { this.capturePosition(); if (this.state.remember) this.persist(); this.markCurrent(); }, 400);
       });
@@ -186,10 +203,10 @@ export class Reader {
         this.pager.fallback = true; chat.setAttribute('data-fq-page-fallback', ''); this.updateControls();
       }
     }, { signal });
-    ui.panel.querySelector('#fq-search').addEventListener('input', () => {
+    this.directorySheet.querySelector('#fq-search').addEventListener('input', () => {
       clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => { this.tocOffset = 0; this.renderToc(); }, 180);
     }, { signal });
-    ui.panel.querySelector('#fq-toc').addEventListener('click', e => {
+    this.directorySheet.querySelector('#fq-toc').addEventListener('click', e => {
       const jump = e.target.closest('[data-jump]'); const bookmark = e.target.closest('[data-bookmark]');
       if (jump) this.jump(Number(jump.dataset.jump)).catch(err => this.notice(err.message));
       if (bookmark) {
@@ -206,12 +223,12 @@ export class Reader {
     this.resizeObserver.observe(chat); this.resizeObserver.observe(document.getElementById('sheld'));
     this.eventCleanup = [];
     this.onNative('CHAT_CHANGED', () => {
-      this.flush(); this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.pager.reset();
+      this.flush(); this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
       this.restorePosition(); this.queueLayout();
       if (this.tocVisible()) this.renderToc();
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
-      this.onNative(name, () => { this.queueLayout(); if (this.tocVisible()) this.renderToc(); });
+      this.onNative(name, () => { this.messageNodes = null; this.queueLayout(); if (this.tocVisible()) this.renderToc(); });
     }
     this.onNative('GENERATION_STARTED', (type, options, dryRun) => { if (!dryRun && type !== 'quiet') this.generating(true); });
     this.onNative('GENERATION_ENDED', () => this.generating(false));
@@ -232,7 +249,10 @@ export class Reader {
     eventSource.on(type, handler); this.eventCleanup.push(() => eventSource.removeListener(type, handler));
   }
   syncExpanded() { this.toggle?.querySelector('button').setAttribute('aria-expanded', String(this.panel.classList.contains('openDrawer'))); }
-  notice(text) { if (this.panel) this.panel.querySelector('#fq-status').textContent = text; }
+  notice(text) {
+    if (this.panel) this.panel.querySelector('#fq-status').textContent = text;
+    if (this.directorySheet) this.directorySheet.querySelector('#fq-directory-status').textContent = text;
+  }
   setting(key, value) {
     if (!this.active) return;
     const anchor = typographyKeys.has(key) ? this.anchor() : null;
@@ -268,15 +288,16 @@ export class Reader {
     const s = this.state; this.applyColors();
     const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? `"${s.customFont.replace(/["\\]/g, '')}", ${fonts.system}` : fonts[s.font] };
     for (const [name, value] of Object.entries(vars)) this.style(this.chat, `--fq-${name}`, String(value));
-    for (const node of [this.controls, this.readerTop]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(20px, 4vw, 56px)');
+    for (const node of [this.controls, this.readerTop]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(12px, 2vw, 24px)');
     const body = document.body;
     for (const key of ['mode', 'method', 'separator']) this.attribute(body, `data-fq-${key}`, s[key]);
     this.attribute(body, 'data-fq-user-style', s.userStyle);
     for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions']) {
-      const value = s[key] === 'auto' ? (s.mode === 'standard' || key === 'chapter') ? 'auto' : 'hide' : s[key];
+      const value = s[key] === 'auto' ? (s.mode === 'standard' || key === 'chapter' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
       this.attribute(body, `data-fq-${key}`, value);
     }
-    if (s.mode === 'standard' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }
+    if (s.mode !== 'immersive' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }
+    if (changed === 'mode') this.closeDirectory();
     if (!changed || ['background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
     syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s); this.updateControls(); this.queueLayout();
     if (changed === 'customImage') this.showCustomThumbnail().catch(e => this.notice(e.message));
@@ -318,6 +339,7 @@ export class Reader {
     layer.style.setProperty('--fq-bg-image', `url("${url}")`); this.updateBackgroundScroll();
   }
   updateBackgroundScroll() {
+    if (this.state.attachment !== 'scroll' || ['none', 'native'].includes(this.state.background)) return;
     const y = this.state.attachment === 'scroll' ? `${-this.chat.scrollTop}px` : '50%';
     this.readingBg.style.setProperty('--fq-bg-y', y); this.globalBg.style.setProperty('--fq-bg-y', y);
   }
@@ -337,17 +359,40 @@ export class Reader {
     this.attribute(document.body, 'data-fq-tools', value ? '' : null);
     this.sheetAnimation?.cancel(); this.readingSheet.hidden = !value;
     if (value) {
+      this.closeDirectory();
       syncReadingSheet(this.readingSheet, this.state);
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.sheetAnimation = this.readingSheet.animate([{ transform: 'translate(-50%, 24px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 180, easing: 'ease-out' });
       this.readingSheet.querySelector('[data-sheet-action="close"]').focus({ preventScroll: true });
     } else { this.toggleReadingOptions(false); if (focusInside) this.penButton.focus({ preventScroll: true }); }
     this.updateControls();
   }
-  compose(value) {
+  observeDraft(signal) {
+    const input = document.getElementById('send_textarea'); if (!input) return;
+    const reveal = () => {
+      if (this.draftFrame || this.state.mode !== 'immersive') return;
+      this.draftFrame = requestAnimationFrame(() => {
+        this.draftFrame = 0;
+        if (this.active && this.state.mode === 'immersive' && !this.isGenerating && input.value.trim() && !document.body.hasAttribute('data-fq-composing')) this.compose(true, false);
+      });
+    };
+    input.addEventListener('input', reveal, { signal }); input.addEventListener('change', reveal, { signal });
+    // 兼容正则／脚本直接赋值及 jQuery.val()；只接管这个输入节点，不轮询、不改原型。
+    const own = Object.getOwnPropertyDescriptor(input, 'value');
+    const base = own ?? Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+    if ((!own || own.configurable) && base?.get && base?.set) {
+      const get = function () { return base.get.call(this); };
+      const set = function (value) { base.set.call(this, value); reveal(); };
+      Object.defineProperty(input, 'value', { get, set, configurable: true, enumerable: base.enumerable });
+      this.draftHook = { input, own, get, set };
+    }
+  }
+  compose(value, focus = true) {
+    value = value && this.state.mode === 'immersive';
     this.attribute(document.body, 'data-fq-composing', value ? '' : null);
     this.penButton?.setAttribute('aria-expanded', String(value));
     this.messageTools.hidden = true; this.moreMessageButton.setAttribute('aria-expanded', 'false');
     if (value) {
+      this.closeDirectory();
       this.showReaderTools(false);
       const messages = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')];
       const current = String(this.anchor()?.id ?? messages.at(-1)?.getAttribute('mesid') ?? '');
@@ -355,7 +400,8 @@ export class Reader {
       this.messageSelect.value = current;
       if (!this.messageSelect.value && messages.length) this.messageSelect.selectedIndex = messages.length - 1;
       this.refreshMessageActions();
-      this.toggleReadingOptions(false); document.getElementById('send_textarea')?.focus({ preventScroll: true });
+      this.toggleReadingOptions(false);
+      if (focus) document.getElementById('send_textarea')?.focus({ preventScroll: true });
     }
     else if (document.getElementById('form_sheld')?.contains(document.activeElement)) { document.activeElement.blur(); this.penButton?.focus({ preventScroll: true }); }
     this.queueLayout();
@@ -391,11 +437,36 @@ export class Reader {
     target.click();
   }
   async openReadingPanel(directory) {
+    if (directory) { await this.openDirectory(); return; }
     this.compose(false); this.showReaderTools(false);
     if (this.state.mode !== 'immersive') this.reveal(true);
-    this.panel.querySelector(`[data-tab="${directory ? 'reading' : 'typography'}"]`).click();
+    this.panel.querySelector('[data-tab="typography"]').click();
     if (!this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
-    this.panel.querySelector(directory ? '#fq-search' : '#fq-size')?.focus();
+    this.panel.querySelector('#fq-size')?.focus();
+  }
+  async openDirectory() {
+    this.directoryAnchor = this.anchor()?.id ?? this.visibleChapterId ?? this.record().id;
+    this.compose(false); this.showReaderTools(false);
+    if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
+    if (!this.active) return;
+    const context = this.host.context();
+    this.directorySheet.querySelector('#fq-directory-story').textContent = context.groups?.find(group => String(group.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '当前故事';
+    this.directorySheet.querySelector('#fq-directory-status').textContent = '';
+    this.directorySheet.hidden = false; this.directoryBackdrop.hidden = false;
+    this.renderToc();
+    const currentIndex = this.tocIds.indexOf(this.directoryAnchor);
+    if (currentIndex >= 0) { this.tocOffset = Math.floor(currentIndex / 60) * 60; this.renderToc(); }
+    const toc = this.directorySheet.querySelector('#fq-toc'), current = toc.querySelector('[aria-current="true"]');
+    if (current) toc.scrollTop = current.offsetTop - toc.offsetTop - toc.clientHeight / 2 + current.clientHeight / 2;
+    this.directoryAnimation?.cancel();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.directoryAnimation = this.directorySheet.animate([{ transform: 'translate(-50%, 24px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    this.directorySheet.querySelector('[data-action="close-directory"]').focus({ preventScroll: true });
+  }
+  closeDirectory() {
+    if (!this.directorySheet || this.directorySheet.hidden) return;
+    const focusInside = this.directorySheet.contains(document.activeElement);
+    this.directoryAnimation?.cancel(); this.directorySheet.hidden = true; this.directoryBackdrop.hidden = true;
+    if (focusInside) (this.state.mode === 'immersive' ? this.penButton : this.toggle.querySelector('button')).focus({ preventScroll: true });
   }
   generating(value) {
     if (!this.active) return;
@@ -407,7 +478,8 @@ export class Reader {
   updateControls() {
     if (!this.controls) return;
     const immersive = this.state.mode === 'immersive', pages = immersive && this.state.method === 'pages';
-    this.controls.hidden = this.state.mode === 'standard'; this.readerTop.hidden = !immersive;
+    this.controls.hidden = !immersive; this.readerTop.hidden = !immersive;
+    if (!immersive) { if (!this.readingOptions.hidden) this.toggleReadingOptions(false); return; }
     const turning = pages && this.pager.active();
     const visible = { prev: turning, next: turning, resume: pages && this.pager.fallback && !this.isGenerating,
       scroll: pages, pages: !pages, reveal: immersive, exit: immersive };
@@ -427,8 +499,10 @@ export class Reader {
     this.penButton.setAttribute('aria-label', penLabel); this.penButton.title = penLabel;
     this.penButton.classList.toggle('fq-is-generating', !!this.isGenerating);
     const current = this.anchor()?.id;
+    if (current != null) this.visibleChapterId = current;
     const chapter = this.readerTop.querySelector('.fq-current-chapter');
-    chapter.textContent = current == null ? '书籍模式' : `第 ${current} 章`;
+    const title = current == null ? '书籍模式' : `第 ${current} 章`;
+    if (chapter.textContent !== title) chapter.textContent = title;
     chapter.hidden = this.state.chapter === 'hide';
     if (this.controls.hidden) this.toggleReadingOptions(false);
   }
@@ -439,11 +513,17 @@ export class Reader {
   }
   anchor() {
     const rect = this.chat.getBoundingClientRect();
-    for (const y of [8, 30, 70]) for (const fraction of [.5, .2, .8]) {
-      const node = document.elementFromPoint(rect.left + rect.width * fraction, rect.top + y)?.closest('#chat > .mes[mesid]');
-      if (node) { const r = node.getBoundingClientRect(); return { id: Number(node.getAttribute('mesid')), ratio: Math.max(0, Math.min(1, (rect.top - r.top) / Math.max(1, r.height))) }; }
+    if (rect.height <= 0) return null;
+    if (!this.messageNodes || this.messageChildCount !== this.chat.childElementCount || this.messageNodes[0]?.isConnected === false || this.messageNodes.at(-1)?.isConnected === false) {
+      this.messageNodes = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')]; this.messageChildCount = this.chat.childElementCount;
     }
-    return null;
+    // 二分查找视口顶部所在消息，避开浮层命中检测，也不逐帧扫描整段正文。
+    let low = 0, high = this.messageNodes.length;
+    while (low < high) { const mid = (low + high) >> 1; if (this.messageNodes[mid].getBoundingClientRect().bottom <= rect.top + 1) low = mid + 1; else high = mid; }
+    const node = this.messageNodes[low]; if (!node) return null;
+    const r = node.getBoundingClientRect();
+    if (r.top >= rect.bottom) return null;
+    return { id: Number(node.getAttribute('mesid')), ratio: Math.max(0, Math.min(1, (rect.top - r.top) / Math.max(1, r.height))) };
   }
   restoreAnchor(anchor) {
     const message = this.chat.querySelector(`:scope > .mes[mesid="${anchor.id}"]`);
@@ -468,9 +548,9 @@ export class Reader {
   }
   persist() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.flush(), 350); }
   flush() { clearTimeout(this.saveTimer); this.host.save(this.state); }
-  tocVisible() { return this.panel?.classList.contains('openDrawer') && !this.panel.querySelector('#fq-pane-reading').hidden; }
+  tocVisible() { return !!this.directorySheet && !this.directorySheet.hidden; }
   renderToc() {
-    const chat = this.host.context().chat ?? [], query = this.panel.querySelector('#fq-search').value.trim().toLowerCase();
+    const chat = this.host.context().chat ?? [], query = this.directorySheet.querySelector('#fq-search').value.trim().toLowerCase();
     const bookmarks = new Set(this.record().bookmarks);
     const numeric = query.match(/^(?:第)?(\d+)(?:章)?$/)?.[1];
     const ids = [];
@@ -481,24 +561,31 @@ export class Reader {
       if (query && !(numeric != null ? id === Number(numeric) : `${message.name ?? ''} ${(message.mes ?? '').slice(0, 160)}`.toLowerCase().includes(query))) continue;
       ids.push(id);
     }
+    if (this.tocDescending) ids.reverse();
+    this.tocIds = ids;
     this.tocOffset = Math.min(this.tocOffset, Math.max(0, Math.floor((ids.length - 1) / 60) * 60));
-    const current = this.anchor()?.id;
+    const current = this.directoryAnchor ?? this.anchor()?.id;
     const nodes = ids.slice(this.tocOffset, this.tocOffset + 60).map(id => {
       const name = String(chat[id].name ?? '');
-      const excerpt = String(chat[id].mes ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 35);
+      const raw = String(chat[id].mes ?? '').slice(0, 300);
+      const excerpt = /^\s*<(?:style|script)\b/i.test(raw) ? '' : raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
       return element('div', { class: 'fq-chapter', 'aria-current': String(id === current) }, [
-        element('button', { type: 'button', 'data-jump': id, text: `第${id}章 · ${name} ${excerpt}` }),
+        element('button', { type: 'button', 'data-jump': id }, [element('span', { class: 'fq-chapter-title', text: `第 ${id} 章${excerpt ? ' · ' + excerpt : ''}` }), element('small', { text: `${name}${id === current ? ' · 正在阅读' : ''}` })]),
         element('button', { type: 'button', 'data-bookmark': id, 'aria-label': `${bookmarks.has(id) ? '取消收藏' : '收藏'}第${id}章`, 'aria-pressed': String(bookmarks.has(id)), text: bookmarks.has(id) ? '★' : '☆' }),
       ]);
     });
-    this.panel.querySelector('#fq-toc').replaceChildren(...nodes);
-    this.panel.querySelector('#fq-toc-count').textContent = ids.length ? `${this.tocOffset + 1}–${Math.min(this.tocOffset + 60, ids.length)} / ${ids.length}` : '没有匹配章节';
+    this.directorySheet.querySelector('#fq-toc').replaceChildren(...nodes);
+    this.directorySheet.querySelector('#fq-toc-count').textContent = ids.length ? `${this.tocOffset + 1}–${Math.min(this.tocOffset + 60, ids.length)} / ${ids.length}` : '没有匹配章节';
+    this.directorySheet.querySelector('#fq-directory-total').textContent = `共 ${ids.length} 章`;
+    this.directorySheet.querySelector('[data-action="all-chapters"]').setAttribute('aria-pressed', String(!this.onlyBookmarks));
+    this.directorySheet.querySelector('[data-action="bookmarks"]').setAttribute('aria-pressed', String(this.onlyBookmarks));
+    this.directorySheet.querySelector('[data-action="toc-order"]').textContent = this.tocDescending ? '正序' : '倒序';
     this.tocCount = ids.length;
   }
   markCurrent() {
     if (!this.tocVisible()) return;
     const id = String(this.anchor()?.id);
-    for (const row of this.panel.querySelectorAll('.fq-chapter')) row.setAttribute('aria-current', String(row.firstChild.dataset.jump === id));
+    for (const row of this.directorySheet.querySelectorAll('.fq-chapter')) row.setAttribute('aria-current', String(row.firstChild.dataset.jump === id));
   }
   async jump(id, ratio = 0) {
     if (!Number.isSafeInteger(id) || id < 0 || id >= (this.host.context().chat?.length ?? 0)) return;
@@ -513,6 +600,7 @@ export class Reader {
     if (!this.restoreAnchor({ id, ratio })) { this.notice(`已分批加载 100 条历史；目标第${id}章还未载入，请再次点击该章节继续加载。`); return; }
     this.pager.reset(); this.queueLayout(); this.markCurrent();
     this.notice(`已跳转到第${id}章。`);
+    this.closeDirectory();
     if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
   }
   async showCustomThumbnail() {
@@ -559,11 +647,14 @@ export class Reader {
   }
   async action(action) {
     const s = this.state;
+    if (action === 'directory') await this.openDirectory();
+    if (action === 'close-directory') this.closeDirectory();
     if (action === 'close') { if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle); }
     if (action === 'toc') this.renderToc();
     if (action === 'latest') await this.jump(Math.max(0, (this.host.context().chat?.length ?? 1) - 1));
     if (action === 'position') { const record = this.record(); await this.jump(record.id, record.ratio); }
-    if (action === 'bookmarks') { this.onlyBookmarks = !this.onlyBookmarks; this.tocOffset = 0; this.renderToc(); this.panel.querySelector('[data-action="bookmarks"]').setAttribute('aria-pressed', String(this.onlyBookmarks)); }
+    if (action === 'bookmarks' || action === 'all-chapters') { this.onlyBookmarks = action === 'bookmarks'; this.tocOffset = 0; this.renderToc(); }
+    if (action === 'toc-order') { this.tocDescending = !this.tocDescending; this.tocOffset = 0; this.renderToc(); }
     if (action === 'toc-next') { this.tocOffset = Math.min(Math.max(0, this.tocCount - 1), this.tocOffset + 60); this.renderToc(); }
     if (action === 'toc-prev') { this.tocOffset = Math.max(0, this.tocOffset - 60); this.renderToc(); }
     if (action === 'upload') this.panel.querySelector('#fq-upload').click();
@@ -606,11 +697,16 @@ export class Reader {
     this.abort.abort(); this.drawerObserver?.disconnect(); this.resizeObserver?.disconnect();
     for (const unsubscribe of this.eventCleanup ?? []) unsubscribe();
     for (const timer of [this.saveTimer, this.searchTimer, this.positionTimer]) clearTimeout(timer);
-    for (const frame of [this.applyFrame, this.layoutFrame, this.scrollFrame, this.restoreFrame]) cancelAnimationFrame(frame);
+    for (const frame of [this.applyFrame, this.layoutFrame, this.scrollFrame, this.restoreFrame, this.draftFrame]) cancelAnimationFrame(frame);
+    if (this.draftHook) {
+      const { input, own, get, set } = this.draftHook, current = Object.getOwnPropertyDescriptor(input, 'value');
+      if (current?.get === get && current?.set === set) { if (own) Object.defineProperty(input, 'value', own); else delete input.value; }
+      this.draftHook = null;
+    }
     for (const [url, timer] of this.downloads ?? []) { clearTimeout(timer); URL.revokeObjectURL(url); }
     this.downloads?.clear();
-    this.pager?.destroy(); this.sheetAnimation?.cancel();
-    for (const node of [this.drawer, this.sheet, this.readingBg, this.globalBg, this.controls, this.readerTop, this.readingSheet, this.composerHead, this.messageTools]) node?.remove();
+    this.pager?.destroy(); this.sheetAnimation?.cancel(); this.directoryAnimation?.cancel();
+    for (const node of [this.drawer, this.sheet, this.readingBg, this.globalBg, this.controls, this.readerTop, this.readingSheet, this.composerHead, this.messageTools, this.directorySheet, this.directoryBackdrop]) node?.remove();
     this.nativeEditTarget = null; this.nativeActionTargets = [];
     for (const [node, attributes] of this.originalAttributes) for (const [name, [original, applied]] of attributes) {
       if (node.getAttribute(name) !== applied) continue;
@@ -624,6 +720,6 @@ export class Reader {
     this.originalStyles.clear();
     for (const url of [this.bgURL, this.thumbURL]) if (url) URL.revokeObjectURL(url);
     this.bgURL = this.thumbURL = null; this.bgSignature = null;
-    this.applyFrame = this.layoutFrame = this.scrollFrame = 0;
+    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.messageNodes = null;
   }
 }

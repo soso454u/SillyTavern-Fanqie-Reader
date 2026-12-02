@@ -18,6 +18,13 @@ manifest = json.loads((root / 'manifest.json').read_text())
 package = json.loads((root / 'package.json').read_text())
 if manifest['version'] != package['version']:
     raise ValueError('package.json 与 manifest.json 的版本必须一致')
+theme_path = root / 'themes' / 'Selene-reader.json'
+theme = json.loads(theme_path.read_text())
+theme['custom_css'] = (root / 'standalone.css').read_text()
+theme['reader_version'] = manifest['version']
+theme_text = json.dumps(theme, ensure_ascii=False, indent=2) + '\n'
+if theme_path.read_text() != theme_text:
+    theme_path.write_text(theme_text)
 sources = {name: read_source(root / 'src' / name) for name in modules}
 css = read_source(root / 'standalone.css')
 css = re.sub(r'body :is\(#bg1, #bg_custom\)\s*\{[^}]*\}', '', css)

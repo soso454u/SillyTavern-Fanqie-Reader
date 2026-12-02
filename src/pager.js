@@ -89,7 +89,8 @@ export class ViewportPager {
       const complex = target.closest('pre,table,iframe,img,video,.mes_text > div');
       if (complex) {
         const blockRect = complex.getBoundingClientRect();
-        if (blockRect.height > chat.clientHeight - 24) return null;
+        // 长卡片按屏阅读，不改卡片 DOM，也不悄悄切回纵向滚动。
+        if (blockRect.height > chat.clientHeight - 24) continue;
         if (blockRect.bottom > bottom - 2 && blockRect.top > rect.top + 32) edge = Math.min(edge, top + blockRect.top - rect.top);
         continue;
       }

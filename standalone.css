@@ -22,7 +22,7 @@
   --fq-reading-size: calc(var(--mainFontSize) * 1.2);
   --fq-leading: 1.95;
   --fq-paragraph-gap: 0.9em;
-  --fq-gutter: clamp(18px, 4vw, 56px);
+  --fq-gutter: clamp(12px, 2vw, 24px);
   --fq-radius: 10px;
   --fq-toolbar-button: 28px;
   --fq-toolbar-icon: 16px;
@@ -141,6 +141,9 @@ body #chat {
 }
 
 body #chat > .mes {
+  --fq-message-avatar: 32px;
+  --fq-message-top: 26px;
+  will-change: auto;
   padding: 26px 0;
   margin: 0;
   gap: 12px;
@@ -173,14 +176,19 @@ body #chat > .mes > .mes_block {
 }
 
 body #chat .mesAvatarWrapper {
-  --avatar-base-width: 32px;
-  --avatar-base-height: 32px;
+  display: contents;
+  --avatar-base-width: var(--fq-message-avatar);
+  --avatar-base-height: var(--fq-message-avatar);
   /* 生成结束写入耗时 / Token 时，较长数字不能撑宽头像列、挤动正文。 */
   flex: 0 0 var(--avatar-base-width);
   width: var(--avatar-base-width);
   min-width: 0;
   position: static;
 }
+
+/* 头像只占消息头，不再把整段正文挤进右侧一列。 */
+body #chat > .mes > .mesAvatarWrapper > .avatar { position: absolute; top: var(--fq-message-top); inset-inline-start: var(--fq-chapter-inset, 0px); }
+body:not(.hideChatAvatars):not([data-fq-avatar="hide"]) #chat > .mes:has(> .mesAvatarWrapper > .avatar) > .mes_block > .ch_name { min-height: var(--fq-message-avatar); padding-inline-start: calc(var(--fq-message-avatar) + 12px); }
 
 /* 统计信息放到章节行右侧；不再挤在头像下，也不参与正文宽度计算。 */
 body #chat > .mes > .mesAvatarWrapper :is(.mes_timer, .tokenCounterDisplay) {
@@ -212,7 +220,7 @@ body #chat > .mes > .mesAvatarWrapper .mes_timer {
   max-width: 12ch;
 }
 
-body #chat .ch_name .timestamp {
+body #chat > .mes > .mes_block > .ch_name .timestamp {
   color: var(--fq-muted);
   font-size: 11px;
   font-weight: 400;
@@ -225,14 +233,14 @@ body #chat .avatar img {
   border-color: var(--fq-line);
 }
 
-body #chat .ch_name {
+body #chat > .mes > .mes_block > .ch_name {
   color: var(--fq-muted);
   gap: 8px;
   flex-wrap: wrap;
   font-size: 0.9em;
 }
 
-body #chat .name_text {
+body #chat > .mes > .mes_block > .ch_name .name_text {
   color: var(--fq-ink);
   font-weight: 600;
 }
@@ -243,7 +251,7 @@ body #chat :is(.mes_button, .swipe_left, .swipe_right) {
   opacity: 0.8;
 }
 
-body #chat .mes_buttons {
+body #chat > .mes > .mes_block > .ch_name .mes_buttons {
   flex-wrap: wrap;
 }
 
@@ -268,21 +276,23 @@ body #chat > .mes[mesid]:not([mesid=""]):not(.smallSysMes) .mesIDDisplay {
 body #chat .mes_text {
   padding: 12px 0 4px;
   font-family: var(--fq-font);
-  font-size: var(--fq-reading-size);
+  font-size: var(--mainFontSize);
   font-weight: 400;
-  line-height: var(--fq-leading);
-  overflow-wrap: anywhere;
+  line-height: normal;
+  overflow-wrap: break-word;
 }
 
-body #chat .mes_text > p {
+body #chat .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, button, input, select, textarea, svg, a, [role], [onclick], [data-action])) {
+  font-size: var(--fq-reading-size);
+  line-height: var(--fq-leading);
   margin: 0 0 var(--fq-paragraph-gap);
 }
 
-body #chat .mes_text > :last-child {
+body #chat .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, button, input, select, textarea, svg, a, [role], [onclick], [data-action])):last-child {
   margin-bottom: 0;
 }
 
-body #chat .mes_text > :is(h1, h2, h3) {
+body #chat .mes_text > :is(h1, h2, h3):not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, button, input, select, textarea, svg, a, [role], [onclick], [data-action])) {
   margin-block: 1.3em 0.7em;
   color: var(--fq-ink);
   line-height: 1.5;
@@ -298,7 +308,7 @@ body #chat .mes_text a {
   text-underline-offset: 0.2em;
 }
 
-body #chat .mes_text > blockquote {
+body #chat .mes_text > blockquote:not([class], [id], [style], [role], [onclick]) {
   margin: 1em 0;
   padding: 8px 16px;
   color: var(--fq-muted);
@@ -306,7 +316,7 @@ body #chat .mes_text > blockquote {
   border-left: 2px solid var(--fq-accent);
 }
 
-body #chat .mes_text > pre {
+body #chat .mes_text > pre:not([class], [id], [style], [role], [onclick]) {
   max-width: 100%;
   overflow-x: auto;
   background: var(--fq-soft);
@@ -314,7 +324,7 @@ body #chat .mes_text > pre {
   border-radius: var(--fq-radius);
 }
 
-body #chat .mes_text > table {
+body #chat .mes_text > table:not([class], [id], [style], [role], [onclick]) {
   display: block;
   max-width: 100%;
   overflow-x: auto;
@@ -463,7 +473,7 @@ body #send_textarea {
   order: 2;
   flex: 1 1 0;
   min-width: 0;
-  min-height: 40px;
+  min-height: 56px;
   height: auto;
   max-height: min(180px, 30dvh);
   padding: 6px 8px;
@@ -854,7 +864,7 @@ body #completion_prompt_manager #completion_prompt_manager_list .prompt_manager_
 /* 09 · 小屏：沿用酒馆原生的全宽布局 */
 @media (max-width: 600px) {
   :root {
-    --fq-gutter: 18px;
+    --fq-gutter: 12px;
   }
 
   body #top-settings-holder {
@@ -867,11 +877,14 @@ body #completion_prompt_manager #completion_prompt_manager_list .prompt_manager_
   }
 
   body #chat > .mes {
+    --fq-message-avatar: 26px;
+    --fq-message-top: 22px;
     padding-block: 22px;
     gap: 8px;
   }
 
   body #chat .mesAvatarWrapper {
+  display: contents;
     --avatar-base-width: 26px;
     --avatar-base-height: 26px;
   }

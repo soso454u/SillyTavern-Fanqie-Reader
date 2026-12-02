@@ -4,7 +4,7 @@
  */
 
 import { Reader } from './app.js';
-import { registerSeleneTheme } from './theme.js';
+import { registerSeleneTheme, importLatestSeleneTheme } from './theme.js';
 import { KEY } from './config.js';
 import { element } from './ui.js';
 import { BUILD_VERSION, RELEASE_VERSION } from './styles.js';
@@ -80,16 +80,15 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     const disclosure = element('div', { class: 'inline-drawer-toggle inline-drawer-header', role: 'button', tabindex: '0', 'aria-expanded': 'false', 'aria-controls': 'fq-manager-details' }, [
       element('div', { class: 'fq-manager-title' }, [
         element('b', { text: '书籍模式' }),
-        element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` }),
       ]), chevron,
     ]);
+    const importButton = element('button', { type: 'button', class: 'menu_button', text: '一键导入最新美化' });
+    const importStatus = element('p', { class: 'fq-manager-note', hidden: '', role: 'status', 'aria-live': 'polite' });
     const managerDetails = element('div', { id: 'fq-manager-details', class: 'inline-drawer-content' }, [
       element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用书籍模式' })]),
-      element('p', { class: 'fq-manager-note', text: '通过顶栏阅读图标调整外观与阅读。' }),
-      element('details', { class: 'fq-migration-note' }, [
-        element('summary', { text: '旧版 CSS 迁移说明' }),
-        element('p', { text: '请先备份自定义 CSS，再手动移除其中的旧版番茄阅读片段，并停用旧扩展副本。扩展不会自动修改自定义 CSS 或其他配置；首次迁移后请刷新页面。' }),
-      ]),
+      element('p', { class: 'fq-manager-note', text: '通过顶栏书本图标调整外观与阅读。' }),
+      element('div', { class: 'fq-manager-import' }, [importButton]), importStatus,
+      element('div', { class: 'fq-manager-footer', style: 'text-align: right' }, [element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` })]),
     ]);
     const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [disclosure, managerDetails]);
     current = { reader, manager, controller };
@@ -102,6 +101,15 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     const managerObserver = new MutationObserver(() => disclosure.setAttribute('aria-expanded', String(chevron.classList.contains('up'))));
     managerObserver.observe(chevron, { attributes: true, attributeFilter: ['class'] });
     controller.signal.addEventListener('abort', () => managerObserver.disconnect(), { once: true });
+    importButton.addEventListener('click', async () => {
+      importButton.disabled = true; importStatus.hidden = false; importStatus.textContent = '正在获取最新美化…';
+      try {
+        const result = await importLatestSeleneTheme(getContext(), controller.signal);
+        if (controller.signal.aborted || !result) return;
+        importStatus.textContent = result.source === 'online' ? `已导入并应用 ${result.name}。` : `已应用本机 v${result.version} 美化；在线版本暂不可用。`;
+      } catch (error) { if (!controller.signal.aborted) importStatus.textContent = error.message; }
+      finally { if (!controller.signal.aborted) importButton.disabled = false; }
+    }, { signal: controller.signal });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
     try {
       if (reader.state.enabled) {
