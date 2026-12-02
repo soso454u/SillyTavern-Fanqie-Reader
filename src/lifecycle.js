@@ -1,7 +1,9 @@
 import { Reader } from './app.js';
-import { KEY, normalize } from './config.js';
+import { KEY } from './config.js';
 import { element } from './ui.js';
+import { BUILD_VERSION, RELEASE_VERSION } from './styles.js';
 
+const lifecycleSlot = Symbol.for(`fanqie-reader:${new URL('.', import.meta.url).href}`);
 // 依赖入口只用于同一生命周期的宿主接入；发布文件会合并为单个 ES Module。
 export function createLifecycle({ loadCore = () => import('/script.js'), contextProvider } = {}) {
   let current = null;
@@ -40,9 +42,9 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     if (!context.extensionSettings || typeof context.saveSettingsDebounced !== 'function') throw new Error('当前酒馆缺少扩展配置接口。');
     const settings = document.getElementById('extensions_settings2') ?? document.getElementById('extensions_settings');
     if (!settings) throw new Error('找不到原生扩展设置区域。');
-    if (document.getElementById('fq-extension-switch')) throw new Error('仍有旧版番茄阅读实例，请先停用旧副本或刷新一次。');
+    if (document.querySelector('#fq-extension-switch, #fq-reader-drawer, #fq-reading-controls')) throw new Error('仍有旧版阅读扩展实例，请先停用旧副本或刷新一次。');
     let reader;
-    const checkbox = element('input', { type: 'checkbox', 'aria-label': '启用番茄阅读' });
+    const checkbox = element('input', { type: 'checkbox', 'aria-label': '启用书籍模式' });
     const controller = new AbortController();
     const host = {
       context: getContext,
@@ -66,8 +68,18 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     };
     reader = new Reader(host); checkbox.checked = reader.state.enabled;
     const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [
-      element('label', { class: 'checkbox_label' }, [checkbox, document.createTextNode('番茄阅读 · 启用外观与阅读')]),
-      element('small', { text: '入口位于顶栏 Aa。旧版自定义 CSS 请先备份并移除，以便总开关完整恢复原生显示。' }),
+      element('div', { class: 'inline-drawer-header fq-manager-heading' }, [
+        element('span', { class: 'fq-manager-title' }, [
+          element('i', { class: 'fa-solid fa-book-open-reader', 'aria-hidden': 'true' }), document.createTextNode('书籍模式'),
+          element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` }),
+        ]),
+        element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用' })]),
+      ]),
+      element('p', { class: 'fq-manager-note', text: '通过顶栏阅读图标调整外观与阅读。' }),
+      element('details', { class: 'fq-migration-note' }, [
+        element('summary', { text: '旧版 CSS 迁移说明' }),
+        element('p', { text: '请先备份自定义 CSS，再手动移除其中的旧版番茄阅读片段，并停用旧扩展副本。扩展不会自动修改自定义 CSS 或其他配置；首次迁移后请刷新页面。' }),
+      ]),
     ]);
     current = { reader, manager, controller };
     settings.append(manager);
@@ -80,6 +92,10 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     }
   }
   function onActivate() {
+    // 缓存版本不同的入口仍共享同目录槽位，先同步卸载旧实例再接管。
+    const previous = globalThis[lifecycleSlot];
+    if (previous && previous !== api) previous.onHotUnload();
+    globalThis[lifecycleSlot] = api;
     if (activation) return activation;
     if (current) return Promise.resolve();
     const token = ++epoch;
@@ -92,25 +108,23 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     cancelReady();
     const instance = current;
     current = null; activation = null;
+    if (globalThis[lifecycleSlot] === api) delete globalThis[lifecycleSlot];
     if (!instance) return;
     instance.controller.abort();
     try { instance.reader.disable(); } finally { instance.manager.remove(); }
   }
-  async function onUpdate() {
-    // 仅迁移配置。激活由 activate hook 单独处理，避免重复创建 UI。
-    const core = await loadCore(); const getContext = await getHost(core); const context = getContext();
-    if (context.extensionSettings?.[KEY]) {
-      context.extensionSettings[KEY] = normalize(context.extensionSettings[KEY]);
-      context.saveSettingsDebounced();
-    }
+  function onUpdate() {
+    // 本版无需持久化迁移：更新磁盘不等于激活，也不后台重写任何配置。
+    // 启用时只在内存规范化本扩展配置，由用户操作触发保存。
   }
-  return { onActivate, onHotUnload, onUpdate, onDisable: onHotUnload };
+  const api = { onActivate, onHotUnload, onUpdate, onDisable: onHotUnload };
+  return api;
 }
-function report(error) { console.error('[番茄阅读]', error); globalThis.toastr?.error(error.message, '番茄阅读'); }
+function report(error) { console.error('[书籍模式]', error); globalThis.toastr?.error(error.message, '书籍模式'); }
 const lifecycle = createLifecycle();
 export const onActivate = lifecycle.onActivate;
 export const onUpdate = lifecycle.onUpdate;
 export const onDisable = lifecycle.onDisable;
 export const onHotUnload = lifecycle.onHotUnload;
-// 兼容只加载 manifest.js 的旧宿主；官方 hook 或更新器再次调用时是幂等操作。
+// 兼容只加载 manifest 的 js 入口的宿主；hook 或更新器再次调用时是幂等操作。
 if (!globalThis.__FQ_READER_TEST__) onActivate().catch(report);

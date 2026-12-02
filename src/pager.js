@@ -122,11 +122,11 @@ export class ViewportPager {
     this.layout();
   }
   label() {
-    if (this.generation) return '生成中 · 连续滑动';
-    if (this.fallback) return '复杂内容 · 连续滑动';
+    if (this.generation) return '生成中';
+    if (this.fallback) return '连续滑动';
     const count = Math.max(1, Math.ceil(this.chat.scrollHeight / Math.max(1, this.chat.clientHeight - 24)));
     const page = Math.min(count, Math.floor(this.chat.scrollTop / Math.max(1, this.chat.clientHeight - 24)) + 1);
-    return `已加载内容 · 约第 ${page} / ${count} 页`;
+    return `${page} / ${count}`;
   }
   onScroll() {
     if (Math.abs(this.chat.scrollTop - (this.expectedTop ?? this.chat.scrollTop)) > 2) this.reset();

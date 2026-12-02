@@ -47,10 +47,10 @@ export function element(tag, props = {}, children = []) {
 export function buildPanel(signal, onAction, onSetting) {
   const drawer = element('div', { id: 'fq-reader-drawer', class: 'drawer' });
   const toggle = element('div', { class: 'drawer-toggle drawer-header' }, [
-    element('button', { type: 'button', class: 'drawer-icon closedIcon', title: '外观与阅读', 'aria-label': '外观与阅读', 'aria-controls': 'fq-reader-panel', 'aria-expanded': 'false', text: 'Aa' }),
+    element('button', { type: 'button', class: 'drawer-icon fa-solid fa-book-open-reader fa-fw closedIcon', title: '书籍模式 · 外观与阅读', 'aria-label': '书籍模式 · 外观与阅读', 'aria-controls': 'fq-reader-panel', 'aria-expanded': 'false' }),
   ]);
   const panel = element('div', { id: 'fq-reader-panel', class: 'drawer-content closedDrawer', 'aria-label': '外观与阅读' });
-  panel.append(element('div', { class: 'fq-heading' }, [element('h3', { text: '外观与阅读' }), element('button', { 'data-action': 'close', text: '收起', type: 'button' })]));
+  panel.append(element('div', { class: 'fq-heading' }, [element('h3', { text: '书籍模式 · 外观与阅读' }), element('button', { 'data-action': 'close', text: '收起', type: 'button' })]));
   const tabs = element('div', { class: 'fq-tabs', role: 'tablist', 'aria-label': '阅读设置分类' });
   const titles = { theme: '主题', typography: '排版', background: '背景', reading: '阅读', interface: '界面' };
   const panes = {};
@@ -103,7 +103,7 @@ export function buildPanel(signal, onAction, onSetting) {
     ]), element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }), element('div', { class: 'fq-actions' }, [
       element('button', { type: 'button', 'data-action': 'toc-prev', text: '上一组' }), element('span', { id: 'fq-toc-count' }), element('button', { type: 'button', 'data-action': 'toc-next', text: '下一组' }),
     ]));
-  panes.interface.append(element('div', { class: 'fq-actions' }, [element('button', { type: 'button', 'data-action': 'reset-all', text: '恢复全部默认' }), element('button', { type: 'button', 'data-action': 'disable', text: '停用番茄阅读' })]), element('p', { class: 'fq-note', text: '停用后可在原生「扩展设置 → 番茄阅读」重新启用。旧自定义 CSS 需先备份并移除，否则酒馆仍会应用它。恢复默认保留已上传图片和主题库。' }));
+  panes.interface.append(element('div', { class: 'fq-actions' }, [element('button', { type: 'button', 'data-action': 'reset-all', text: '恢复全部默认' }), element('button', { type: 'button', 'data-action': 'disable', text: '停用书籍模式' })]), element('p', { class: 'fq-note', text: '停用后可在原生「扩展设置 → 书籍模式」重新启用。旧自定义 CSS 需先备份并移除，否则酒馆仍会应用它。恢复默认保留已上传图片和主题库。' }));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
   drawer.addEventListener('input', event => {
