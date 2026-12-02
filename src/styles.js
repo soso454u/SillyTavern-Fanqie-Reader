@@ -1,3 +1,8 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
 // 构建时写入同一个内容版本；源码调试沿用 reader.css。
 export const BUILD_VERSION = '__FQ_BUILD_VERSION__';
 export const RELEASE_VERSION = '__FQ_RELEASE_VERSION__';

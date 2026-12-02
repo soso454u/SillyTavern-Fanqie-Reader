@@ -1,3 +1,8 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
 import { Reader } from './app.js';
 import { KEY } from './config.js';
 import { element } from './ui.js';
@@ -67,22 +72,33 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
       },
     };
     reader = new Reader(host); checkbox.checked = reader.state.enabled;
-    const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [
-      element('div', { class: 'inline-drawer-header fq-manager-heading' }, [
-        element('span', { class: 'fq-manager-title' }, [
-          element('i', { class: 'fa-solid fa-book-open-reader', 'aria-hidden': 'true' }), document.createTextNode('书籍模式'),
-          element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` }),
-        ]),
-        element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用' })]),
+    const disclosure = element('button', { type: 'button', class: 'fq-manager-disclosure', 'aria-expanded': 'false', 'aria-controls': 'fq-manager-details' }, [
+      element('span', { class: 'fq-manager-title' }, [
+        element('i', { class: 'fa-solid fa-book-open-reader', 'aria-hidden': 'true' }), document.createTextNode('书籍模式'),
+        element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` }),
       ]),
+      element('i', { class: 'fa-solid fa-angle-down fq-manager-chevron', 'aria-hidden': 'true' }),
+    ]);
+    const managerDetails = element('div', { id: 'fq-manager-details', hidden: '' }, [
       element('p', { class: 'fq-manager-note', text: '通过顶栏阅读图标调整外观与阅读。' }),
       element('details', { class: 'fq-migration-note' }, [
         element('summary', { text: '旧版 CSS 迁移说明' }),
         element('p', { text: '请先备份自定义 CSS，再手动移除其中的旧版番茄阅读片段，并停用旧扩展副本。扩展不会自动修改自定义 CSS 或其他配置；首次迁移后请刷新页面。' }),
       ]),
     ]);
+    const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [
+      element('div', { class: 'inline-drawer-header fq-manager-heading' }, [
+        disclosure,
+        element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用' })]),
+      ]),
+      managerDetails,
+    ]);
     current = { reader, manager, controller };
     settings.append(manager);
+    disclosure.addEventListener('click', () => {
+      managerDetails.hidden = !managerDetails.hidden;
+      disclosure.setAttribute('aria-expanded', String(!managerDetails.hidden));
+    }, { signal: controller.signal });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
     try {
       if (reader.state.enabled) await reader.enable();

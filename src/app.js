@@ -1,3 +1,8 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
 import { DEFAULTS, normalize, resolveColors, themeSnapshot } from './config.js';
 import { assetURL, imageStore, prepareImage } from './assets.js';
 import { buildPanel, syncPanel, element } from './ui.js';

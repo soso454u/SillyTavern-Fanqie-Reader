@@ -1,3 +1,8 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
 /* 视口翻页：只移动原生滚动位置。逐页寻找当前视口边界，不复制消息、不全量排版。 */
 export class ViewportPager {
   constructor(chat, getState, announce, signal) {

@@ -1,3 +1,8 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
 export const KEY = 'fanqie_reader';
 export const VERSION = 1;
 export const PALETTES = {

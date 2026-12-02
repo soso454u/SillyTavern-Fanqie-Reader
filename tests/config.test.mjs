@@ -1,3 +1,8 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalize, resolveColors, contrast, themeSnapshot } from '../src/config.js';
