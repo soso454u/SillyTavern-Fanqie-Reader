@@ -169,3 +169,36 @@ export function syncPanel(panel, state) {
   saved.replaceChildren(...state.themes.map((t, i) => element('option', { value: i, text: t.name })));
   if (selected) saved.value = selected;
 }
+
+// 沉浸阅读的快捷设置：只呈现常用项，仍走同一个配置更新入口。
+export function buildReadingSheet(signal, onSetting, onAction) {
+  const btn = (action, text) => element('button', { type: 'button', 'data-sheet-action': action, text });
+  const choices = (key, values) => element('div', { class: 'fq-sheet-segment', role: 'group', 'aria-label': key === 'method' ? '阅读方式' : '翻页动画' }, values.map(([value, text]) => element('button', { type: 'button', 'data-sheet-choice': key, 'data-value': value, 'aria-pressed': 'false', text })));
+  const row = (title, controls) => element('div', { class: 'fq-sheet-row' }, [element('span', { class: 'fq-sheet-label', text: title }), ...controls]);
+  const sheet = element('section', { id: 'fq-reading-sheet', class: 'fq-bottom-sheet', hidden: '', role: 'dialog', 'aria-modal': 'false', 'aria-label': '阅读快捷设置' }, [
+    element('div', { class: 'fq-sheet-handle', 'aria-hidden': 'true' }),
+    element('div', { class: 'fq-sheet-heading' }, [element('span', { text: '阅读设置' }), btn('close', '收起')]),
+    row('字体', [element('div', { class: 'fq-sheet-size' }, [btn('smaller', 'A−'), element('output', { 'data-sheet-output': 'size', 'aria-label': '正文字号' }), btn('larger', 'A＋')]), element('select', { 'data-sheet-setting': 'font', 'aria-label': '正文字体' }, schema.typography.find(field => field[0] === 'font')[2].map(([value, text]) => element('option', { value, text })))]),
+    row('颜色', [element('div', { class: 'fq-sheet-colors' }, Object.entries(PALETTES).map(([value, palette]) => element('button', { type: 'button', 'data-sheet-choice': 'theme', 'data-value': value, 'aria-label': palette[0], title: palette[0], 'aria-pressed': 'false', style: `--fq-swatch:${palette[1]}` })))]),
+    row('背景', [element('div', { class: 'fq-sheet-backgrounds' }, BACKGROUNDS.filter(([key]) => !['native', 'custom'].includes(key)).map(([value, title]) => element('button', { type: 'button', 'data-sheet-choice': 'background', 'data-value': value, 'aria-label': title, title, 'aria-pressed': 'false' }, value === 'none' ? [element('span', { text: '无' })] : [element('img', { src: assetURL(value, true), alt: '', loading: 'lazy' })])))]),
+    row('行距', [element('input', { type: 'range', min: '1.3', max: '3', step: '.05', 'data-sheet-setting': 'leading', 'aria-label': '行间距' }), element('output', { 'data-sheet-output': 'leading' })]),
+    row('翻页', [choices('method', [['pages', '左右'], ['scroll', '上下']]), choices('animation', [['none', '无动画'], ['slide', '平移']])]),
+    element('div', { class: 'fq-sheet-footer' }, [btn('directory', '目录'), btn('night', '夜间'), btn('advanced', '更多设置')]),
+  ]);
+  sheet.addEventListener('input', event => {
+    const input = event.target.closest('[data-sheet-setting]'); if (!input) return;
+    onSetting(input.dataset.sheetSetting, input.type === 'range' ? Number(input.value) : input.value);
+  }, { signal });
+  sheet.addEventListener('click', event => {
+    const choice = event.target.closest('[data-sheet-choice]');
+    if (choice) onSetting(choice.dataset.sheetChoice, choice.dataset.value);
+    const action = event.target.closest('[data-sheet-action]'); if (action) onAction(action.dataset.sheetAction);
+  }, { signal });
+  return sheet;
+}
+export function syncReadingSheet(sheet, state) {
+  for (const input of sheet.querySelectorAll('[data-sheet-setting]')) input.value = state[input.dataset.sheetSetting];
+  for (const output of sheet.querySelectorAll('[data-sheet-output]')) output.value = state[output.dataset.sheetOutput];
+  for (const button of sheet.querySelectorAll('[data-sheet-choice]')) button.setAttribute('aria-pressed', String(state[button.dataset.sheetChoice] === button.dataset.value));
+  sheet.querySelector('[data-sheet-action="night"]').textContent = state.theme === 'night' ? '日间' : '夜间';
+}

@@ -13,6 +13,16 @@ export class ViewportPager {
     const interactive = 'input,textarea,select,button,a,[contenteditable="true"],iframe,img,video,pre,table,.mes_button,.mes_edit_buttons,.swipe_left,.swipe_right,.swipeRightBlock';
     this.safe = target => !target.closest(interactive) && !document.querySelector('.popup:not([hidden]):not([style*="display: none"])') && window.getSelection()?.isCollapsed !== false;
     this.edge = event => { const rect = chat.getBoundingClientRect(); const x = event.clientX - rect.left; return x < 24 ? -1 : x > rect.width - 24 ? 1 : 0; };
+    // 原生 swiped-events 在 document 冒泡阶段切换／生成回复。
+    // 在阅读区外壳截断该冒泡；卡片自己的目标与内部事件仍先执行。
+    const stopNativeSwipe = event => {
+      if (this.getState().mode !== 'immersive') return;
+      event.preventDefault(); event.stopPropagation();
+    };
+    for (const type of ['swiped-left', 'swiped-right']) chat.parentElement.addEventListener(type, stopNativeSwipe, { signal });
+    chat.addEventListener('click', event => {
+      if (this.getState().mode === 'immersive' && event.target.closest('.swipe_left,.swipe_right,.swipeRightBlock')) { event.preventDefault(); event.stopImmediatePropagation(); }
+    }, { signal, capture: true });
     chat.addEventListener('click', event => {
       if (!this.active() || !this.safe(event.target) || this.suppressClick) return;
       const direction = this.edge(event);
@@ -23,9 +33,8 @@ export class ViewportPager {
       start = null;
       if (!this.active() || event.touches.length !== 1 || !this.safe(event.target)) return;
       const touch = event.touches[0];
-      if (!this.edge(touch)) return;
       start = { x: touch.clientX, y: touch.clientY };
-      // 只接管边缘留白起始的手势；正文中心仍由原生 swipe 处理。
+      // 沉浸正文的横滑用于翻页，不交给酒馆生成另一条回复。
       event.stopPropagation();
     }, { signal, capture: true, passive: true });
     chat.addEventListener('touchmove', event => {
@@ -45,10 +54,13 @@ export class ViewportPager {
       }
       start = null;
     }, { signal, capture: true, passive: false });
+    chat.addEventListener('touchcancel', () => { start = null; }, { signal, passive: true });
     document.addEventListener('keydown', event => {
-      if (!this.active() || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp'].includes(event.key)) return;
-      if (!this.safe(event.target) || event.target.closest('.drawer-content,.popup,dialog')) return;
-      event.preventDefault(); event.stopImmediatePropagation(); this.turn(['ArrowRight', 'PageDown'].includes(event.key) ? 1 : -1);
+      if (this.getState().mode !== 'immersive' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp'].includes(event.key)) return;
+      if (!this.safe(event.target) || event.target.closest('.drawer-content,.popup,dialog,[role="dialog"]')) return;
+      if (!this.active() && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (this.active()) this.turn(['ArrowRight', 'PageDown'].includes(event.key) ? 1 : -1);
     }, { signal, capture: true });
   }
   active() { const state = this.getState(); return state.mode === 'immersive' && state.method === 'pages' && !this.generation && !this.fallback; }

@@ -76,33 +76,32 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
       },
     };
     reader = new Reader(host); checkbox.checked = reader.state.enabled;
-    const disclosure = element('button', { type: 'button', class: 'fq-manager-disclosure', 'aria-expanded': 'false', 'aria-controls': 'fq-manager-details' }, [
-      element('span', { class: 'fq-manager-title' }, [
-        element('i', { class: 'fa-solid fa-book-open-reader', 'aria-hidden': 'true' }), document.createTextNode('书籍模式'),
+    const chevron = element('div', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down', 'aria-hidden': 'true' });
+    const disclosure = element('div', { class: 'inline-drawer-toggle inline-drawer-header', role: 'button', tabindex: '0', 'aria-expanded': 'false', 'aria-controls': 'fq-manager-details' }, [
+      element('div', { class: 'fq-manager-title' }, [
+        element('b', { text: '书籍模式' }),
         element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` }),
-      ]),
-      element('i', { class: 'fa-solid fa-angle-down fq-manager-chevron', 'aria-hidden': 'true' }),
+      ]), chevron,
     ]);
-    const managerDetails = element('div', { id: 'fq-manager-details', hidden: '' }, [
+    const managerDetails = element('div', { id: 'fq-manager-details', class: 'inline-drawer-content' }, [
+      element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用书籍模式' })]),
       element('p', { class: 'fq-manager-note', text: '通过顶栏阅读图标调整外观与阅读。' }),
       element('details', { class: 'fq-migration-note' }, [
         element('summary', { text: '旧版 CSS 迁移说明' }),
         element('p', { text: '请先备份自定义 CSS，再手动移除其中的旧版番茄阅读片段，并停用旧扩展副本。扩展不会自动修改自定义 CSS 或其他配置；首次迁移后请刷新页面。' }),
       ]),
     ]);
-    const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [
-      element('div', { class: 'inline-drawer-header fq-manager-heading' }, [
-        disclosure,
-        element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用' })]),
-      ]),
-      managerDetails,
-    ]);
+    const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [disclosure, managerDetails]);
     current = { reader, manager, controller };
     settings.append(manager);
-    disclosure.addEventListener('click', () => {
-      managerDetails.hidden = !managerDetails.hidden;
-      disclosure.setAttribute('aria-expanded', String(!managerDetails.hidden));
+    // 点击折叠完全交给酒馆的原生事件委托，不叠加第二套点击切换。
+    disclosure.addEventListener('keydown', event => {
+      if (!['Enter', ' '].includes(event.key)) return;
+      event.preventDefault(); disclosure.click();
     }, { signal: controller.signal });
+    const managerObserver = new MutationObserver(() => disclosure.setAttribute('aria-expanded', String(chevron.classList.contains('up'))));
+    managerObserver.observe(chevron, { attributes: true, attributeFilter: ['class'] });
+    controller.signal.addEventListener('abort', () => managerObserver.disconnect(), { once: true });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
     try {
       if (reader.state.enabled) {
