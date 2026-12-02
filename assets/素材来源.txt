@@ -1,0 +1,7 @@
+指定素材，下载原图版本为用户指定的 md.jpg；未替换素材。
+原色纸张：https://iili.io/onzwo21.md.jpg → paper.jpg
+疏影竹墨：https://iili.io/onzNWHF.md.jpg → bamboo.jpg
+远山烟雨：https://iili.io/onzO9Db.md.jpg → mountain.jpg
+亚麻纸纹：https://iili.io/onzOAfp.md.jpg → linen.jpg
+墨色夜读：https://iili.io/onzeH7t.md.jpg → night.jpg
+*-thumb.jpg 为对应原图最长边 180 像素的缩略图。

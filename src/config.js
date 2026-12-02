@@ -1,0 +1,99 @@
+export const KEY = 'fanqie_reader';
+export const VERSION = 1;
+export const PALETTES = {
+  white: ['纸白', '#faf9f5', '#efeee9', '#ffffff', '#333631', '#6c7368', '#daddd4', '#60745b', '#eef0e9'],
+  apricot: ['米杏', '#f6f0e3', '#e9e3d7', '#fbf7ef', '#39372f', '#70695e', '#d8d0c0', '#af452f', '#eee7d9'],
+  bamboo: ['竹青', '#edf2e7', '#e0e7db', '#f5f8ef', '#344235', '#687663', '#cdd8c6', '#526c43', '#e1e9d8'],
+  blue: ['雾蓝', '#edf1f4', '#dfe5eb', '#f6f8fa', '#35414c', '#6a7681', '#cbd5df', '#526f8a', '#e1e7ee'],
+  pink: ['淡粉', '#f8eef0', '#eddee2', '#fff7f8', '#4c3c42', '#826b74', '#e2cfd6', '#966174', '#f0e0e6'],
+  night: ['夜墨', '#242523', '#1c1e1c', '#2b2d29', '#d2c7b5', '#aaa596', '#484b42', '#efaa85', '#33362f'],
+};
+export const BACKGROUNDS = [
+  ['none', '无背景'], ['native', '跟随酒馆原生背景'],
+  ['paper', '原色纸张'], ['bamboo', '疏影竹墨'], ['mountain', '远山烟雨'],
+  ['linen', '亚麻纸纹'], ['night', '墨色夜读'], ['custom', '自定义上传'],
+];
+export const DEFAULTS = Object.freeze({
+  version: VERSION, enabled: true, theme: 'auto', customColors: false, unified: true,
+  colors: { paper: '#f6f0e3', ink: '#39372f', canvas: '#e9e3d7', panel: '#fbf7ef', accent: '#af452f', quote: '#af452f' },
+  size: 18, leading: 1.95, paragraph: 0.9, letter: 0, gutter: 0, floorGap: 0,
+  indent: 'none', align: 'left', width: 0, font: 'system', customFont: '', separator: 'line',
+  background: 'none', customImage: 'custom', bgOpacity: 0.18, mask: 0.55, fit: 'cover', attachment: 'fixed', bgScope: 'reading',
+  mode: 'standard', method: 'scroll', animation: 'none', userStyle: 'line',
+  avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto',
+  remember: true, themes: [], records: {},
+});
+const ranges = { size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600], bgOpacity: [0, 1], mask: [0, 1] };
+const choices = { theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['standard', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
+export function normalize(input = {}, includeLibrary = true) {
+  const value = structuredClone(DEFAULTS);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return value;
+  for (const [key, [min, max]] of Object.entries(ranges)) {
+    const n = input[key];
+    if (typeof n === 'number' && Number.isFinite(n)) value[key] = Math.max(min, Math.min(max, n));
+  }
+  if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
+  if (value.width > 0) value.width = Math.max(320, value.width);
+  for (const [key, options] of Object.entries(choices)) if (options.includes(input[key])) value[key] = input[key];
+  for (const key of ['enabled', 'remember', 'customColors', 'unified']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  if (typeof input.customImage === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input.customImage)) value.customImage = input.customImage;
+  if (typeof input.customFont === 'string') value.customFont = input.customFont.replace(/[;{}<>\n\r]/g, '').slice(0, 100);
+  for (const key of Object.keys(value.colors)) if (/^#[\da-f]{6}$/i.test(input.colors?.[key])) value.colors[key] = input.colors[key];
+  if (includeLibrary) {
+    if (Array.isArray(input.themes)) value.themes = input.themes.slice(0, 20).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0, 40), settings: normalize(t.settings, false) }));
+    if (input.records && typeof input.records === 'object') {
+      for (const [key, record] of Object.entries(input.records).slice(-30)) {
+        if (!record || typeof record !== 'object') continue;
+        const n = Number(record.id);
+        const ratio = Number(record.ratio);
+        Object.defineProperty(value.records, key, { value: {
+          id: Number.isSafeInteger(n) ? Math.max(0, n) : 0,
+          ratio: Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0,
+          bookmarks: Array.isArray(record.bookmarks) ? [...new Set(record.bookmarks.filter(x => Number.isSafeInteger(x) && x >= 0))].slice(0, 300) : [],
+        }, enumerable: true, writable: true, configurable: true });
+      }
+    }
+  }
+  return value;
+}
+export function luminance(hex) {
+  const c = hex.match(/[\da-f]{2}/gi).map(v => parseInt(v, 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+}
+export function contrast(a, b) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+export function readable(ink, paper) {
+  return contrast(ink, paper) >= 4.5 ? ink : contrast('#242523', paper) > contrast('#faf9f5', paper) ? '#242523' : '#faf9f5';
+}
+function mix(a, b, amount) {
+  const channels = hex => hex.match(/[\da-f]{2}/gi).map(x => parseInt(x, 16));
+  const x = channels(a), y = channels(b);
+  return '#' + x.map((v, i) => Math.round(v * (1 - amount) + y[i] * amount).toString(16).padStart(2, '0')).join('');
+}
+export function resolveColors(state, dark) {
+  const p = PALETTES[state.theme === 'auto' ? dark ? 'night' : 'apricot' : state.theme];
+  const colors = Object.fromEntries(['paper', 'canvas', 'panel', 'ink', 'muted', 'line', 'accent', 'soft'].map((k, i) => [k, p[i + 1]]));
+  colors.quote = colors.accent;
+  if (state.customColors) {
+    Object.assign(colors, state.colors);
+    if (state.unified) colors.canvas = colors.panel = colors.paper;
+  }
+  colors.ink = readable(colors.ink, colors.paper);
+  colors.uiInk = readable(colors.ink, colors.panel);
+  colors.uiAccent = readable(colors.accent, colors.panel);
+  colors.canvasInk = readable(colors.ink, colors.canvas);
+  colors.quote = readable(colors.quote, colors.paper);
+  colors.muted = readable(colors.muted, colors.panel);
+  colors.onAccent = readable('#ffffff', colors.accent);
+  colors.readingSoft = state.customColors ? mix(colors.paper, colors.ink, .06) : colors.soft;
+  if (state.customColors) {
+    colors.soft = mix(colors.panel, colors.uiInk, .06);
+    colors.line = mix(colors.panel, colors.uiInk, .22);
+  }
+  colors.scheme = luminance(colors.panel) < 0.18 ? 'dark' : 'light';
+  return colors;
+}
+export function themeSnapshot(state) {
+  const copy = normalize(state, false);
+  delete copy.records; delete copy.themes; delete copy.enabled;
+  return copy;
+}

@@ -1,0 +1,16 @@
+{
+  "display_name": "番茄阅读 · 外观与阅读",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "author": "soso454u",
+  "version": "1.1.0",
+  "homePage": "https://github.com/soso454u/SillyTavern-Fanqie-Reader",
+  "hooks": {
+    "activate": "onActivate",
+    "update": "onUpdate",
+    "disable": "onDisable",
+    "hot_reload": "onHotUnload"
+  }
+}
