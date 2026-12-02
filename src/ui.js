@@ -49,88 +49,104 @@ export function element(tag, props = {}, children = []) {
   node.append(...children);
   return node;
 }
+// 分组只组织控件；配置键、事件委托和保存入口保持统一。
+const groups = {
+  theme: [['纸页配色', 'theme'], ['细调颜色', 'customColors unified colors.paper colors.ink colors.canvas colors.panel colors.accent colors.quote']],
+  typography: [['文字与节奏', 'size leading paragraph letter'], ['书页留白', 'gutter width floorGap'], ['字体与段落', 'font customFont indent align separator']],
+  background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
+  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
+  interface: [['消息信息', 'avatar name time tokens timer chapter actions'], ['正文区分', 'userStyle']],
+};
+const modeNotes = { standard: '保留头像与消息操作', light: '居中章节 · 连贯书页', immersive: '全屏正文 · 点按唤出操作' };
 export function buildPanel(signal, onAction, onSetting) {
+  const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
+  const note = text => element('p', { class: 'fq-note', text });
+  const group = (title, children = [], className = '') => element('section', { class: `fq-group ${className}` }, [element('h4', { text: title }), ...children]);
   const drawer = element('div', { id: 'fq-reader-drawer', class: 'drawer' });
   const toggle = element('div', { class: 'drawer-toggle drawer-header' }, [
     element('button', { type: 'button', class: 'drawer-icon fa-solid fa-book-open-reader fa-fw closedIcon', title: '书籍模式 · 外观与阅读', 'aria-label': '书籍模式 · 外观与阅读', 'aria-controls': 'fq-reader-panel', 'aria-expanded': 'false' }),
   ]);
   const panel = element('div', { id: 'fq-reader-panel', class: 'drawer-content closedDrawer', 'aria-label': '外观与阅读' });
-  panel.append(element('div', { class: 'fq-heading' }, [element('h3', { text: '书籍模式 · 外观与阅读' }), element('button', { 'data-action': 'close', text: '收起', type: 'button' })]));
+  panel.append(element('div', { class: 'fq-heading' }, [element('div', {}, [element('span', { class: 'fq-eyebrow', text: 'SELENE · READER' }), element('h3', { text: '外观与阅读' })]), button('close', '收起')]));
   const tabs = element('div', { class: 'fq-tabs', role: 'tablist', 'aria-label': '阅读设置分类' });
   const titles = { theme: '主题', typography: '排版', background: '背景', reading: '阅读', interface: '界面' };
-  const panes = {};
+  const panes = {}, fields = {};
   for (const [key, title] of Object.entries(titles)) {
     tabs.append(element('button', { id: `fq-tab-${key}`, role: 'tab', type: 'button', 'data-tab': key, 'aria-controls': `fq-pane-${key}`, 'aria-selected': String(key === 'theme'), tabindex: key === 'theme' ? '0' : '-1', text: title }));
     panes[key] = element('section', { id: `fq-pane-${key}`, role: 'tabpanel', 'aria-labelledby': `fq-tab-${key}`, ...(key !== 'theme' ? { hidden: '' } : {}) });
   }
   panel.append(tabs, ...Object.values(panes));
-  for (const [tab, fields] of Object.entries(schema)) {
-    for (const [key, title, kind, unit = ''] of fields) {
-      const id = `fq-${key.replace('.', '-')}`;
-      const label = element('label', { for: id, text: title });
-      let control;
-      if (Array.isArray(kind) && typeof kind[0] === 'number') {
-        control = element('input', { type: 'range', min: kind[0], max: kind[1], step: kind[2] });
-        label.append(element('output', { 'data-output': key, for: id, 'data-unit': unit }));
-      } else if (Array.isArray(kind)) {
-        control = element('select', {}, kind.map(([value, text]) => element('option', { value, text })));
-      } else control = element('input', { type: kind === 'check' ? 'checkbox' : kind, ...(kind === 'text' ? { maxlength: '100' } : {}) });
-      control.id = id;
-      control.dataset.setting = key;
-      panes[tab].append(element('div', { class: 'fq-field' }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: `恢复${title}默认值`, 'aria-label': `恢复${title}默认值`, text: '↺' })]));
-    }
+  for (const entries of Object.values(schema)) for (const [key, title, kind, unit = ''] of entries) {
+    const id = `fq-${key.replace('.', '-')}`, isChoice = ['theme', 'mode', 'method', 'animation', 'indent', 'align'].includes(key);
+    const label = element(isChoice ? 'div' : 'label', { ...(isChoice ? { id: `${id}-label` } : { for: id }), text: title });
+    let control;
+    if (isChoice) {
+      control = element('div', { id, class: `fq-choices fq-choices-${key}`, role: 'radiogroup', 'aria-labelledby': `${id}-label` }, kind.map(([value, text]) => {
+        const choice = element('button', { type: 'button', role: 'radio', 'aria-checked': 'false', tabindex: '-1', 'data-choice': key, 'data-value': value }, [element('span', { text })]);
+        if (key === 'mode') choice.append(element('small', { text: modeNotes[value] }));
+        if (key === 'theme') choice.prepend(element('span', { class: `fq-swatch${value === 'auto' ? ' fq-swatch-auto' : ''}`, ...(PALETTES[value] ? { style: `--fq-swatch:${PALETTES[value][1]}` } : {}), 'aria-hidden': 'true' }));
+        return choice;
+      }));
+    } else if (Array.isArray(kind) && typeof kind[0] === 'number') {
+      control = element('input', { type: 'range', min: kind[0], max: kind[1], step: kind[2] });
+      label.append(element('output', { 'data-output': key, for: id, 'data-unit': unit }));
+    } else if (Array.isArray(kind)) control = element('select', {}, kind.map(([value, text]) => element('option', { value, text })));
+    else control = element('input', { type: kind === 'check' ? 'checkbox' : kind, ...(kind === 'text' ? { maxlength: '100' } : {}) });
+    control.id = id;
+    if (!isChoice) control.dataset.setting = key;
+    fields[key] = element('div', { class: `fq-field${isChoice ? ' fq-choice-field' : ''}${kind === 'check' ? ' fq-switch-field' : ''}`, 'data-field': key }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: `恢复${title}默认值`, 'aria-label': `恢复${title}默认值`, text: '↺' })]);
   }
-  panes.theme.prepend(element('p', { class: 'fq-note', text: '正文与面板分别校验对比度；过浅文字会自动使用可读颜色。手动主题不受系统深色模式覆盖。' }));
-  panes.theme.append(element('div', { class: 'fq-actions' }, [
-    element('input', { id: 'fq-theme-name', type: 'text', maxlength: '40', placeholder: '自定义主题名称', 'aria-label': '自定义主题名称' }),
-    element('button', { type: 'button', 'data-action': 'save-theme', text: '保存当前主题' }),
+  for (const [tab, entries] of Object.entries(groups)) for (const [title, keys] of entries) {
+    panes[tab].append(group(title, keys.split(' ').map(key => fields[key]), tab === 'interface' ? 'fq-compact-group' : ''));
+  }
+  panes.theme.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
+    element('input', { id: 'fq-theme-name', type: 'text', maxlength: '40', placeholder: '给主题起个名字', 'aria-label': '自定义主题名称' }), button('save-theme', '保存'),
   ]), element('select', { id: 'fq-saved-themes', 'aria-label': '已保存主题' }), element('div', { class: 'fq-actions' }, [
-    ...[['load-theme', '应用'], ['delete-theme', '删除'], ['export', '导出主题'], ['import', '导入主题']].map(([a, text]) => element('button', { type: 'button', 'data-action': a, text })),
-  ]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import', hidden: '' }));
+    ...[['load-theme', '应用'], ['delete-theme', '删除'], ['export', '导出'], ['import', '导入']].map(([a, text]) => button(a, text)),
+  ]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import', hidden: '' })]));
   const gallery = element('div', { class: 'fq-backgrounds' });
   for (const [key, title] of BACKGROUNDS) {
-    const btn = element('button', { type: 'button', 'data-background': key, 'aria-pressed': 'false' });
-    if (!['none', 'native', 'custom'].includes(key)) btn.append(element('img', { src: assetURL(key, true), alt: '', loading: 'lazy', width: '160', height: '58' }));
-    if (key === 'custom') btn.append(element('img', { id: 'fq-custom-thumb', alt: '', hidden: '' }));
-    btn.append(document.createTextNode(title)); gallery.append(btn);
+    const frame = element('span', { class: `fq-bg-preview fq-bg-${key}` });
+    if (!['none', 'native', 'custom'].includes(key)) frame.append(element('img', { src: assetURL(key, true), alt: '', loading: 'lazy', width: '160', height: '90' }));
+    else frame.append(element('span', { class: 'fq-bg-symbol', 'aria-hidden': 'true', text: { none: '∅', native: '▧', custom: '＋' }[key] }));
+    if (key === 'custom') frame.append(element('img', { id: 'fq-custom-thumb', alt: '', hidden: '' }));
+    gallery.append(element('button', { type: 'button', 'data-background': key, 'aria-pressed': 'false' }, [frame, element('span', { class: 'fq-bg-name', text: key === 'native' ? '原生背景' : title })]));
   }
-  panes.background.prepend(gallery);
-  panes.background.append(element('div', { class: 'fq-field' }, [element('label', { for: 'fq-image-library', text: '已上传背景' }), element('select', { id: 'fq-image-library', 'data-setting': 'customImage', 'aria-label': '选择之前上传的背景' }), element('span')]));
-  panes.background.append(element('p', { id: 'fq-library-info', class: 'fq-note' }));
-  panes.background.append(element('p', { class: 'fq-note', text: '支持 JPG / PNG / WebP，原图最大 20 MB、3200 万像素；自动优化至通常 1.25 MB 内，最长边不超过 2560。小图保留原文件。每次上传新增到图库，保留旧图；只解码当前背景。图库上限 128 张 / 50 MB，满时提示手动删除，不会自动覆盖。遮罩低于 0.35 时，高对比图片可能影响阅读。' }), element('div', { class: 'fq-actions' }, [
-    ...[['upload', '上传／更换'], ['delete-image', '删除当前图片'], ['reset-background', '恢复背景默认值']].map(([a, text]) => element('button', { type: 'button', 'data-action': a, text })),
-  ]), element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }));
-  panes.typography.append(element('p', { class: 'fq-note', text: '左右留白 0、正文宽度 0 表示沿用原来的自适应布局。正文缩放独立于酒馆界面；卡片、代码和嵌入内容保留各自排版。' }));
-  panes.reading.append(element('p', { class: 'fq-note', text: '沉浸时按 Esc、Alt+R 或点阅读区顶部边缘唤出顶栏。翻页支持 ← →、左右留白点击与边缘滑动，保留原消息 DOM；大卡片会回退连续滑动。目录一次最多展示 60 条，历史跳转每次最多加载 100 条。' }),
-    element('h4', { text: '章节目录' }), element('input', { type: 'search', id: 'fq-search', placeholder: '搜索章节编号、角色或正文片段', 'aria-label': '搜索章节' }),
-    element('div', { class: 'fq-actions' }, [
-      ...[['latest', '最新章节'], ['position', '上次位置'], ['bookmarks', '只看收藏']].map(([a, text]) => element('button', { type: 'button', 'data-action': a, text })),
-    ]), element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }), element('div', { class: 'fq-actions' }, [
-      element('button', { type: 'button', 'data-action': 'toc-prev', text: '上一组' }), element('span', { id: 'fq-toc-count' }), element('button', { type: 'button', 'data-action': 'toc-next', text: '下一组' }),
-    ]));
-  panes.interface.append(element('div', { class: 'fq-actions' }, [element('button', { type: 'button', 'data-action': 'reset-all', text: '恢复全部默认' }), element('button', { type: 'button', 'data-action': 'disable', text: '停用书籍模式' })]), element('p', { class: 'fq-note', text: '停用后可在原生「扩展设置 → 书籍模式」重新启用。旧自定义 CSS 需先备份并移除，否则酒馆仍会应用它。恢复默认保留已上传图片和主题库。' }));
+  panes.background.prepend(group('书页背景', [gallery]));
+  panes.background.append(group('我的图库', [
+    element('select', { id: 'fq-image-library', 'data-setting': 'customImage', 'aria-label': '选择之前上传的背景' }), note('支持 JPG、PNG、WebP。上传会保留旧图，可随时切换。'),
+    element('p', { id: 'fq-library-info', class: 'fq-note' }), element('div', { class: 'fq-actions' }, [button('upload', '上传图片'), button('delete-image', '删除选中图片'), button('reset-background', '重置背景')]),
+    element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }),
+  ]));
+  panes.typography.append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
+  panes.reading.append(note('标准与轻阅读使用上下滑动。沉浸时点正文唤出操作，点笔打开输入；Esc 逐层收起，Alt+R 唤出顶栏。'), group('章节目录', [
+    element('input', { type: 'search', id: 'fq-search', placeholder: '搜索章节、角色或正文片段', 'aria-label': '搜索章节' }),
+    element('div', { class: 'fq-actions' }, [button('latest', '最新章节'), button('position', '上次位置'), button('bookmarks', '只看收藏')]),
+    element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }), element('div', { class: 'fq-actions fq-toc-paging' }, [button('toc-prev', '上一组'), element('span', { id: 'fq-toc-count' }), button('toc-next', '下一组')]),
+  ]));
+  panes.interface.append(group('管理', [element('div', { class: 'fq-actions' }, [button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), note('恢复默认保留图库、主题库、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
   drawer.addEventListener('input', event => {
-    const input = event.target.closest('[data-setting]');
-    if (!input) return;
+    const input = event.target.closest('[data-setting]'); if (!input) return;
     onSetting(input.dataset.setting, input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value);
   }, { signal });
   drawer.addEventListener('click', event => {
-    const btn = event.target.closest('button');
-    if (!btn) return;
+    const btn = event.target.closest('button'); if (!btn) return;
     if (btn.dataset.tab) {
       for (const tab of tabs.children) { const selected = tab === btn; tab.setAttribute('aria-selected', selected); tab.tabIndex = selected ? 0 : -1; panes[tab.dataset.tab].hidden = !selected; }
       if (btn.dataset.tab === 'reading') onAction('toc');
       if (btn.dataset.tab === 'background') onAction('images');
     }
+    if (btn.dataset.choice) onSetting(btn.dataset.choice, btn.dataset.value);
     if (btn.dataset.reset) { const [key, sub] = btn.dataset.reset.split('.'); onSetting(btn.dataset.reset, sub ? DEFAULTS[key][sub] : DEFAULTS[key]); }
     if (btn.dataset.background) onSetting('background', btn.dataset.background);
     if (btn.dataset.action) onAction(btn.dataset.action);
   }, { signal });
-  tabs.addEventListener('keydown', event => {
+  drawer.addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const list = [...tabs.children]; const index = list.indexOf(document.activeElement);
+    const container = event.target.closest('[role="tablist"], [role="radiogroup"]'); if (!container) return;
+    const list = [...container.children], index = list.indexOf(document.activeElement);
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
     event.preventDefault(); list[next].click(); list[next].focus();
   }, { signal });
@@ -138,14 +154,18 @@ export function buildPanel(signal, onAction, onSetting) {
 }
 export function syncPanel(panel, state) {
   for (const input of panel.querySelectorAll('[data-setting]')) {
-    const [key, sub] = input.dataset.setting.split('.'); const value = sub ? state[key][sub] : state[key];
-    if (input.type === 'checkbox') input.checked = value;
-    else input.value = value;
+    const [key, sub] = input.dataset.setting.split('.'), value = sub ? state[key][sub] : state[key];
+    if (input.type === 'checkbox') input.checked = value; else input.value = value;
+  }
+  for (const button of panel.querySelectorAll('[data-choice]')) {
+    const selected = state[button.dataset.choice] === button.dataset.value;
+    button.setAttribute('aria-checked', String(selected)); button.tabIndex = selected ? 0 : -1;
   }
   for (const output of panel.querySelectorAll('[data-output]')) output.value = `${state[output.dataset.output]} ${output.dataset.unit}`;
   for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === state.background));
-  const saved = panel.querySelector('#fq-saved-themes');
-  const selected = saved.value;
+  panel.querySelector('[data-field="customFont"]').hidden = state.font !== 'custom';
+  panel.querySelector('#fq-pane-reading .fq-group:nth-child(2)').hidden = state.mode !== 'immersive';
+  const saved = panel.querySelector('#fq-saved-themes'), selected = saved.value;
   saved.replaceChildren(...state.themes.map((t, i) => element('option', { value: i, text: t.name })));
   if (selected) saved.value = selected;
 }

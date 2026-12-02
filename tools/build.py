@@ -13,7 +13,7 @@ def read_source(path):
         raise ValueError(f'{path.relative_to(root)} 缺少指定作者署名，请保留 AUTHOR_HEADER.txt 的完整头注释')
     return source[len(author_header):].lstrip('\n')
 
-modules = ['config.js', 'assets.js', 'ui.js', 'pager.js', 'styles.js', 'app.js', 'lifecycle.js']
+modules = ['config.js', 'assets.js', 'ui.js', 'pager.js', 'styles.js', 'theme.js', 'app.js', 'lifecycle.js']
 manifest = json.loads((root / 'manifest.json').read_text())
 package = json.loads((root / 'package.json').read_text())
 if manifest['version'] != package['version']:
@@ -24,7 +24,7 @@ css = re.sub(r'body :is\(#bg1, #bg_custom\)\s*\{[^}]*\}', '', css)
 css = css.replace(':root', ':root[data-fq-enabled]').replace('body', 'body[data-fq-enabled]')
 style = css + '\n' + re.sub(r'^@import[^\n]*\n', '', read_source(root / 'src/reader.css'))
 version = hashlib.sha256((author_header + manifest['version'] + style + ''.join(sources.values())).encode())
-for asset in sorted((root / 'assets').glob('*.jpg')):
+for asset in sorted([*(root / 'assets').glob('*.jpg'), *(root / 'themes').glob('*.json')]):
     version.update(asset.read_bytes())
 build_id = manifest['version'] + '-' + version.hexdigest()[:12]
 chunks = []

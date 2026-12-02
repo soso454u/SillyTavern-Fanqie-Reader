@@ -24,7 +24,7 @@ export const DEFAULTS = Object.freeze({
   size: 18, leading: 1.95, paragraph: 0.9, letter: 0, gutter: 0, floorGap: 0,
   indent: 'none', align: 'left', width: 0, font: 'system', customFont: '', separator: 'line',
   background: 'none', customImage: 'custom', bgOpacity: 0.18, mask: 0.55, fit: 'cover', attachment: 'fixed', bgScope: 'reading',
-  mode: 'standard', method: 'scroll', animation: 'none', userStyle: 'line',
+  mode: 'standard', method: 'pages', animation: 'none', userStyle: 'line',
   avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto',
   remember: true, themes: [], records: {},
 });

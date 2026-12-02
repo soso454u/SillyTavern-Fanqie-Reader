@@ -4,6 +4,7 @@
  */
 
 import { Reader } from './app.js';
+import { registerSeleneTheme } from './theme.js';
 import { KEY } from './config.js';
 import { element } from './ui.js';
 import { BUILD_VERSION, RELEASE_VERSION } from './styles.js';
@@ -61,7 +62,10 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
         if (token !== epoch) return;
         reader.state.enabled = value;
         if (value) {
-          try { await reader.enable(); }
+          try {
+            await reader.enable();
+            registerSeleneTheme(getContext(), controller.signal).catch(error => { if (reader.active) reader.notice(error.message); });
+          }
           catch (error) {
             if (token !== epoch) return;
             reader.disable(); reader.state.enabled = false; report(error);
@@ -101,7 +105,10 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     }, { signal: controller.signal });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
     try {
-      if (reader.state.enabled) await reader.enable();
+      if (reader.state.enabled) {
+        await reader.enable();
+        registerSeleneTheme(getContext(), controller.signal).catch(error => { if (reader.active) reader.notice(error.message); });
+      }
     } catch (error) {
       if (token === epoch) { reader.disable(); controller.abort(); manager.remove(); current = null; }
       throw error;

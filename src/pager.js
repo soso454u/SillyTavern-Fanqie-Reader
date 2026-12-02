@@ -51,7 +51,7 @@ export class ViewportPager {
       event.preventDefault(); event.stopImmediatePropagation(); this.turn(['ArrowRight', 'PageDown'].includes(event.key) ? 1 : -1);
     }, { signal, capture: true });
   }
-  active() { return this.getState().method === 'pages' && !this.generation && !this.fallback; }
+  active() { const state = this.getState(); return state.mode === 'immersive' && state.method === 'pages' && !this.generation && !this.fallback; }
   reset() {
     this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0;
     this.fallback = false; this.chat.removeAttribute('data-fq-page-fallback');
