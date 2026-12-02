@@ -20,7 +20,7 @@ function database() {
 }
 export async function imageStore(action, value, id) {
   const db = await database();
-  const key = id ?? (action === 'put' ? `img-${crypto.randomUUID()}` : 'custom');
+  const key = id ?? (action === 'put' ? `img-${Date.now().toString(36)}-${Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join('-')}` : 'custom');
   try {
     return await new Promise((resolve, reject) => {
       const writing = action === 'put' || action === 'delete';
