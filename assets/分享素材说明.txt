@@ -1,0 +1,20 @@
+新增艺术书签素材，2026-12-03
+
+生成方式：内置 imagegen，三次独立生成。图片仅含画面或纹理；摘录、标题、姓名、批注与落款由插件在本地 Canvas 绘制。
+原有背景及素材来源.txt 保持不变。
+
+share-forest.jpg：森间絮语的森林油画背景。
+share-pages.jpg：卷页艺刊的黑白书页照片，亦用于红白诗笺的小幅配图。
+share-crumpled.jpg：墨迹来信的皱纸底纹。
+上述文件是生成 PNG 的本地 JPEG 发布副本，最长边分别为 1600 / 1200 / 1200 像素。
+
+生成提示词（原文）：
+
+[share-forest.jpg]
+Create an original text-free full-bleed landscape oil painting as a background for a literary quotation. 16:9 composition, late Victorian fairy woodland at dusk, dark olive foliage, gnarled tree trunks at either side, tiny ferns and orange flowers in foreground, a muted ochre clearing in center, antique brown umber and moss green, subdued antique golden light. Extremely detailed hand painted impasto canvas, believable old master painting, subtle varnish grain. The central 65 percent is quiet and low contrast for white type to be added by code. Entire image is painting. NO text, no lettering, no watermark, no border, no poster or mockup.
+
+[share-pages.jpg]
+A full-bleed monochrome editorial fine art photograph, vertical 3:4. Extreme close-up macro of a vintage book bent into a beautiful spiral, hundreds of thin worn paper pages curling in layered concentric waves, sculptural organic folds, tactile fibrous paper edges, soft side light, deep charcoal shadows and silvery white paper, analog film grain. Fills whole image with abstract paper sculpture. Sophisticated avant-garde art magazine aesthetic, photorealistic. No readable text, no typography, no hands, no illustration, no border, no mockup.
+
+[share-crumpled.jpg]
+Full-bleed flat overhead high resolution scan of one sheet of gently crumpled uncoated cool white writing paper, portrait 3:4. Delicate irregular crease ridges and shallow folds, natural pale grey shadows, tactile matte fiber grain, low contrast and mostly white with clean central region suitable for black text placed later. Flat scan, no perspective, no surrounding desk, no objects, absolutely no text, no marks, no lettering, no border. Real photographic texture, not a smooth digital gradient.

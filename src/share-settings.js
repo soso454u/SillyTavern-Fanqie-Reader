@@ -7,8 +7,17 @@ export const SHARE_LAYOUTS = {
   paper: '纸上故事', journal: '文学期刊', cinema: '电影独白', landscape: '山水之间', notebook: '私藏手帐',
   archive: '档案书签', cat: '软萌小猫', butterfly: '蝶栖书页', diary: '拾光日记',
   starlight: '蓝梦兔影', chiikawa: '吉伊小可爱', christmas: '圣诞童话',
+  forestquote: '森间絮语', inkletter: '墨迹来信', redposter: '红白诗笺', bookspread: '卷页艺刊',
   manuscript: '笔迹手稿', berlin: '柏林红笺', avant: '杂志跨页', oilquote: '油画金句',
 };
+// 新增参考版式使用独立 layout 键，保留原来的四款及其配置。
+export const SHARE_ART_PRESETS = {
+  forestquote: { paper: '#25291a', ink: '#fffdf5', accent: '#d4b47c', lineColor: '#e1d9c2', ratio: 'landscape', size: 36, leading: 1.3, paragraph: .3, marginY: 28, align: 'center' },
+  inkletter: { paper: '#efefec', ink: '#171717', accent: '#171717', lineColor: '#171717', ratio: 'portrait', size: 27, leading: 1.5, paragraph: .7, marginY: 58, align: 'left' },
+  redposter: { paper: '#fcfcfa', ink: '#121212', accent: '#b4100d', lineColor: '#121212', ratio: 'landscape', size: 24, leading: 1.3, paragraph: .3, marginY: 36, align: 'center' },
+  bookspread: { paper: '#eae8df', ink: '#101010', accent: '#101010', lineColor: '#101010', ratio: 'landscape', size: 22, leading: 1.4, paragraph: .45, marginY: 38, align: 'left' },
+};
+export const SHARE_ART_ASSETS = { forestquote: 'share-forest', inkletter: 'share-crumpled', redposter: 'share-pages', bookspread: 'share-pages' };
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],
   pink: ['柔粉', '#f8eeef', '#514146', '#ad7b83'], blue: ['雾蓝', '#ecf1f4', '#384b55', '#6d899b'],
@@ -25,7 +34,7 @@ export const SHARE_DEFAULTS = Object.freeze({
   bodyPrivacy: false, maskStyle: 'blur', maskColorMode: 'theme', maskColor: '#707769', maskRadius: 5, maskBlur: 7, maskWidth: 3.5,
 });
 const shareRanges = { posX: [0,100], posY: [0,100], bgOpacity: [0,1], fade: [0,1], blur: [0,20], overlayOpacity: [0,1], size: [18,44], letter: [0,6], leading: [1.3,2.6], paragraph: [0,2], indent: [0,2], marginX: [36,140], marginY: [24,110], quality: [1,2], maskRadius: [0,20], maskBlur: [0,14], maskWidth: [2,7] };
-const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['square','portrait','poster','long','pages'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
+const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','long','pages'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
 export function normalizeShare(input = {}) {
   const out = { ...SHARE_DEFAULTS };
   for (const key of Object.keys(out)) {

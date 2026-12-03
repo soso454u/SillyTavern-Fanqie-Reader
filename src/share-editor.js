@@ -5,7 +5,7 @@
 
 import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
-import { SHARE_LAYOUTS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
+import { SHARE_LAYOUTS, SHARE_ART_PRESETS, SHARE_ART_ASSETS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage } from './share.js';
@@ -123,21 +123,21 @@ export function openShareEditor(annotations, useSelection = false) {
   function group(parent,title,description=''){const node=make('div',{class:'fq-share-group'},[...(title?[make('h3',{text:title})]:[]),...(description?[note(description)]:[])]);parent.append(node);return node;}
   function segments(parent,key,label,choices,figures=false){const row=make('div',{class:'fq-share-segment-field'},[make('span',{text:label})]);const list=make('div',{class:`fq-share-segments${figures?' fq-share-ratios':''}`,role:'radiogroup','aria-label':label});for(const [value,text,ratio] of choices){const choice=btn('',()=>{settings[key]=typeof SHARE_DEFAULTS[key]==='number'?Number(value):value;sync();schedule();},{role:'radio','aria-checked':String(String(settings[key])===String(value)),'data-segment-key':key,'data-segment-value':String(value)});if(figures)choice.append(make('i',{style:`--fq-ratio:${ratio}`,'aria-hidden':'true'}));choice.append(make('span',{text}));list.append(choice);}row.append(list);parent.append(row);return row;}
 
-  // 版式：12 款模板缩略图网格 + 画幅与清晰度
+  // 版式：模板缩略图网格 + 画幅与清晰度
   const thumbnailModels=new Map();
   const layoutGrid = make('div',{class:'fq-share-layout-grid'}); panels.layout.append(layoutGrid);
   const sample = {text:'风从山谷来，穿过书页的留白。\n\n我们把平凡的一天写成故事，等岁月慢慢回信。',title:'山谷来信',chapter:'07',marks:[{start:0,end:7,style:'wavy'}],name:'',role:'char',time:''};
   for(const [key,label] of Object.entries(SHARE_LAYOUTS)) {
     const thumbnail=make('canvas',{'aria-hidden':'true'});
-    const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',size:30,...(THUMB_PALETTES[key]||{})});
+    const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',size:30,...(THUMB_PALETTES[key]||{}),...(SHARE_ART_PRESETS[key]||{})});
     const smallModel=prepareShare(thumbnail.getContext('2d'),sampleSettings,sample,[],SHARE_FONTS.song);
     renderShareImage(thumbnail,smallModel,0,{},.18);thumbnailModels.set(key,{canvas:thumbnail,model:smallModel});
-    const card=btn('',()=>{settings.layout=key;schedule();sync();},{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
+    const card=btn('',()=>{Object.assign(settings,{layout:key},SHARE_ART_PRESETS[key]||{});schedule();sync();},{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
     card.append(make('span',{class:'fq-share-thumb-wrap'},[thumbnail]),make('span',{class:'fq-share-thumb-name',text:label}));
     layoutGrid.append(card);
   }
   const formatGroup=group(panels.layout,'');
-  segments(formatGroup,'ratio','画幅',[['square','方图','1'],['portrait','3:4','3 / 4'],['poster','9:16','9 / 16'],['long','长图','1 / 2'],['pages','分页','3 / 4']],true);
+  segments(formatGroup,'ratio','画幅',[['landscape','横图 3:2','3 / 2'],['square','方图','1'],['portrait','3:4','3 / 4'],['poster','9:16','9 / 16'],['long','长图','1 / 2'],['pages','分页','3 / 4']],true);
   segments(formatGroup,'quality','清晰度',[[1,'标准 800px'],[2,'高清 1600px']]);
 
   // 外观：配色、自定义四色与背景
@@ -334,14 +334,15 @@ export function openShareEditor(annotations, useSelection = false) {
       await document.fonts.ready;if(closed||token!==job)return;
       const result=prepareShare(canvas.getContext('2d'),snapshot,data,people,family);
       const backgroundImage=await loadImage(snapshot.background);if(closed||token!==job)return;
-      let avatar=null,scene=null;
+      let avatar=null,scene=null,art=null;
       if(result.hasAvatar)avatar=await loadImage(`avatar:${data.avatar}`);
       if(snapshot.layout==='landscape'||(snapshot.layout==='cinema'||snapshot.layout==='oilquote')&&!backgroundImage)scene=await loadImage(snapshot.layout==='oilquote'?'night':'mountain');
+      if(SHARE_ART_ASSETS[snapshot.layout])art=await loadImage(SHARE_ART_ASSETS[snapshot.layout]);
       let stickers=null;
       if(snapshot.layout==='chiikawa'){const [topImg,midImg,bottomImg,cupidImg]=await Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid'].map(k=>loadImage(`sticker:${k}`).catch(()=>null)));stickers={top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg};}
       else if(snapshot.layout==='christmas'){stickers={hero:await loadImage('sticker:christmas-chiikawa').catch(()=>null)};}
       if(closed||token!==job)return;
-      resources={background:backgroundImage,avatar,scene,stickers};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
+      resources={background:backgroundImage,avatar,scene,art,stickers};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
     }catch(error){if(!closed&&token===job){model=null;canvas.width=canvas.height=1;status.textContent=error.message;}}
     finally{if(!closed&&token===job){busy=false;save.disabled=!model;}}
   }
@@ -387,5 +388,5 @@ export function openShareEditor(annotations, useSelection = false) {
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter])listen(node,'change',()=>{page=0;schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
-  Promise.all([loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape','oilquote']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
+  Promise.all([Promise.all(Object.entries(SHARE_ART_ASSETS).map(async([key,asset])=>{const art=await loadImage(asset);if(!closed){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{art},.18);}})),loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape','oilquote']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
 }

@@ -12,6 +12,7 @@ export const SHARE_STYLES = SHARE_LAYOUTS;
 const closingPunctuation = /^[，。！？；：、）》」』】…,.!?;:%]/;
 const openingPunctuation = /^[（《「『【(]$/;
 const shareWidth = 800;
+const artLayouts = new Set(['forestquote', 'inkletter', 'redposter', 'bookspread']);
 const shareCinemaColor = s => contrast(s.ink, '#ffffff') >= 4.5 ? s.ink : '#182220';
 const hexRgb = hex => {
   const n = parseInt(String(hex || '#000000').slice(1), 16);
@@ -94,6 +95,7 @@ export function prepareShare(ctx, s, content, people, family) {
   const labelKey=tokens=>tokens.map(t=>t.mask?`[anonymous:${t.mask.index}]`:t.value).join('');
   if(name.length && title.length && labelKey(name)===labelKey(title))name=[];
   const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
+  if (artLayouts.has(s.layout)) return prepareArtShare(ctx, s, content, people, family, { body, title, name, credit, metaPeople });
   const titleLetter = s.layout === 'avant' ? 4 : s.layout === 'butterfly' ? 2 : s.layout === 'starlight' ? 2 : 1;
   const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.42, letter: titleLetter, paragraph: 0 }, g.titleFont, g.titleSize, 0) : [];
   const metadata = [s.showChapter && !chapterInOrnament(s.layout) ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
@@ -115,7 +117,7 @@ export function prepareShare(ctx, s, content, people, family) {
   const scale = s.quality >= 1.5 ? 2 : 1;
   const safeHeight = Math.floor(Math.min(4096 / scale, 8_000_000 / (800 * scale * scale)));
   const total = lines.reduce((n, line) => n + line.advance, 0) + interludeH;
-  const desired = s.ratio === 'square' ? 800 : s.ratio === 'poster' ? Math.round(800 * 16 / 9) : 1067;
+  const desired = s.ratio === 'landscape' ? 533 : s.ratio === 'square' ? 800 : s.ratio === 'poster' ? Math.round(800 * 16 / 9) : 1067;
   const useG = ['journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'manuscript', 'berlin', 'avant', 'oilquote'].includes(s.layout);
   const footerX = useG ? g.x : s.marginX;
   const footerRight = useG ? (800 - g.x - g.width) : s.marginX;
@@ -147,6 +149,179 @@ export function prepareShare(ctx, s, content, people, family) {
   });
   return { s, g, pages, interludeYs, height, top, family, titleLines, metaTokens, metaY, name, nameY, credit, speaker, hasAvatar, content, overflow, footerExtra, findings: privacyFindings([body, title, name, metaTokens, credit], people) };
 }
+
+// 四款艺术书签单独计算文字区；缩略图、预览与 PNG 使用同一模型。
+function prepareArtShare(ctx, s, content, people, family, tokens) {
+  const { body, title, name, credit, metaPeople } = tokens;
+  const oil = s.layout === 'forestquote', manuscript = s.layout === 'inkletter', berlin = s.layout === 'redposter';
+  const inset = Math.max(38, Math.min(100, s.marginX * .65));
+  const x = oil ? inset : manuscript ? 102 + (s.marginX - 70) * .5 : berlin ? 370 + (s.marginX - 70) * .35 : 434 + (s.marginX - 70) * .3;
+  const width = oil ? 800 - x * 2 : manuscript ? 800 - x * 2 : 772 - x;
+  const bodySize = oil ? s.size + 16 : s.size;
+  const bodyFamily = s.font === 'song' && !oil ? SHARE_FONTS.hei : family;
+  const titleSize = oil ? 22 : manuscript ? 66 : berlin ? 42 : 36;
+  const titleFamily = manuscript ? `"Snell Roundhand", "Baskerville", ${SHARE_FONTS.kai}` : berlin || oil ? SHARE_FONTS.song : `Impact, "Arial Narrow", ${SHARE_FONTS.hei}`;
+  const titleLines = title.length ? wrapShareTokens(ctx, title, width, { ...s, letter: 0, leading: 1.18, paragraph: 0 }, titleFamily, titleSize, 0) : [];
+  const metadata = [s.showChapter ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
+  const metaTokens = privateTokens(metadata, metaPeople, true);
+  const small = (values, size, w = width) => values.length ? wrapShareTokens(ctx, values, w, { ...s, letter: 0, leading: 1.5, paragraph: 0 }, family, size, 0) : [];
+  const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
+  const metaLines = small(metaTokens, 12), nameLines = small(name, 15, width - (hasAvatar ? 38 : 0)), creditLines = small(credit, 11, width - (s.showPage ? 65 : 0));
+  const titleH = titleLines.length * titleSize * 1.18;
+  const metaH = metaLines.length * 18;
+  const nameH = Math.max(nameLines.length * 22.5, hasAvatar ? 28 : 0);
+  const creditH = Math.max(creditLines.length * 16.5, s.showPage ? 16.5 : 0);
+  const headerH = titleH + metaH + nameH;
+  const titleY = s.marginY + (manuscript ? 26 : 0);
+  const top = oil || berlin ? s.marginY + 16 : titleY + headerH + (manuscript ? 44 : 100);
+  const footerSpace = oil ? headerH + creditH + 84 : berlin ? headerH + creditH + 178 : creditH + (manuscript ? 100 : 62);
+  const lines = wrapShareTokens(ctx, body, width, { ...s, size: bodySize }, bodyFamily, bodySize, 0);
+  const total = lines.reduce((n, line) => n + line.advance, 0);
+  const scale = s.quality >= 1.5 ? 2 : 1;
+  const safeHeight = Math.floor(Math.min(4096 / scale, 8_000_000 / (800 * scale * scale)));
+  const desired = s.ratio === 'landscape' ? 533 : s.ratio === 'square' ? 800 : s.ratio === 'poster' ? 1422 : 1067;
+  const needed = Math.max(manuscript ? 900 : 650, Math.ceil(top + total + footerSpace));
+  const height = s.ratio === 'long' ? Math.min(needed, safeHeight) : desired;
+  const capacity = height - top - footerSpace;
+  if (capacity < bodySize * s.leading) throw new Error('标题或页边距占用过多，请缩短标题、减小留白或选择较长画幅。');
+  const pages = []; let page = [], used = 0;
+  for (const line of lines) {
+    if (page.length && used + bodySize * s.leading > capacity) { pages.push(page); page = []; used = 0; }
+    page.push({ ...line, y: top + used }); used += line.advance;
+  }
+  if (page.length) pages.push(page);
+  // 油画金句在可用区域内垂直居中，落款始终独占底部空间。
+  if (oil) for (const pg of pages) {
+    const blockH = pg.length ? pg.at(-1).y - top + bodySize * s.leading : 0;
+    const shift = Math.max(0, (capacity - blockH) / 2);
+    for (const line of pg) line.y += shift;
+  }
+  return { s, g: { x, width, titleSize, titleFont: titleFamily }, height, top, family, bodyFamily, bodySize,
+    titleY, titleH, headerH, footerSpace, creditH, titleLines, metaLines, nameLines, creditLines, hasAvatar,
+    pages, content, overflow: s.ratio === 'long' && needed > safeHeight,
+    findings: privacyFindings([body, title, name, metaTokens, credit], people) };
+}
+
+function renderArtShare(canvas, model, page, resources, scale) {
+  const { s, g, height, bodyFamily, bodySize } = model;
+  if (800 * height * scale * scale > 8_000_000 || height * scale > 4096) throw new Error('图片超过设备安全尺寸，请使用分页图。');
+  canvas.width = Math.round(800 * scale); canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.textBaseline = 'top';
+  const oil = s.layout === 'forestquote', manuscript = s.layout === 'inkletter', berlin = s.layout === 'redposter';
+  const ink = oil ? '#fffdf5' : readable(s.ink, s.paper);
+  const lines = model.pages[page] || [];
+  const text = (rows, x, y, size, font, align = 'left', width = g.width, color = ink, leading = 1.5) => {
+    for (let i = 0; i < rows.length; i++) drawShareLine(ctx, rows[i], x, y + i * size * leading, { ...s, letter: 0, lineStyle: 'none' }, font, size, align, width, color);
+  };
+  const photo = (img, x, y, w, h, monochrome = false) => {
+    if (!img) return;
+    const custom = img === resources.background;
+    ctx.save();
+    ctx.filter = `${monochrome ? 'grayscale(1)' : ''} ${custom ? `blur(${s.blur}px)` : ''}`.trim() || 'none';
+    if (custom) ctx.globalAlpha = s.bgOpacity * (1 - s.fade);
+    sharePhoto(ctx, img, x, y, w, h, custom ? s.fit : 'cover', s.posX, s.posY); ctx.restore();
+    if (custom) { ctx.save(); ctx.fillStyle = s.overlay; ctx.globalAlpha = s.overlayOpacity; ctx.fillRect(x, y, w, h); ctx.restore(); }
+  };
+  const grain = (x, y, w, h, color, alpha) => {
+    ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = alpha;
+    for (let yy = y; yy < y + h; yy += 4) for (let xx = x + (yy * 7 % 11); xx < x + w; xx += 13) ctx.fillRect(xx, yy, .8, .8);
+    ctx.restore();
+  };
+  const titleY = oil || berlin ? height - model.footerSpace + (berlin ? 126 : 22) : model.titleY;
+  if (oil) {
+    ctx.fillStyle = '#25291a'; ctx.fillRect(0, 0, 800, height);
+    photo(resources.art, 0, 0, 800, height);
+    if (resources.background) drawShareBackground(ctx, { ...s, paper: '#25291a' }, height, resources.background);
+    const shade = ctx.createLinearGradient(0, 0, 0, height);
+    shade.addColorStop(0, 'rgba(8,12,5,.12)'); shade.addColorStop(.5, 'rgba(8,12,5,.24)'); shade.addColorStop(1, 'rgba(8,12,5,.6)');
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, 800, height);
+    grain(0, 0, 800, height, '#e3d8aa', .055);
+  } else if (manuscript) {
+    ctx.fillStyle = '#080808'; ctx.fillRect(0, 0, 800, height);
+    ctx.fillStyle = s.paper; ctx.fillRect(34, 24, 732, height - 48);
+    const paper = resources.background || resources.art;
+    if (paper) { ctx.save(); ctx.globalAlpha = resources.background ? 1 : .85; photo(paper, 34, 24, 732, height - 48); ctx.restore(); }
+    grain(34, 24, 732, height - 48, ink, .05);
+    ctx.save(); ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineWidth = 1.4;
+    if (model.titleLines.length) {
+      ctx.beginPath(); ctx.moveTo(330, model.titleY + 22); ctx.quadraticCurveTo(480, model.titleY + 11, 660, model.titleY + 15); ctx.stroke();
+    }
+    ctx.globalAlpha = .6; ctx.beginPath(); ctx.moveTo(g.x + 20, model.top - 12); ctx.lineTo(640, height - 128); ctx.stroke();
+    ctx.globalAlpha = .85;
+    // 批注落在行边或行间，粗墨笔只画在页脚，不遮住摘录。
+    if (lines[1]) {
+      const y = lines[1].y + bodySize / 2;
+      ctx.beginPath(); ctx.moveTo(g.x - 50, y); ctx.lineTo(g.x - 10, y); ctx.lineTo(g.x - 20, y - 5); ctx.moveTo(g.x - 10, y); ctx.lineTo(g.x - 20, y + 5); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(g.x + Math.min(180, lines[1].width / 2), y, Math.min(88, lines[1].width / 2 + 7), bodySize * .65, -.035, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (lines[3]) shareRule(ctx, g.x + 20, lines[3].y + bodySize + 5, Math.min(250, lines[3].width), ink, .8, 1.2);
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(34, height - 42); ctx.lineTo(330, height - 51); ctx.stroke();
+    ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(155, height - 24); ctx.lineTo(180, height - 105); ctx.lineTo(173, height - 26); ctx.stroke();
+    ctx.restore();
+  } else if (berlin) {
+    ctx.fillStyle = '#080808'; ctx.fillRect(0, 0, 800, height);
+    const rx = 38, rw = 198, rh = Math.min(286, height * .46), ry = height - rh - 46;
+    ctx.fillStyle = '#7e0807'; ctx.fillRect(rx + 14, ry - 10, rw, rh);
+    ctx.fillStyle = '#c5120d'; ctx.fillRect(rx, ry, rw, rh);
+    grain(rx, ry, rw, rh, '#100505', .24);
+    shareRule(ctx, rx + 14, ry + 30, rw - 28, '#170606', .65);
+    if (s.showCredit) { ctx.fillStyle = '#160706'; ctx.font = '9px system-ui'; ctx.fillText('L E T T E R   F R O M', rx + 15, ry + 48); }
+    // 小红笺只复用已脱敏的标题；正文完整排在右侧白色海报。
+    const miniSize = 21;
+    const miniTitle = wrapShareTokens(ctx, model.titleLines.flatMap(l => l.tokens), rw - 28, { ...s, letter: 0, leading: 1.2, paragraph: 0 }, SHARE_FONTS.song, miniSize, 0).slice(0, 4);
+    text(miniTitle, rx + 14, ry + rh - Math.max(50, miniTitle.length * miniSize * 1.2) - 15, miniSize, SHARE_FONTS.song, 'left', rw - 28, '#120706', 1.2);
+    ctx.fillStyle = s.paper; ctx.fillRect(324, 24, 452, height - 48);
+    grain(324, 24, 452, height - 48, ink, .065);
+    photo(resources.background || resources.art, g.x + g.width / 2 - 42, titleY - 110, 84, 96, true);
+    ctx.save(); ctx.strokeStyle = ink; ctx.globalAlpha = .38; ctx.lineWidth = .7;
+    ctx.beginPath(); ctx.ellipse(550, titleY + 22, 202, 69, -.16, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  } else {
+    ctx.fillStyle = '#080808'; ctx.fillRect(0, 0, 800, height);
+    photo(resources.background || resources.art, 24, 24, 376, height - 48, true);
+    ctx.fillStyle = s.paper; ctx.fillRect(400, 24, 376, height - 48);
+    grain(400, 24, 376, height - 48, ink, .1);
+    if (s.showChapter) {
+      ctx.font = '900 78px Impact, "Arial Narrow", sans-serif'; ctx.fillStyle = '#0b0b0b';
+      ctx.fillText(String(model.content.chapter).padStart(2, '0'), 40, 34);
+    }
+    // 左页书名采用书法式斜排，右页标题下重复空心字，保持双页构图。
+    if (model.titleLines.length) {
+      ctx.save(); ctx.translate(55, height - 190); ctx.rotate(-.2);
+      const leftTitle = wrapShareTokens(ctx, model.titleLines.flatMap(l => l.tokens), 300, { ...s, letter: 0, leading: 1.2, paragraph: 0 }, SHARE_FONTS.kai, 48, 0);
+      text(leftTitle.slice(0, 2), 0, 0, 48, SHARE_FONTS.kai, 'left', 300, '#e9e7d9', 1.2); ctx.restore();
+      const outlineY = model.top - 86;
+      ctx.save(); ctx.strokeStyle = ink; ctx.globalAlpha = .5; ctx.lineWidth = .65;
+      const row = model.titleLines[0]; let xx = g.x;
+      ctx.font = `${g.titleSize}px ${g.titleFont}`;
+      for (const token of row.tokens) {
+        if (token.mask) drawShareMask(ctx, token, xx, outlineY, g.titleSize, s);
+        else ctx.strokeText(token.value, xx, outlineY);
+        xx += token.width;
+      }
+      ctx.beginPath(); ctx.moveTo(g.x, outlineY + 65); ctx.bezierCurveTo(g.x + 50, outlineY + 6, 650, outlineY + 95, 759, outlineY + 36); ctx.stroke(); ctx.restore();
+    }
+  }
+  const align = oil || berlin || manuscript ? 'center' : 'left';
+  text(model.titleLines, g.x, titleY, g.titleSize, g.titleFont, align, g.width, ink, 1.18);
+  let metaY = titleY + model.titleH + 5;
+  text(model.metaLines, g.x, metaY, 12, model.family, align); metaY += model.metaLines.length * 18;
+  let nameX = g.x;
+  if (model.hasAvatar && resources.avatar) {
+    ctx.save(); ctx.beginPath(); ctx.arc(nameX + 14, metaY + 14, 14, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(resources.avatar, nameX, metaY, 28, 28); ctx.restore(); nameX += 38;
+  }
+  text(model.nameLines, nameX, metaY, 15, model.family, model.hasAvatar ? 'left' : align, g.width - (nameX - g.x));
+  if (oil) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1; }
+  for (const line of lines) drawShareLine(ctx, line, g.x, line.y, s, bodyFamily, bodySize, oil || berlin ? 'center' : s.align, g.width, ink);
+  if (oil) ctx.restore();
+  const footerY = height - model.creditH - (manuscript ? 70 : 34);
+  text(model.creditLines, g.x, footerY, 11, model.family, manuscript ? 'right' : oil ? 'center' : 'left', g.width - (s.showPage ? 65 : 0), oil ? '#e1d9c2' : ink);
+  if (s.showPage) {
+    ctx.font = '11px system-ui'; ctx.fillStyle = ink; ctx.textAlign = 'right';
+    ctx.fillText(`${page + 1} / ${model.pages.length}`, g.x + g.width, footerY); ctx.textAlign = 'left';
+  }
+  return { width: canvas.width, height: canvas.height };
+}
+
 function roundShareRect(ctx, x, y, w, h, r = 0) {
   ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill();
 }
@@ -899,6 +1074,7 @@ export function drawShareLine(ctx,line,x,y,s,family,size=s.size,align=s.align,wi
   }
 }
 export function renderShareImage(canvas, model, page = 0, resources = {}, scale = 1) {
+  if (artLayouts.has(model.s.layout)) return renderArtShare(canvas, model, page, resources, scale);
   const {s,g,height,family}=model;
   if(800*height*scale*scale>8_000_000 || height*scale>4096)throw new Error('图片超过设备安全尺寸，请使用分页图。');
   canvas.width=Math.round(800*scale);canvas.height=Math.round(height*scale);
