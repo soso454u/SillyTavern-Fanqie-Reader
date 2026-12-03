@@ -8,6 +8,7 @@ import { assetURL, imageStore, prepareImage } from './assets.js';
 import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element } from './ui.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
+import { installCompactMenus } from './menus.js';
 
 const fonts = {
   system: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
@@ -237,7 +238,7 @@ export class Reader {
     try { await loaded; } catch (e) { this.disable(); throw e; }
     if (!this.active || signal.aborted) return;
     this.attribute(document.documentElement, 'data-fq-enabled', ''); this.attribute(document.body, 'data-fq-enabled', '');
-    this.apply(); this.restorePosition();
+    this.apply(); installCompactMenus(signal); this.restorePosition();
     const nativeStop = document.getElementById('mes_stop');
     if (nativeStop && !nativeStop.hidden && getComputedStyle(nativeStop).display !== 'none') this.generating(true);
     this.showCustomThumbnail().catch(() => {});

@@ -315,11 +315,6 @@ body[data-fq-enabled][data-fq-mode="immersive"] #chat :is(.swipe_left, .swipe_ri
 #fq-reader-panel .fq-choice-field:has(.fq-choices-theme, .fq-choices-mode) > .fq-reset { position: absolute; top: -22px; right: 0; }
 #fq-reader-panel .fq-toast { min-height: 0; font-size: 11px; color: var(--fq-ui-accent); }
 #fq-reader-panel .fq-toast:empty { display: none; }
-/* 魔杖工具菜单保留原生节点与显隐，压紧尺寸，内容在面板内滚动。 */
-body[data-fq-enabled] #extensionsMenu { width: min(240px, calc(100vw - 24px)); flex-flow: column nowrap; max-height: min(330px, 45dvh); padding: 5px; gap: 2px; border-radius: 12px; font-size: 11px; }
-body[data-fq-enabled] #extensionsMenu > .extension_container > div,
-body[data-fq-enabled] #extensionsMenu > div:not(.extension_container) { min-height: 29px; padding: 5px 6px; gap: 6px; flex: 0 0 auto; width: 100%; margin: 0; border-radius: 6px; font-size: 11px; line-height: 1.35; }
-body[data-fq-enabled] #extensionsMenu .extensionsMenuExtensionButton { flex-basis: 14px; width: 14px; height: 14px; font-size: 12px; }
 @media (max-width: 600px) {
   body[data-fq-enabled] #chat { --fq-default-gutter: 12px; }
   #fq-reader-panel { width: 100vw; min-width: 0; max-width: 100vw; padding: 12px; max-height: min(620px, calc(100dvh - var(--topBarBlockSize, 40px) - env(safe-area-inset-bottom) - 12px)); border-inline: 0; border-radius: 0 0 16px 16px; }
