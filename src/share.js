@@ -384,84 +384,140 @@ function drawStarlightBunny(ctx, cx, cy, scale) {
   ctx.restore();
 }
 function drawChiikawaBuddy(ctx, cx, cy, scale, kind) {
-  // 吉伊卡哇风三小只：chiikawa(白圆耳) / hachiware(蓝猫耳小八) / usagi(奶黄长耳兔)
+  // 还原经典吉伊卡哇手绘风格：粗圆黑线、宽糯米团子身形、高光大眼+下月牙、粉腮红+斜黑线、动态小短线
   ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
-  const ink = '#4e3c36', blush = '#f8a8b4';
-  const bodyColor = kind === 'usagi' ? '#fff2c2' : '#ffffff';
-  // 小短手小短脚
-  ctx.fillStyle = bodyColor; ctx.strokeStyle = ink; ctx.lineWidth = 2.4;
-  for (const sx of [-28, 28]) {
-    ctx.beginPath(); ctx.ellipse(sx, 14, 9, 6, sx < 0 ? -.45 : .45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const ink = '#1b1614', blush = '#f8b9c6', blue = '#76a4be';
+  const bodyColor = kind === 'usagi' ? '#fff3cf' : '#ffffff';
+  const lw = 3.1;
+
+  // 角色小尾巴（在身体后层）
+  ctx.strokeStyle = ink; ctx.lineWidth = lw;
+  if (kind === 'hachiware') {
+    ctx.fillStyle = blue;
+    ctx.beginPath(); ctx.ellipse(32, 26, 11, 5.2, -.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (kind === 'chiikawa') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(28, 25, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
-  for (const fx of [-13, 13]) {
-    ctx.beginPath(); ctx.ellipse(fx, 34, 8, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  }
-  // 标志性耳朵
-  if (kind === 'chiikawa') {
-    for (const ex of [-22, 22]) {
-      ctx.beginPath(); ctx.arc(ex, -28, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // 长兔耳（乌萨奇）
+  if (kind === 'usagi') {
+    for (const [ex, rot] of [[-8, .12], [8, .22]]) {
+      ctx.save(); ctx.translate(ex, -34); ctx.rotate(rot);
+      ctx.fillStyle = bodyColor; ctx.strokeStyle = ink; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.ellipse(0, -14, 7.5, 20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f8c3ce';
+      ctx.beginPath(); ctx.ellipse(0, -13, 3.6, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
-  } else if (kind === 'hachiware') {
-    ctx.fillStyle = '#8ec5eb';
-    ctx.beginPath(); ctx.moveTo(-28, -18); ctx.lineTo(-30, -44); ctx.lineTo(-10, -28); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(28, -18); ctx.lineTo(30, -44); ctx.lineTo(10, -28); ctx.closePath(); ctx.fill(); ctx.stroke();
-  } else if (kind === 'usagi') {
-    for (const ex of [-14, 14]) {
-      ctx.beginPath(); ctx.ellipse(ex, -44, 8.5, 22, ex < 0 ? -.08 : .08, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f8c4cb'; ctx.globalAlpha = .72;
-      ctx.beginPath(); ctx.ellipse(ex, -44, 4.2, 13, ex < 0 ? -.08 : .08, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = bodyColor; ctx.globalAlpha = 1;
-    }
   }
-  // 圆滚滚糯米团子身躯
-  ctx.fillStyle = bodyColor;
+
+  // 宽圆糯米团子整体轮廓（含吉伊一体小圆耳）
+  ctx.fillStyle = bodyColor; ctx.strokeStyle = ink; ctx.lineWidth = lw;
   ctx.beginPath();
-  ctx.moveTo(-30, 8);
-  ctx.bezierCurveTo(-34, -22, -22, -34, 0, -34);
-  ctx.bezierCurveTo(22, -34, 34, -22, 30, 8);
-  ctx.bezierCurveTo(32, 28, 20, 34, 0, 34);
-  ctx.bezierCurveTo(-20, 34, -32, 28, -30, 8);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  // 小八标志性蓝色八字刘海
-  if (kind === 'hachiware') {
-    ctx.save(); ctx.clip();
-    ctx.fillStyle = '#8ec5eb';
-    ctx.beginPath(); ctx.moveTo(-36, -38); ctx.lineTo(36, -38); ctx.lineTo(36, -12);
-    ctx.quadraticCurveTo(14, -14, 0, -24); ctx.quadraticCurveTo(-14, -14, -36, -12);
-    ctx.closePath(); ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = ink; ctx.lineWidth = 2.4; ctx.stroke();
-  }
-  // 腮红（带两道可爱斜线）
-  ctx.fillStyle = blush; ctx.globalAlpha = .68;
-  ctx.beginPath(); ctx.ellipse(-18, -2, 7.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(18, -2, 7.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-  // 亮晶晶大眼睛 + 小表情
-  ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.strokeStyle = ink;
-  if (kind === 'hachiware') {
-    ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(-11, -9, 4.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
-    ctx.beginPath(); ctx.arc(11, -9, 4.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+  if (kind === 'chiikawa') {
+    ctx.moveTo(-36, 4);
+    ctx.bezierCurveTo(-40, -18, -30, -32, -22, -35);
+    // 左小圆耳
+    ctx.bezierCurveTo(-25, -45, -13, -46, -11, -36);
+    ctx.quadraticCurveTo(0, -39, 11, -36);
+    // 右小圆耳
+    ctx.bezierCurveTo(13, -46, 25, -45, 22, -35);
+    ctx.bezierCurveTo(30, -32, 40, -18, 36, 4);
   } else {
-    for (const ex of [-11, 11]) {
-      ctx.beginPath(); ctx.arc(ex, -10, 4.2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ex - 1.3, -11.5, 1.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = ink;
+    ctx.moveTo(-36, 4);
+    ctx.bezierCurveTo(-40, -22, -24, -37, 0, -37);
+    ctx.bezierCurveTo(24, -37, 40, -22, 36, 4);
+  }
+  ctx.bezierCurveTo(36, 22, 22, 34, 0, 34);
+  ctx.bezierCurveTo(-22, 34, -36, 22, -36, 4);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // 小八标志性雾蓝猫耳帽与弧形八字刘海
+  if (kind === 'hachiware') {
+    ctx.fillStyle = blue; ctx.strokeStyle = ink; ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(-31, -18);
+    ctx.quadraticCurveTo(-28, -38, -20, -47);
+    ctx.quadraticCurveTo(-15, -51, -8, -42);
+    ctx.quadraticCurveTo(0, -39, 8, -42);
+    ctx.quadraticCurveTo(15, -51, 20, -47);
+    ctx.quadraticCurveTo(28, -38, 31, -18);
+    ctx.quadraticCurveTo(14, -18, 0, -28);
+    ctx.quadraticCurveTo(-14, -18, -31, -18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+
+  // 两只圆润小短脚 + 活泼小短手
+  ctx.fillStyle = bodyColor; ctx.strokeStyle = ink; ctx.lineWidth = lw;
+  for (const fx of [-12, 10]) {
+    ctx.beginPath(); ctx.ellipse(fx, 35, 6.2, 7.2, fx < 0 ? .18 : -.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // 左手外伸、右手贴身小弯钩（经典蹦跳姿势）
+  ctx.beginPath(); ctx.arc(-33, 14, 6.2, .35 * Math.PI, 1.75 * Math.PI); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(16, 15, 6, 1.1 * Math.PI, .4 * Math.PI); ctx.fill(); ctx.stroke();
+
+  // 经典粉红腮红 + 三道粗黑斜线 (///)
+  ctx.fillStyle = blush; ctx.globalAlpha = .88;
+  ctx.beginPath(); ctx.ellipse(-22, 1, 9.2, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(22, 1, 9.2, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1; ctx.strokeStyle = ink; ctx.lineWidth = 1.7;
+  for (const bx of [-22, 22]) {
+    for (const dx of [-4, 0, 4]) {
+      ctx.beginPath(); ctx.moveTo(bx + dx + 1.5, -1.8); ctx.lineTo(bx + dx - 1.5, 3.4); ctx.stroke();
     }
   }
-  // 小眉毛 & ω 嘴
-  ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.moveTo(-14, -18); ctx.lineTo(-8, -17); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(8, -17); ctx.lineTo(14, -18); ctx.stroke();
-  ctx.beginPath(); ctx.arc(-3, -2, 3.2, 0, Math.PI * .9); ctx.stroke();
-  ctx.beginPath(); ctx.arc(3, -2, 3.2, Math.PI * .1, Math.PI); ctx.stroke();
-  // 吉伊手里拿一根粉色小讨伐棒！
-  if (kind === 'chiikawa') {
-    ctx.save(); ctx.translate(34, 8); ctx.rotate(.32);
-    ctx.strokeStyle = '#f28aa4'; ctx.lineWidth = 3.2;
-    ctx.beginPath(); ctx.moveTo(0, 18); ctx.lineTo(0, -16); ctx.stroke();
-    ctx.beginPath(); ctx.arc(0, -24, 9, .15 * Math.PI, .85 * Math.PI); ctx.stroke();
-    ctx.restore();
+
+  // 灵魂大眼睛：纯黑圆瞳 + 上方大白高光点 + 下方细白月牙反光
+  for (const ex of [-11.5, 11.5]) {
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.arc(ex, -6, 5.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ex - .6, -7.8, 2.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.arc(ex, -5.6, 3.2, .2 * Math.PI, .8 * Math.PI); ctx.stroke();
+  }
+
+  // 角色专属眉毛
+  ctx.strokeStyle = ink;
+  if (kind === 'usagi') {
+    // 乌萨奇招牌大弧形长眉
+    ctx.lineWidth = 2.1;
+    ctx.beginPath(); ctx.arc(-15, -6, 16, Math.PI * 1.05, Math.PI * 1.48); ctx.stroke();
+    ctx.beginPath(); ctx.arc(15, -6, 16, Math.PI * 1.52, Math.PI * 1.95); ctx.stroke();
+  } else if (kind === 'chiikawa') {
+    ctx.lineWidth = 2.1;
+    ctx.beginPath(); ctx.moveTo(-15, -17); ctx.lineTo(-9, -17.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(9, -17.5); ctx.lineTo(15, -17); ctx.stroke();
+  } else {
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.arc(-11.5, -17, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(11.5, -17, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 经典 ω 开心小嘴 + 小粉舌 + 下巴小短线
+  ctx.strokeStyle = ink; ctx.lineWidth = 2.1;
+  ctx.beginPath(); ctx.arc(-3, 0.5, 3, 0, Math.PI * .95); ctx.stroke();
+  ctx.beginPath(); ctx.arc(3, 0.5, 3, Math.PI * .05, Math.PI); ctx.stroke();
+  if (kind !== 'usagi') {
+    ctx.fillStyle = '#f48fa4';
+    ctx.beginPath(); ctx.moveTo(-3.6, 3); ctx.quadraticCurveTo(0, 11.5, 3.6, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(0, 4.2, 2.6, .1 * Math.PI, .95 * Math.PI); ctx.stroke();
+  }
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-2, 12.5); ctx.lineTo(2, 12.5); ctx.stroke();
+
+  // 招牌手绘动态小短线（蹦跳抖动感！）
+  ctx.strokeStyle = ink; ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.moveTo(41, -18); ctx.quadraticCurveTo(45, -13, 44, -8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(46, -19); ctx.quadraticCurveTo(50, -14, 49, -9); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-35, 31); ctx.quadraticCurveTo(-32, 36, -27, 38); ctx.stroke();
+  if (kind === 'usagi') {
+    for (const [ax, ay, bx, by] of [[32, 25, 38, 22], [33, 31, 40, 32], [29, 36, 34, 41]]) {
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -792,8 +848,8 @@ function shareOrnaments(ctx, model, resources) {
       ctx.setLineDash?.([]);
       ctx.restore();
       // 中段两位小可爱：左小八猫、右乌萨奇兔兔 + 中间小布丁与嫩芽音符！
-      drawChiikawaBuddy(ctx, 224, interludeY + 72, .88, 'hachiware');
-      drawChiikawaBuddy(ctx, 576, interludeY + 76, .84, 'usagi');
+      drawChiikawaBuddy(ctx, 212, interludeY + 70, .92, 'hachiware');
+      drawChiikawaBuddy(ctx, 588, interludeY + 74, .88, 'usagi');
       // 中间可爱焦糖布丁 + 嫩芽 + 音符爱心
       ctx.save(); ctx.translate(400, interludeY + 80);
       ctx.fillStyle = '#ffe599'; ctx.strokeStyle = '#4e3c36'; ctx.lineWidth = 2;
