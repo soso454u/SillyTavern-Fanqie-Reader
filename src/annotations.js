@@ -104,43 +104,89 @@ export class ReaderAnnotations {
   }
   observe() { this.observer.observe(this.reader.chat, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['mesid'] }); }
   clearFallback(root = this.reader.chat) { for (const span of root.querySelectorAll('span[data-fq-underline]')) span.replaceWith(...span.childNodes); }
+  syncMarkIndex() {
+    const rows = this.marks();
+    if (this.markRows === rows) return false;
+    const index = new Map();
+    for (const mark of rows) { if (!index.has(mark.id)) index.set(mark.id, []); index.get(mark.id).push(mark); }
+    let dirty = false;
+    for (const message of this.reader.getMessages()) {
+      const messageId = Number(message.getAttribute('mesid')), before = this.markIndex.get(messageId) ?? [], after = index.get(messageId) ?? [];
+      if (before.length !== after.length || before.some((mark, i) => ['start', 'end', 'quote', 'style'].some(key => mark[key] !== after[i][key]))) {
+        if (this.cache.has(message)) this.cache.get(message).dirty = true;
+        this.pending.add(message); dirty = true;
+      }
+    }
+    this.markIndex = index; this.markRows = rows;
+    return dirty;
+  }
+  hasMarks(message) {
+    if (this.cache.has(message)) return true;
+    const id = Number(message.getAttribute('mesid'));
+    return Number.isSafeInteger(id) && (this.markIndex.get(id)?.length ?? 0) > 0;
+  }
   changed(records) {
-    let changed = false;
+    this.syncMarkIndex();
+    let structureChanged = false, bodyChanged = false, markDirty = false;
     for (const record of records) {
       if (record.target === this.reader.chat) {
-        for (const node of record.removedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) { this.cache.delete(node); this.pending.delete(node); if (!this.reader.chat.contains(node)) this.reader.releaseMessage(node); changed = true; }
-        for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) { this.pending.add(node); changed = true; }
-        if (changed) this.reader.messageNodes = null;
+        for (const node of record.removedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) {
+          this.cache.delete(node); this.pending.delete(node);
+          if (!this.reader.chat.contains(node)) this.reader.releaseMessage(node);
+          structureChanged = true;
+        }
+        for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) {
+          structureChanged = true;
+          if (this.hasMarks(node)) { this.pending.add(node); markDirty = true; }
+        }
         continue;
       }
       const target = nodeElement(record.target), message = target?.closest('#chat > .mes[mesid]');
       if (!message) continue;
-      const bodyChanged = target.closest('.mes_text,.edit_textarea') || record.type === 'attributes' ||
+      if (record.type === 'attributes') {
+        structureChanged = true;
+        if (this.hasMarks(message)) { if (this.cache.has(message)) this.cache.get(message).dirty = true; this.pending.add(message); markDirty = true; }
+        continue;
+      }
+      const textChanged = target.closest('.mes_text,.edit_textarea') ||
         [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE && (node.matches('.mes_text,.edit_textarea') || node.querySelector('.mes_text,.edit_textarea')));
-      if (!bodyChanged) continue;
-      if (record.type === 'attributes') this.reader.messageNodes = null;
-      if (this.cache.has(message)) this.cache.get(message).dirty = true; this.pending.add(message); changed = true;
+      if (!textChanged) continue;
+      bodyChanged = true;
+      if (this.hasMarks(message)) {
+        if (this.cache.has(message)) this.cache.get(message).dirty = true;
+        this.pending.add(message); markDirty = true;
+      }
     }
-    if (changed) { this.reader.tocRevision = (this.reader.tocRevision ?? 0) + 1; this.reader.queueLayout(); this.render(); this.reader.queueToc(); }
+    if (structureChanged) this.reader.messageNodes = null;
+    if (structureChanged || bodyChanged) {
+      this.reader.tocRevision = (this.reader.tocRevision ?? 0) + 1;
+      // 结构增删立即刷新；无批注正文在流式生成期间仅标记几何待更新，生成结束后统一刷新一次。
+      if (structureChanged || !this.reader.isGenerating) {
+        this.reader.queueLayout();
+        this.reader.queueToc();
+      } else {
+        this.reader.pager?.invalidate();
+      }
+    }
+    if (markDirty) {
+      if (this.reader.isGenerating) this.deferredRender = true;
+      else this.render();
+    }
+  }
+  flushDeferred() {
+    if (!this.deferredRender) return;
+    this.deferredRender = false; this.render();
   }
   reset() {
     this.observer.disconnect(); this.clearFallback(); this.cache.clear(); this.pending.clear(); this.markIndex.clear();
-    this.markRows = null; this.selection = null; this.toolbar.hidden = true; this.observe(); this.render();
+    this.markRows = null; this.deferredRender = false; this.selection = null; this.toolbar.hidden = true; this.observe(); this.render();
   }
   render(id) {
-    const rows = this.marks();
-    if (this.markRows !== rows) {
-      const index = new Map();
-      for (const mark of rows) { if (!index.has(mark.id)) index.set(mark.id, []); index.get(mark.id).push(mark); }
-      const messages = this.reader.getMessages();
-      for (const message of messages) {
-        const messageId = Number(message.getAttribute('mesid')), before = this.markIndex.get(messageId) ?? [], after = index.get(messageId) ?? [];
-        if (before.length !== after.length || before.some((mark, i) => ['start', 'end', 'quote', 'style'].some(key => mark[key] !== after[i][key]))) { if (this.cache.has(message)) this.cache.get(message).dirty = true; this.pending.add(message); }
-      }
-      this.markIndex = index; this.markRows = rows;
-    }
+    this.syncMarkIndex();
     if (Number.isSafeInteger(Number(id)) && id != null) {
-      this.reader.getMessages(); const message = this.reader.messageIndex?.get(Number(id)); if (message) this.pending.add(message);
+      this.reader.getMessages();
+      const message = this.reader.messageIndex?.get(Number(id));
+      if (message && this.hasMarks(message)) this.pending.add(message);
     }
     if (!this.pending.size || this.renderFrame || this.signal.aborted) return;
     this.renderFrame = requestAnimationFrame(() => {

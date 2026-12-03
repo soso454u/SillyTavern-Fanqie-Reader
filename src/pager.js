@@ -8,11 +8,12 @@ export class ViewportPager {
   constructor(chat, getState, announce, signal, getMessages) {
     this.chat = chat; this.getState = getState; this.announce = announce;
     this.getMessages = getMessages ?? (() => [...chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')]);
-    this.signal = signal; this.starts = [chat.scrollTop]; this.index = 0; this.end = 0;
+    this.signal = signal; this.starts = [chat.scrollTop]; this.expectedTop = chat.scrollTop; this.index = 0; this.end = 0;
     this.generation = this.editing = this.fallback = false; this.invalidate();
     this.tail = document.createElement('div'); this.tail.className = 'fq-page-tail'; this.tail.setAttribute('aria-hidden', 'true'); chat.append(this.tail);
     const interactive = 'input,textarea,select,button,a,[contenteditable="true"],iframe,img,video,pre,table,summary,[role="button"],[onclick],.mes_button,.mes_edit_buttons';
-    this.safe = target => target instanceof Element && !target.closest(interactive) && !document.querySelector('.popup:not([hidden]):not([style*="display: none"])') && window.getSelection()?.isCollapsed !== false && !document.body.matches('[data-fq-composing],[data-fq-tools]') && !document.querySelector('#fq-directory-sheet:not([hidden]),#fq-share-dialog:not([hidden])');
+    this.fastSafe = target => target instanceof Element && !target.closest(interactive) && window.getSelection()?.isCollapsed !== false && !document.body.matches('[data-fq-composing],[data-fq-tools]') && !document.getElementById('fq-directory-sheet')?.matches(':not([hidden])') && !document.getElementById('fq-share-dialog')?.open;
+    this.safe = target => this.fastSafe(target) && !document.querySelector('.popup:not([hidden]):not([style*="display: none"])');
     this.edge = event => { const rect = chat.getBoundingClientRect(), x = event.clientX - rect.left; return x < 24 ? -1 : x > rect.width - 24 ? 1 : 0; };
     // window 捕获早于酒馆 document 的键盘／手势处理，不依赖按钮是否可见。
     const stopSwipe = event => {
@@ -37,7 +38,7 @@ export class ViewportPager {
       let start;
       chat.addEventListener('touchstart', event => {
         start = null;
-        if (!this.active() || event.touches.length !== 1 || !this.safe(event.target)) return;
+        if (!this.active() || event.touches.length !== 1 || !this.fastSafe(event.target)) return;
         const touch = event.touches[0]; start = { x: touch.clientX, y: touch.clientY, horizontal: false };
       }, { signal, passive: true });
       chat.addEventListener('touchmove', event => {
@@ -45,6 +46,7 @@ export class ViewportPager {
         if (event.touches.length !== 1) { start = null; return; }
         const touch = event.touches[0], dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y);
         if (!start.horizontal) {
+          if (dy >= 8 && dy >= dx) { start = null; return; }
           if (Math.max(dx, dy) < 12) return;
           if (dx <= dy * 1.5) { start = null; return; }
           start.horizontal = true;
@@ -93,7 +95,7 @@ export class ViewportPager {
     } else { this.gestureController?.abort(); this.gestureController = null; }
   }
   invalidate() { this.dirty = true; this.boundaryCache = null; }
-  reset() { this.clearTurnAnimation(); this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0; this.expectedTop = this.chat.scrollTop; this.fallback = false; this.invalidate(); this.chat.style.removeProperty('--fq-page-clip'); this.syncPause(); }
+  reset() { clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.clearTurnAnimation(); this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0; this.expectedTop = this.chat.scrollTop; this.fallback = false; this.invalidate(); this.chat.style.removeProperty('--fq-page-clip'); this.syncPause(); }
   syncPause() { this.chat.toggleAttribute('data-fq-page-fallback', this.generation || this.editing || this.fallback); this.syncGestures(); }
   pauseGeneration(value) { this.generation = value; this.reset(); }
   setEditing(value) { this.editing = value; this.reset(); }
@@ -164,10 +166,12 @@ export class ViewportPager {
     this.end = this.boundary();
     const actualTop = this.chat.scrollTop, clip = `${Math.max(0, actualTop + height - this.end)}px`;
     if (this.chat.style.getPropertyValue('--fq-page-clip') !== clip) this.chat.style.setProperty('--fq-page-clip', clip);
+    this.expectedTop = actualTop;
     this.boundaryCache = { top: actualTop, height };
   }
   turn(direction) {
     if (!this.active()) return;
+    clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0;
     this.clearTurnAnimation(); this.layout(); const chat = this.chat; let next;
     if (direction > 0) {
       if (this.end >= this.contentEnd - 2) { this.announce('已到当前加载内容末尾。'); return; }
@@ -209,6 +213,14 @@ export class ViewportPager {
     const page = current ? current.first + Math.min(current.pages, Math.floor(Math.max(0, this.chat.scrollTop - current.top) / Math.max(1, this.height - 24)) + 1) : 1;
     return `${page} / ${Math.max(1, this.count)}`;
   }
-  onScroll() { if (Math.abs(this.chat.scrollTop - (this.expectedTop ?? this.chat.scrollTop)) > 2) { this.starts = [this.chat.scrollTop]; this.index = 0; this.expectedTop = this.chat.scrollTop; } this.layout(); }
-  destroy() { this.gestureController?.abort(); this.gestureController = null; this.messages = this.boundaryCache = null; this.clearTurnAnimation(); this.tail.remove(); this.chat.removeAttribute('data-fq-page-fallback'); for (const key of ['--fq-page-clip', '--fq-page-height']) this.chat.style.removeProperty(key); }
+  onScroll() {
+    const top = this.chat.scrollTop;
+    if (!this.scrollSettleTimer && Math.abs(top - (this.expectedTop ?? top)) <= 2) { this.layout(); return; }
+    // 手动纵向滑动期间先解除裁切，不逐帧调用 elementFromPoint / caretPositionFromPoint；停滑后再探测一次边界。
+    this.starts = [top]; this.index = 0; this.expectedTop = top;
+    if (this.chat.style.getPropertyValue('--fq-page-clip') !== '0px') this.chat.style.setProperty('--fq-page-clip', '0px');
+    clearTimeout(this.scrollSettleTimer);
+    this.scrollSettleTimer = setTimeout(() => { this.scrollSettleTimer = 0; if (this.active()) this.layout(); }, 130);
+  }
+  destroy() { clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.gestureController?.abort(); this.gestureController = null; this.messages = this.boundaryCache = null; this.clearTurnAnimation(); this.tail.remove(); this.chat.removeAttribute('data-fq-page-fallback'); for (const key of ['--fq-page-clip', '--fq-page-height']) this.chat.style.removeProperty(key); }
 }

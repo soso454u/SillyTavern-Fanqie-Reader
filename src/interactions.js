@@ -49,9 +49,9 @@ export function installReadingInteractions(reader, signal) {
     if (!down || down.selected || performance.now() - down.time > 300 || Math.abs(chat.scrollTop - down.top) > 2 || !plain(event.target)) { previous = null; return; }
     const now = performance.now(), message = event.target.closest('.mes');
     if (previous && previous.message === message && now - previous.time < 340 && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 22) {
-      if (settings()) { event.preventDefault(); lastTouch = now; }
+      if (settings()) lastTouch = now;
     } else previous = { message, time: now, x: event.clientX, y: event.clientY };
-  }, { signal, passive: false });
+  }, { signal, passive: true });
   chat.addEventListener('dblclick', event => {
     if (performance.now() - lastTouch < 450 || !plain(event.target) || !down || down.selected || performance.now() - down.time > 400 || Math.abs(chat.scrollTop - down.top) > 2) return;
     if (settings()) { event.preventDefault(); event.stopPropagation(); }
