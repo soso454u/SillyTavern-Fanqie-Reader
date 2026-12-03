@@ -22,6 +22,7 @@ const schema = {
     ['indent', '首行缩进', options('none:无|two:两字符')], ['align', '正文对齐', options('left:左对齐|justify:两端对齐')],
     ['width', '正文宽度', [0, 1600, 20], 'px / 0 自适应'],
     ['font', '正文字体', options('system:系统字体|song:宋体|hei:黑体|kai:楷体|custom:自定义字体')],
+    ['globalFont', '应用到整个酒馆', 'check'],
     ['fontSource', '字体来源', options('local:本机字体名称|url:字体直链 / CSS 接口|upload:字体库')],
     ['customFont', '本机字体名称', 'text'], ['fontURL', '字体直链 / CSS 接口', 'url'], ['fontAsset', '已保存字体', []], ['separator', '楼层分隔', options('none:无|line:细线|chapter:章节标题|ornament:简洁装饰')],
   ],
@@ -56,7 +57,7 @@ export function element(tag, props = {}, children = []) {
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
   theme: [['纸页配色', 'theme'], ['自己的配色', 'colors.paper colors.ink colors.accent paperOpacity'], ['更多颜色', 'nativeUI customColors unified surfaces panelOpacity colors.canvas colors.panel colors.quote']],
-  typography: [['文字与节奏', 'size leading paragraph font'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align separator']],
+  typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],

@@ -306,6 +306,11 @@ export class Reader {
     this.style(document.documentElement, '--SmartThemeBodyColor', colors.uiInk);
     this.nativeUI?.sync(colors);
   }
+  syncGlobalFont() {
+    const enabled = this.state.globalFont;
+    this.style(document.body, '--fq-global-font', enabled ? this.chat.style.getPropertyValue('--fq-reading-font') : '');
+    this.attribute(document.body, 'data-fq-global-font', enabled ? '' : null);
+  }
   apply(changed) {
     const s = this.state; this.applyColors();
     const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? this.customization.readingFamily() : fonts[s.font] };
@@ -322,6 +327,7 @@ export class Reader {
     if (changed === 'mode') this.closeDirectory();
     if (!changed || ['background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
     this.customization.applyFont().catch(e => this.notice(e.message));
+    this.syncGlobalFont();
     if (!s.selectionTools) this.annotations.toolbar.hidden = true;
     this.pager.syncGestures();
     syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s); this.queueLayout();

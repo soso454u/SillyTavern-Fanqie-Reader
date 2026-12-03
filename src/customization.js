@@ -33,7 +33,7 @@ export class ReaderCustomization {
       resource = await loadFontResource(record, this.fontRequest.signal);
       if (this.token !== token || this.signal.aborted) { resource.dispose(); return; }
       this.resource = resource;
-      const anchor = reader.anchor(); reader.style(reader.chat, '--fq-reading-font', this.readingFamily());
+      const anchor = reader.anchor(); reader.style(reader.chat, '--fq-reading-font', this.readingFamily()); reader.syncGlobalFont();
       if (anchor) reader.restoreAnchor(anchor); reader.queueLayout();
       // 只验证少量常用字符；其余分片由浏览器随实际正文加载。
       await document.fonts.load(`18px ${JSON.stringify(resource.family)}`, '书籍模式 Aa 0123');
@@ -42,7 +42,7 @@ export class ReaderCustomization {
       resource?.dispose();
       if (this.token === token && !this.signal.aborted) {
         this.resource = null; this.signature = null;
-        reader.style(reader.chat, '--fq-reading-font', '"PingFang SC", system-ui, sans-serif'); reader.queueLayout();
+        reader.style(reader.chat, '--fq-reading-font', '"PingFang SC", system-ui, sans-serif'); reader.syncGlobalFont(); reader.queueLayout();
         reader.notice(`字体未能加载：${error.message} 请确认链接允许跨域访问。`);
       }
     }

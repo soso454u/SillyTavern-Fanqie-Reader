@@ -22,7 +22,7 @@ export const DEFAULTS = Object.freeze({
   version: VERSION, enabled: true, nativeUI: true, theme: 'auto', customColors: false, unified: true,
   colors: { paper: '#f6f0e3', ink: '#39372f', canvas: '#e9e3d7', panel: '#fbf7ef', accent: '#af452f', quote: '#af452f' },
   size: 18, leading: 1.95, paragraph: 0.9, letter: 0, gutter: 0, floorGap: 0,
-  indent: 'none', align: 'left', width: 0, font: 'system', customFont: '', fontSource: 'local', fontURL: '', fontAsset: '', separator: 'line',
+  indent: 'none', align: 'left', width: 0, font: 'system', globalFont: false, customFont: '', fontSource: 'local', fontURL: '', fontAsset: '', separator: 'line',
   background: 'none', customImage: 'custom', bgOpacity: 0.18, mask: 0.55, fit: 'cover', attachment: 'fixed', bgScope: 'reading',
   mode: 'standard', method: 'pages', animation: 'none', userStyle: 'line',
   avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto', prompt: 'auto', modelIcon: 'auto',
@@ -41,7 +41,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
-  for (const key of ['enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const key of ['enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont']) if (typeof input[key] === 'boolean') value[key] = input[key];
   if (typeof input.customImage === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input.customImage)) value.customImage = input.customImage;
   if (typeof input.customFont === 'string') value.customFont = input.customFont.replace(/[;{}<>\n\r]/g, '').slice(0, 100);
   if (typeof input.fontURL === 'string') { try { const url = new URL(input.fontURL); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.fontURL = url.href.slice(0, 2048); } catch { /* 空链接继续用系统字体。 */ } }
