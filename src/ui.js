@@ -22,8 +22,8 @@ const schema = {
     ['indent', '首行缩进', options('none:无|two:两字符')], ['align', '正文对齐', options('left:左对齐|justify:两端对齐')],
     ['width', '正文宽度', [0, 1600, 20], 'px / 0 自适应'],
     ['font', '正文字体', options('system:系统字体|song:宋体|hei:黑体|kai:楷体|custom:自定义字体')],
-    ['fontSource', '字体来源', options('local:本机字体名称|url:字体文件链接|upload:上传字体文件')],
-    ['customFont', '本机字体名称', 'text'], ['fontURL', '字体直链', 'url'], ['fontAsset', '已上传字体', []], ['separator', '楼层分隔', options('none:无|line:细线|chapter:章节标题|ornament:简洁装饰')],
+    ['fontSource', '字体来源', options('local:本机字体名称|url:字体直链 / CSS 接口|upload:字体库')],
+    ['customFont', '本机字体名称', 'text'], ['fontURL', '字体直链 / CSS 接口', 'url'], ['fontAsset', '已保存字体', []], ['separator', '楼层分隔', options('none:无|line:细线|chapter:章节标题|ornament:简洁装饰')],
   ],
   background: [
     ['bgOpacity', '图片不透明度', [0, 1, .01]], ['mask', '纸色遮罩', [0, 1, .01]],
@@ -109,7 +109,7 @@ export function buildPanel(signal, onAction, onSetting) {
   }
   panes.theme.querySelector('[data-group="纸页配色"]').append(button('custom-colors', '＋ 自定义配色'));
   panes.theme.querySelector('[data-group="自己的配色"]').append(note('改一个颜色就能用；面板会自动搭配。拖动不透明度可透出背景。'));
-  panes.typography.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [button('upload-font', '上传字体'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机名称、直达字体文件的链接或上传 WOFF2 / WOFF / TTF / OTF。'));
+  panes.typography.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机名称、字体直链、含 @font-face 的 CSS 接口及上传 WOFF2 / WOFF / TTF / OTF。最多保存 12 款，仅加载当前字体；上传文件保存在本设备。'));
   panes.interface.querySelector('[data-group="正文操作"]').append(note('单击编辑支持 user 和 char，延迟 350 毫秒确认；双击仍打开阅读设置。滑动、长按选字和收起面板不触发。'));
   panes.background.querySelector('[data-group="画面与纸色"]').prepend(element('div', { class: 'fq-actions' }, [button('native-backgrounds', '从酒馆背景选择')]));
   panes.theme.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
@@ -173,7 +173,7 @@ export function syncPanel(panel, state) {
   for (const output of panel.querySelectorAll('[data-output]')) output.value = `${state[output.dataset.output]} ${output.dataset.unit}`;
   for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === state.background));
   panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
-  for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url'], ['fontAsset', 'upload']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
+  for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
   panel.querySelector('[data-field="colors.canvas"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-field="colors.panel"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';

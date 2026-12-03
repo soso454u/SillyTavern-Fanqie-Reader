@@ -253,8 +253,21 @@ body #chat :is(.mes_button, .swipe_left, .swipe_right) {
   opacity: 0.8;
 }
 
+/* 原生“···”展开为同一行小图标；保留原生显隐和点击委托。 */
 body #chat > .mes > .mes_block > .ch_name .mes_buttons {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
+}
+body #chat > .mes > .mes_block > .ch_name .extraMesButtons {
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+body #chat > .mes > .mes_block > .ch_name .mes_buttons .mes_button {
+  flex-shrink: 0;
 }
 
 /* 直接使用消息楼层：#255 → 第255章，用户消息也显示。 */

@@ -7,6 +7,7 @@ import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
 import { SHARE_LAYOUTS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
+import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage } from './share.js';
 
 const THUMB_PALETTES = {
@@ -156,8 +157,8 @@ export function openShareEditor(annotations, useSelection = false) {
   field(bgAdvanced,'overlay','遮罩颜色','color');
 
   // 排版：字体、字号、间距与划线
-  const font=field(panels.typography,'font','字体','select',[['song','宋体'],['hei','黑体'],['kai','楷体'],['system','系统字体'],['reading','跟随阅读字体'],['uploaded','已上传字体']]);
-  const fontSelect=field(panels.typography,'fontAsset','已上传字体','select',[]);
+  const font=field(panels.typography,'font','字体','select',[['song','宋体'],['hei','黑体'],['kai','楷体'],['system','系统字体'],['reading','跟随阅读字体'],['uploaded','自定义字体库']]);
+  const fontSelect=field(panels.typography,'fontAsset','已保存字体','select',[]);
   for(const [key,label,min,max,step] of [['size','字号',18,44,1],['leading','行距',1.3,2.6,.05],['paragraph','段距',0,2,.05]])field(panels.typography,key,label,'range',{min,max,step});
   field(panels.typography,'lineStyle','划线','select',[['original','跟随原文'],['solid','直线'],['wavy','波浪线'],['highlight','荧光标记'],['none','不显示']]);
   const typeAdvanced=advanced(panels.typography,'字距、缩进与边距');
@@ -287,14 +288,22 @@ export function openShareEditor(annotations, useSelection = false) {
     images.set(key,promise);try{const image=await promise;if(images.size>8){const oldest=images.keys().next().value;if(oldest!==key)images.delete(oldest);}return image;}catch(error){images.delete(key);throw error;}
   }
   async function familyFor(s){
+    for(const [id,pending] of faces)if(s.font!=='uploaded'||id!==s.fontAsset){faces.delete(id);pending.then(resource=>resource.dispose()).catch(()=>{});}
     if(s.font==='reading')return getComputedStyle(reader.chat).getPropertyValue('--fq-reading-font').trim()||'serif';
     if(s.font!=='uploaded')return SHARE_FONTS[s.font]||SHARE_FONTS.song;
-    if(!s.fontAsset)throw new Error('请先选择已上传的字体，或在阅读设置中上传字体。');
+    if(!s.fontAsset)throw new Error('请先选择字体库中的字体，或在阅读设置中保存字体。');
     if(!faces.has(s.fontAsset)){
-      const record=await fontStore('get',null,s.fontAsset);if(!record?.blob)throw new Error('字体引用在本设备不存在，请重新选择。');
-      const face=await new FontFace(`FQShare${faces.size}`,await record.blob.arrayBuffer()).load();if(closed)return 'serif';document.fonts.add(face);faces.set(s.fontAsset,face);
+      const pending=(async()=>{
+        const record=await fontStore('get',null,s.fontAsset);if(!record)throw new Error('字体引用在本设备不存在，请重新选择。');
+        if(closed)throw new DOMException('分享已关闭','AbortError');
+        return loadFontResource(record,signal);
+      })();
+      faces.set(s.fontAsset,pending);
+      pending.then(resource=>{if(closed||faces.get(s.fontAsset)!==pending)resource.dispose();},()=>{if(faces.get(s.fontAsset)===pending)faces.delete(s.fontAsset);});
     }
-    return `"${faces.get(s.fontAsset).family}"`;
+    const resource=await faces.get(s.fontAsset);
+    await document.fonts.load(`18px ${JSON.stringify(resource.family)}`,content().text);
+    return JSON.stringify(resource.family);
   }
   function content(){
     const message=messages.find(m=>m.getAttribute('mesid')===chapter.value)||messages.at(-1),root=message.querySelector('.mes_text'), role=message.getAttribute('is_user')==='true'?'user':'char';
@@ -316,7 +325,7 @@ export function openShareEditor(annotations, useSelection = false) {
   async function prepare(){
     const token=++job;busy=true;save.disabled=true;status.textContent='正在排版…';
     try{
-      chapter.disabled=source.value==='selection';if(chapter.disabled&&selected)chapter.value=String(selected.id);
+      chapter.hidden=chapter.disabled=source.value==='selection';if(chapter.disabled&&selected)chapter.value=String(selected.id);
       const snapshot=normalizeShare(settings),data=content();
       const family=await familyFor(snapshot);if(closed||token!==job)return;
       await document.fonts.ready;if(closed||token!==job)return;
@@ -369,7 +378,7 @@ export function openShareEditor(annotations, useSelection = false) {
     if(closed)return;closed=true;controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
     for(const item of thumbnailModels.values()){item.canvas.width=item.canvas.height=1;}
     thumbnailModels.clear();
-    for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const face of faces.values())document.fonts.delete(face);faces.clear();
+    for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const pending of faces.values())pending.then(resource=>resource.dispose()).catch(()=>{});faces.clear();
     reader.abort?.signal.removeEventListener('abort',cleanup);annotations.signal.removeEventListener('abort',cleanup);if(annotations.closeShare===cleanup)annotations.closeShare=null;annotations.dialog=null;
   };
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);

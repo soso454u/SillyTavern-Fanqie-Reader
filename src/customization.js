@@ -5,40 +5,83 @@
 
 import { fontStore, imageStore, prepareImage } from './assets.js';
 import { element } from './ui.js';
+import { loadFontResource } from './fonts.js';
 
 export class ReaderCustomization {
-  constructor(reader, signal) { this.reader = reader; this.signal = signal; signal.addEventListener('abort', () => { this.token = null; if (this.face) document.fonts.delete(this.face); this.gallery?.remove(); }, { once: true }); }
+  constructor(reader, signal) {
+    this.reader = reader; this.signal = signal;
+    signal.addEventListener('abort', () => { this.token = null; this.fontRequest?.abort(); this.resource?.dispose(); this.resource = null; this.gallery?.remove(); }, { once: true });
+  }
+  fontSignature() { const s = this.reader.state; return `${s.font}:${s.fontSource}:${s.fontURL}:${s.fontAsset}:${s.customFont}:${this.fontRevision ?? 0}`; }
+  readingFamily() {
+    const s = this.reader.state;
+    const family = s.fontSource === 'local' ? s.customFont : this.signature === this.fontSignature() ? this.resource?.family : '';
+    return family ? `${JSON.stringify(family)}, "PingFang SC", system-ui, sans-serif` : '"PingFang SC", system-ui, sans-serif';
+  }
   async applyFont() {
-    const reader = this.reader, s = reader.state;
-    const signature = `${s.font}:${s.fontSource}:${s.fontURL}:${s.fontAsset}`;
+    const reader = this.reader, s = reader.state, signature = this.fontSignature();
     if (signature === this.signature) return;
     this.signature = signature; const token = this.token = {};
-    if (this.face) { document.fonts.delete(this.face); this.face = null; }
+    this.fontRequest?.abort(); this.fontRequest = new AbortController();
+    this.resource?.dispose(); this.resource = null;
     if (s.font !== 'custom' || s.fontSource === 'local') return;
-    let source;
+    let resource;
     try {
-      if (s.fontSource === 'upload') {
-        const record = await fontStore('get', null, s.fontAsset);
-        if (!record?.blob) { reader.notice('请先上传并选择一个字体文件。'); return; }
-        source = await record.blob.arrayBuffer();
-      } else {
-        if (!s.fontURL) return;
-        const url = new URL(s.fontURL); if (!['https:', 'http:'].includes(url.protocol)) return;
-        source = `url(${JSON.stringify(url.href)})`;
-      }
-      const face = new FontFace('FQReaderCustom', source, { display: 'swap' });
-      await face.load();
+      const record = s.fontSource === 'upload' ? await fontStore('get', null, s.fontAsset) : { source: 'url', url: s.fontURL };
       if (this.token !== token || this.signal.aborted) return;
-      this.face = face; document.fonts.add(face);
-      const anchor = reader.anchor(); reader.style(reader.chat, '--fq-reading-font', '"FQReaderCustom", "PingFang SC", system-ui, sans-serif');
-      if (anchor) reader.restoreAnchor(anchor); reader.queueLayout(); reader.notice('自定义字体已应用。');
-    } catch { if (this.token === token && !this.signal.aborted) reader.notice('字体未能加载，已保留系统字体。链接需直达字体文件并允许跨域访问。'); }
+      if (!record || !(record.blob || record.url || record.source === 'local')) { reader.notice('请先选择已保存的字体。'); return; }
+      resource = await loadFontResource(record, this.fontRequest.signal);
+      if (this.token !== token || this.signal.aborted) { resource.dispose(); return; }
+      this.resource = resource;
+      const anchor = reader.anchor(); reader.style(reader.chat, '--fq-reading-font', this.readingFamily());
+      if (anchor) reader.restoreAnchor(anchor); reader.queueLayout();
+      // 只验证少量常用字符；其余分片由浏览器随实际正文加载。
+      await document.fonts.load(`18px ${JSON.stringify(resource.family)}`, '书籍模式 Aa 0123');
+      if (this.token === token && !this.signal.aborted) { reader.queueLayout(); reader.notice(`自定义字体已应用${resource.originalFamily ? '：' + resource.originalFamily : ''}。`); }
+    } catch (error) {
+      resource?.dispose();
+      if (this.token === token && !this.signal.aborted) {
+        this.resource = null; this.signature = null;
+        reader.style(reader.chat, '--fq-reading-font', '"PingFang SC", system-ui, sans-serif'); reader.queueLayout();
+        reader.notice(`字体未能加载：${error.message} 请确认链接允许跨域访问。`);
+      }
+    }
   }
   async listFonts() {
     const rows = await fontStore('list'); if (this.signal.aborted) return;
+    // 旧网络字体仍按原字段生效，同时保留到字体库，避免更换链接后丢失。
+    const s = this.reader.state;
+    if (!this.migratedLegacy && s.fontURL && !rows.some(row => row.url === s.fontURL) && rows.length < 12) {
+      const record = { id: `font-${crypto.randomUUID()}`, name: s.customFont || new URL(s.fontURL).hostname, source: 'url', url: s.fontURL };
+      await fontStore('put', record); if (this.signal.aborted) return; rows.push(record);
+    }
+    this.migratedLegacy = true; this.fontRows = rows;
     const select = this.reader.panel.querySelector('#fq-fontAsset');
-    select.replaceChildren(element('option', { value: '', text: '选择已上传字体' }), ...rows.map(row => element('option', { value: row.id, text: row.name })));
+    select.replaceChildren(element('option', { value: '', text: '选择已保存字体' }), ...rows.map(row => element('option', { value: row.id, text: row.name })));
     select.value = this.reader.state.fontAsset;
+    this.syncFontName();
+  }
+  syncFontName() {
+    const row = this.fontRows?.find(row => row.id === this.reader.state.fontAsset);
+    this.reader.panel.querySelector('#fq-font-name').value = row?.name ?? '';
+  }
+  async saveFont() {
+    const s = this.reader.state;
+    if (s.fontSource === 'upload') { await this.renameFont(); return; }
+    if (s.fontSource === 'url' ? !s.fontURL : !s.customFont) throw new Error('请先填写字体链接或本机字体名称。');
+    const rows = await fontStore('list');
+    const old = rows.find(row => s.fontSource === 'url' ? row.url === s.fontURL : row.source === 'local' && row.family === s.customFont);
+    if (!old && rows.length >= 12) throw new Error('最多保留 12 个字体，请先删除不用的字体。');
+    const name = this.reader.panel.querySelector('#fq-font-name').value.trim();
+    const record = { id: old?.id ?? `font-${crypto.randomUUID()}`, name: name || this.resource?.originalFamily || s.customFont || new URL(s.fontURL).hostname, source: s.fontSource, ...(s.fontSource === 'url' ? { url: s.fontURL } : { family: s.customFont }) };
+    await fontStore('put', record); if (this.signal.aborted) return;
+    this.reader.state.fontSource = 'upload'; this.reader.setting('fontAsset', record.id); await this.listFonts(); this.reader.notice('字体已保存，可随时切换。');
+  }
+  async renameFont() {
+    const id = this.reader.state.fontAsset, name = this.reader.panel.querySelector('#fq-font-name').value.trim();
+    if (!id || !name) throw new Error('请先选择字体并填写自定义名称。');
+    const record = await fontStore('get', null, id); if (!record || this.signal.aborted) return;
+    await fontStore('put', { ...record, name: name.slice(0, 100) }); if (!this.signal.aborted) await this.listFonts();
   }
   async uploadFont(input) {
     const file = input.files?.[0]; input.value = ''; if (!file) return;
@@ -46,12 +89,17 @@ export class ReaderCustomization {
     const rows = await fontStore('list'); if (rows.length >= 12) throw new Error('最多保留 12 个字体，请先删除不用的字体。');
     const bytes = await file.arrayBuffer(); await new FontFace('FQReaderValidation', bytes).load();
     if (this.signal.aborted) return;
-    const id = `font-${crypto.randomUUID()}`;
-    await fontStore('put', { id, name: file.name, blob: file }); if (this.signal.aborted) return;
+    const id = `font-${crypto.randomUUID()}`, name = this.reader.panel.querySelector('#fq-font-name').value.trim() || file.name;
+    await fontStore('put', { id, name, blob: file, source: 'upload' }); if (this.signal.aborted) return;
     this.reader.state.fontAsset = id; this.reader.state.fontSource = 'upload'; this.reader.setting('font', 'custom'); await this.listFonts();
   }
   async deleteFont() {
-    await fontStore('delete', null, this.reader.state.fontAsset); this.reader.setting('fontAsset', ''); await this.listFonts();
+    const id = this.reader.state.fontAsset; if (!id) return;
+    const row = this.fontRows?.find(row => row.id === id);
+    await fontStore('delete', null, id); if (this.signal.aborted) return;
+    if (row?.url && this.reader.state.fontURL === row.url) this.reader.state.fontURL = '';
+    this.fontRevision = (this.fontRevision ?? 0) + 1;
+    this.reader.state.fontAsset = ''; this.reader.state.fontSource = 'upload'; this.reader.setting('font', 'system'); await this.listFonts();
   }
   async backgroundGallery() {
     this.gallery?.remove();

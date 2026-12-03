@@ -6,11 +6,16 @@
 const DB = 'fanqie-reader-assets';
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 3);
+    const request = indexedDB.open(DB, 4);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains('images')) db.createObjectStore('images');
       if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('fontMetadata')) {
+        const metadata = db.createObjectStore('fontMetadata', { keyPath: 'id' });
+        const cursor = request.transaction.objectStore('fonts').openCursor();
+        cursor.onsuccess = () => { const row = cursor.result; if (!row) return; const font = row.value; metadata.put({ id: font.id, name: font.name, source: font.source ?? 'upload', url: font.url, family: font.family, bytes: font.blob?.size ?? 0 }); row.continue(); };
+      }
       if (!db.objectStoreNames.contains('metadata')) {
         const metadata = db.createObjectStore('metadata', { keyPath: 'id' });
         const legacy = request.transaction.objectStore('images').get('custom');
@@ -140,9 +145,17 @@ export async function fontStore(action, value, id) {
   const db = await database();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction('fonts', ['put', 'delete'].includes(action) ? 'readwrite' : 'readonly');
-      const store = tx.objectStore('fonts'); let result;
-      const request = action === 'list' ? store.getAll() : action === 'get' ? store.get(id) : action === 'delete' ? store.delete(id) : store.add(value);
+      const writing = ['put', 'delete'].includes(action);
+      const tx = db.transaction(['fonts', 'fontMetadata'], writing ? 'readwrite' : 'readonly');
+      const store = tx.objectStore('fonts'), metadata = tx.objectStore('fontMetadata'); let result;
+      let request;
+      if (action === 'list') request = metadata.getAll();
+      else if (action === 'get') request = store.get(id);
+      else if (action === 'delete') { request = store.delete(id); metadata.delete(id); }
+      else {
+        request = store.put(value);
+        metadata.put({ id: value.id, name: value.name, source: value.source ?? 'upload', url: value.url, family: value.family, bytes: value.blob?.size ?? 0 });
+      }
       request.onsuccess = () => { result = request.result; };
       tx.oncomplete = () => resolve(result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error ?? new Error('字体保存失败'));
     });

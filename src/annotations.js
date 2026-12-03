@@ -6,6 +6,7 @@
 import { element } from './ui.js';
 import { openShareEditor } from './share-editor.js';
 
+const emptyMarks = Object.freeze([]);
 const nodeElement = node => node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
 function textRange(root, start, end) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let node, offset = 0, first, last;
@@ -20,7 +21,10 @@ function textRange(root, start, end) {
 }
 export class ReaderAnnotations {
   constructor(reader, signal) {
-    this.reader = reader; this.signal = signal; this.urls = new Set();
+    this.reader = reader; this.signal = signal; this.urls = new Set(); this.cache = new Map(); this.pending = new Set(); this.markIndex = new Map();
+    // 仅观察消息正文及楼层结构；自身包裹文本时暂停观察，避免与其他扩展互相触发。
+    this.observer = new MutationObserver(records => this.changed(records));
+    this.observe();
     const button = (action, text) => element('button', { type: 'button', 'data-selection-action': action, text });
     this.toolbar = element('div', { id: 'fq-selection-tools', hidden: '', role: 'toolbar', 'aria-label': '选中文字操作' }, [button('copy', '复制'), button('underline', '直线'), button('wave', '波浪线'), button('clear', '取消划线'), button('share', '分享选段'), button('chapter', '分享本章')]);
     document.body.append(this.toolbar);
@@ -44,11 +48,11 @@ export class ReaderAnnotations {
     window.addEventListener('resize', reposition, { signal, passive: true });
     for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, reposition, { signal, passive: true });
     signal.addEventListener('abort', () => {
-      clearTimeout(this.selectionTimer); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame); this.toolbar.remove(); this.closeShare?.();
-      CSS.highlights?.delete('fq-reader-underline'); CSS.highlights?.delete('fq-reader-wave'); this.clearFallback(); for (const url of this.urls) URL.revokeObjectURL(url);
+      this.observer.disconnect(); clearTimeout(this.selectionTimer); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame); this.toolbar.remove(); this.closeShare?.();
+      CSS.highlights?.delete('fq-reader-underline'); CSS.highlights?.delete('fq-reader-wave'); this.clearFallback(); this.cache.clear(); this.pending.clear(); this.markIndex.clear(); this.selection = null; for (const url of this.urls) URL.revokeObjectURL(url);
     }, { once: true });
   }
-  marks() { const key = this.reader.chatKey; return key && Object.hasOwn(this.reader.state.annotations, key) ? this.reader.state.annotations[key] : []; }
+  marks() { const key = this.reader.chatKey; return key && Object.hasOwn(this.reader.state.annotations, key) ? this.reader.state.annotations[key] : emptyMarks; }
   readSelection() {
     const selection = window.getSelection();
     if (!this.reader.state.selectionTools || !selection?.rangeCount || selection.isCollapsed || this.dialog?.open) { this.toolbar.hidden = true; return; }
@@ -98,38 +102,87 @@ export class ReaderAnnotations {
     const keys = Object.keys(this.reader.state.annotations); if (keys.length > 30) delete this.reader.state.annotations[keys[0]];
     this.reader.persist(); window.getSelection()?.removeAllRanges(); this.toolbar.hidden = true; this.render();
   }
-  clearFallback() { for (const span of this.reader.chat.querySelectorAll('span[data-fq-underline]')) span.replaceWith(...span.childNodes); }
-  render() {
-    if (this.renderFrame || this.signal.aborted) return;
+  observe() { this.observer.observe(this.reader.chat, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['mesid'] }); }
+  clearFallback(root = this.reader.chat) { for (const span of root.querySelectorAll('span[data-fq-underline]')) span.replaceWith(...span.childNodes); }
+  changed(records) {
+    let changed = false;
+    for (const record of records) {
+      if (record.target === this.reader.chat) {
+        for (const node of record.removedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) { this.cache.delete(node); this.pending.delete(node); if (!this.reader.chat.contains(node)) this.reader.releaseMessage(node); changed = true; }
+        for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) { this.pending.add(node); changed = true; }
+        if (changed) this.reader.messageNodes = null;
+        continue;
+      }
+      const target = nodeElement(record.target), message = target?.closest('#chat > .mes[mesid]');
+      if (!message) continue;
+      const bodyChanged = target.closest('.mes_text,.edit_textarea') || record.type === 'attributes' ||
+        [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE && (node.matches('.mes_text,.edit_textarea') || node.querySelector('.mes_text,.edit_textarea')));
+      if (!bodyChanged) continue;
+      if (record.type === 'attributes') this.reader.messageNodes = null;
+      if (this.cache.has(message)) this.cache.get(message).dirty = true; this.pending.add(message); changed = true;
+    }
+    if (changed) { this.reader.tocRevision = (this.reader.tocRevision ?? 0) + 1; this.reader.queueLayout(); this.render(); this.reader.queueToc(); }
+  }
+  reset() {
+    this.observer.disconnect(); this.clearFallback(); this.cache.clear(); this.pending.clear(); this.markIndex.clear();
+    this.markRows = null; this.selection = null; this.toolbar.hidden = true; this.observe(); this.render();
+  }
+  render(id) {
+    const rows = this.marks();
+    if (this.markRows !== rows) {
+      const index = new Map();
+      for (const mark of rows) { if (!index.has(mark.id)) index.set(mark.id, []); index.get(mark.id).push(mark); }
+      const messages = this.reader.getMessages();
+      for (const message of messages) {
+        const messageId = Number(message.getAttribute('mesid')), before = this.markIndex.get(messageId) ?? [], after = index.get(messageId) ?? [];
+        if (before.length !== after.length || before.some((mark, i) => ['start', 'end', 'quote', 'style'].some(key => mark[key] !== after[i][key]))) { if (this.cache.has(message)) this.cache.get(message).dirty = true; this.pending.add(message); }
+      }
+      this.markIndex = index; this.markRows = rows;
+    }
+    if (Number.isSafeInteger(Number(id)) && id != null) {
+      this.reader.getMessages(); const message = this.reader.messageIndex?.get(Number(id)); if (message) this.pending.add(message);
+    }
+    if (!this.pending.size || this.renderFrame || this.signal.aborted) return;
     this.renderFrame = requestAnimationFrame(() => {
-      this.renderFrame = 0; if (this.signal.aborted) return;
-      this.clearFallback(); const ranges = [];
-      const messages = new Map([...this.reader.chat.querySelectorAll(':scope > .mes[mesid]')].map(node => [Number(node.getAttribute('mesid')), node]));
-      for (const mark of this.marks()) {
-        const message = messages.get(mark.id); if (!message || message.querySelector('.edit_textarea')) continue;
-        const root = message.querySelector('.mes_text'); if (!root) continue;
-        const text = root.textContent; let start = mark.start;
-        if (text.slice(start, start + mark.quote.length) !== mark.quote) start = text.indexOf(mark.quote);
-        if (start < 0) continue;
-        const range = textRange(root, start, start + mark.quote.length); if (!range) continue;
-        if (nodeElement(range.startContainer)?.closest('style,script,button,textarea,pre,code')) continue;
-        ranges.push({ range, style: mark.style ?? 'solid' });
-      }
-      CSS.highlights?.delete('fq-reader-underline'); CSS.highlights?.delete('fq-reader-wave');
-      {
-        // 仅包裹文本节点，不替换卡片和它们的事件处理。
-        for (const { range, style } of ranges.reverse()) {
-          const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT), nodes = []; let node;
-          if (range.commonAncestorContainer.nodeType === Node.TEXT_NODE) nodes.push(range.commonAncestorContainer);
-          else while ((node = walker.nextNode())) if (range.intersectsNode(node)) nodes.push(node);
-          for (const text of nodes.reverse()) {
-            if (text.parentElement.closest('style,script,button,textarea,pre,code,[data-fq-underline]')) continue;
-            const part = document.createRange(); part.setStart(text, text === range.startContainer ? range.startOffset : 0); part.setEnd(text, text === range.endContainer ? range.endOffset : text.length);
-            if (part.collapsed) continue;
-            const span = element('span', { 'data-fq-underline': style }); part.surroundContents(span);
+      if (this.signal.aborted) return;
+      this.changed(this.observer.takeRecords()); this.observer.disconnect(); this.renderFrame = 0;
+      try {
+        for (const message of this.pending) {
+          if (!this.reader.chat.contains(message)) { this.cache.delete(message); continue; }
+          const marks = this.markIndex.get(Number(message.getAttribute('mesid'))) ?? [];
+          // 未划线楼层不读取正文、不创建 Range。
+          if (!marks.length) { if (this.cache.has(message)) this.clearFallback(message); this.cache.delete(message); continue; }
+          const root = message.querySelector('.mes_text'), cached = this.cache.get(message);
+          if (cached?.root === root && !cached.dirty) continue;
+          this.clearFallback(message);
+          if (!root || message.querySelector('.edit_textarea')) { this.cache.delete(message); continue; }
+          const text = root.textContent, ranges = [];
+          for (const mark of marks) {
+            let start = mark.start;
+            if (text.slice(start, start + mark.quote.length) !== mark.quote) start = text.indexOf(mark.quote);
+            if (start < 0) continue;
+            const range = textRange(root, start, start + mark.quote.length); if (!range) continue;
+            if (nodeElement(range.startContainer)?.closest('style,script,button,textarea,pre,code')) continue;
+            ranges.push({ range, style: mark.style ?? 'solid' });
           }
+          {
+            // 仅包裹文本节点，不替换卡片和它们的事件处理。
+            for (const { range, style } of ranges.reverse()) {
+              const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT), nodes = []; let node;
+              if (range.commonAncestorContainer.nodeType === Node.TEXT_NODE) nodes.push(range.commonAncestorContainer);
+              else while ((node = walker.nextNode())) if (range.intersectsNode(node)) nodes.push(node);
+              for (const text of nodes.reverse()) {
+                if (text.parentElement.closest('style,script,button,textarea,pre,code,[data-fq-underline]')) continue;
+                const part = document.createRange(); part.setStart(text, text === range.startContainer ? range.startOffset : 0); part.setEnd(text, text === range.endContainer ? range.endOffset : text.length);
+                if (part.collapsed) continue;
+                const span = element('span', { 'data-fq-underline': style }); part.surroundContents(span);
+              }
+            }
+          }
+          this.cache.set(message, { root });
         }
-      }
+        this.pending.clear();
+      } finally { this.observe(); }
     });
   }
   story() { const c = this.reader.host.context(); return c.groups?.find(group => String(group.id) === String(c.groupId))?.name || c.characters?.[c.characterId]?.name || '故事摘记'; }
