@@ -7,7 +7,7 @@ import { Reader } from './app.js';
 import { registerSeleneTheme, importLatestSeleneTheme } from './theme.js';
 import { KEY } from './config.js';
 import { element } from './ui.js';
-import { BUILD_VERSION, RELEASE_VERSION } from './styles.js';
+import { BUILD_VERSION, RELEASE_VERSION, MANAGER_STYLES } from './styles.js';
 
 const lifecycleSlot = Symbol.for(`fanqie-reader:${new URL('.', import.meta.url).href}`);
 // 依赖入口只用于同一生命周期的宿主接入；发布文件会合并为单个 ES Module。
@@ -90,7 +90,9 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
       element('div', { class: 'fq-manager-import' }, [importButton]), importStatus,
       element('div', { class: 'fq-manager-footer', style: 'text-align: right' }, [element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` })]),
     ]);
-    const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [disclosure, managerDetails]);
+    const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [
+      element('style', { text: MANAGER_STYLES }), disclosure, managerDetails,
+    ]);
     current = { reader, manager, controller };
     settings.append(manager);
     // 点击折叠完全交给酒馆的原生事件委托，不叠加第二套点击切换。
