@@ -19,9 +19,10 @@ const THUMB_PALETTES = {
   starlight: { paper: '#0e285a', ink: '#f2f6ff', accent: '#9ecbff' },
   chiikawa: { paper: '#fffaf5', ink: '#4c3b35', accent: '#f08ca4' },
   christmas: { paper: '#fbf6ee', ink: '#2e3a34', accent: '#b9483b' },
-  manuscript: { paper: '#ecebe7', ink: '#181818', accent: '#181818' },
-  avant: { paper: '#f5f4f0', ink: '#141414', accent: '#b82924' },
-  oilquote: { paper: '#161a13', ink: '#f6f3eb', accent: '#c9a66b' },
+  manuscript: { paper: '#ecebe8', ink: '#111111', accent: '#111111' },
+  berlin: { paper: '#be110b', ink: '#110d0d', accent: '#110d0d' },
+  avant: { paper: '#eae6dc', ink: '#121212', accent: '#121212' },
+  oilquote: { paper: '#161a13', ink: '#f8f5ed', accent: '#d4b47c' },
 };
 
 export function openShareEditor(annotations, useSelection = false) {
@@ -335,7 +336,7 @@ export function openShareEditor(annotations, useSelection = false) {
       const backgroundImage=await loadImage(snapshot.background);if(closed||token!==job)return;
       let avatar=null,scene=null;
       if(result.hasAvatar)avatar=await loadImage(`avatar:${data.avatar}`);
-      if(snapshot.layout==='landscape'||snapshot.layout==='cinema'&&!backgroundImage)scene=await loadImage('mountain');
+      if(snapshot.layout==='landscape'||(snapshot.layout==='cinema'||snapshot.layout==='oilquote')&&!backgroundImage)scene=await loadImage(snapshot.layout==='oilquote'?'night':'mountain');
       let stickers=null;
       if(snapshot.layout==='chiikawa'){const [topImg,midImg,bottomImg,cupidImg]=await Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid'].map(k=>loadImage(`sticker:${k}`).catch(()=>null)));stickers={top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg};}
       else if(snapshot.layout==='christmas'){stickers={hero:await loadImage('sticker:christmas-chiikawa').catch(()=>null)};}
@@ -386,5 +387,5 @@ export function openShareEditor(annotations, useSelection = false) {
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter])listen(node,'change',()=>{page=0;schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
-  Promise.all([loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
+  Promise.all([loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape','oilquote']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
 }
