@@ -23,7 +23,7 @@ const mixHex = (a, b, t) => {
   return `#${c(ar, br)}${c(ag, bg)}${c(ab, bb)}`;
 };
 const isDarkSurface = hex => contrast(hex, '#ffffff') >= 4.5;
-const chapterInOrnament = layout => ['journal', 'archive', 'cat', 'diary', 'dunhuang', 'starlight', 'chiikawa', 'christmas'].includes(layout);
+const chapterInOrnament = layout => ['journal', 'archive', 'cat', 'diary', 'starlight', 'chiikawa', 'christmas', 'manuscript', 'avant', 'oilquote'].includes(layout);
 const midInterludeHeight = layout => layout === 'chiikawa' ? 164 : layout === 'christmas' ? 186 : 0;
 
 export function shareGeometry(s) {
@@ -37,7 +37,12 @@ export function shareGeometry(s) {
     archive: { x: Math.max(138, x + 68), width: shareWidth - Math.max(138, x + 68) - Math.max(44, x - 20), titleX: Math.max(138, x + 68), titleWidth: shareWidth - Math.max(138, x + 68) - Math.max(44, x - 20) - 120, titleY: s.marginY + 86, titleSize: 36, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 48, footer: 86 },
     cat: { x: x + 12, width: width - 24, titleX: x + 12, titleWidth: width - 140, titleY: s.marginY + 52, titleSize: 36, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 58, footer: 210 },
     butterfly: { x: x + 20, width: width - 56, titleX: x + 20, titleWidth: width - 210, titleY: s.marginY + 52, titleSize: 40, titleAlign: 'left', titleFont: SHARE_FONTS.song, gap: 64, footer: 112 },
-    dunhuang: { x: x + 20, width: width - 40, titleX: 400, titleWidth: width - 100, titleY: s.marginY + 122, titleSize: 36, titleAlign: 'center', titleFont: SHARE_FONTS.kai, gap: 72, footer: 120 },
+    // 笔迹手稿：褶皱白纸、手绘黑笔圈画与粗记号笔划痕（agosto 风格）
+    manuscript: { x: x + 22, width: width - 44, titleX: 400, titleWidth: width - 64, titleY: s.marginY + 34, titleSize: 48, titleAlign: 'center', titleFont: SHARE_FONTS.kai, gap: 52, footer: 112 },
+    // 先锋海报：超大实心+空心叠影标题、张力手绘大椭圆线与极简底注（Belonging / Zine 风格）
+    avant: { x: x + 12, width: width - 24, titleX: 400, titleWidth: width - 24, titleY: s.marginY + 26, titleSize: 52, titleAlign: 'center', titleFont: SHARE_FONTS.hei, gap: 68, footer: 118 },
+    // 油画金句：深邃古典油画明暗光晕 + 超大居中纯白衬线正文 + 底部居中标题落款（Macbeth 风格）
+    oilquote: { x: x + 10, width: width - 20, titleX: 400, titleWidth: width - 40, titleY: s.marginY + 40, titleSize: 22, titleAlign: 'center', titleFont: SHARE_FONTS.hei, gap: 44, footer: 158 },
     diary: { x: x + 14, width: width - 28, titleX: x + 14, titleWidth: width - 28, titleY: s.marginY + 114, titleSize: 34, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 46, footer: 98 },
     // 蓝梦兔影：顶部星尘兔影视觉区 + 中部居中白字正文 + 底部书名落款（参考梦幻深蓝书签）
     starlight: { x: x + 16, width: width - 32, titleX: 400, titleWidth: width - 48, titleY: s.marginY + 40, titleSize: 24, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 44, footer: 162 },
@@ -87,7 +92,7 @@ export function prepareShare(ctx, s, content, people, family) {
   const labelKey=tokens=>tokens.map(t=>t.mask?`[anonymous:${t.mask.index}]`:t.value).join('');
   if(name.length && title.length && labelKey(name)===labelKey(title))name=[];
   const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
-  const titleLetter = s.layout === 'dunhuang' ? 3 : s.layout === 'butterfly' ? 2 : s.layout === 'starlight' ? 2 : 1;
+  const titleLetter = s.layout === 'avant' ? 4 : s.layout === 'butterfly' ? 2 : s.layout === 'starlight' ? 2 : 1;
   const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.42, letter: titleLetter, paragraph: 0 }, g.titleFont, g.titleSize, 0) : [];
   const metadata = [s.showChapter && !chapterInOrnament(s.layout) ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
   const metaTokens = privateTokens(metadata, metaPeople, true);
@@ -97,16 +102,17 @@ export function prepareShare(ctx, s, content, people, family) {
   const nameY = metaY + metaLines.length * 24 + (metaLines.length ? 8 : 0);
   const nameLines = name.length ? wrapShareTokens(ctx,name,g.width-(hasAvatar?40:0),{...s,letter:0,paragraph:0},family,18,0) : [];
   const headerEnd = nameY + Math.max(nameLines.length*27,hasAvatar?32:0) + (name.length||hasAvatar?12:0);
-  const minTop = s.layout === 'cinema' ? s.marginY + 304 : s.layout === 'dunhuang' ? s.marginY + 236 : s.layout === 'starlight' ? 388 : s.layout === 'christmas' ? s.marginY + 132 : 0;
-  const top = s.layout === 'starlight' ? minTop : Math.max(headerEnd + g.gap, minTop);
-  const bodyIndent = s.layout === 'starlight' ? 0 : s.indent;
-  const lines = wrapShareTokens(ctx, body, g.width, s, family, s.size, bodyIndent);
+  const minTop = s.layout === 'cinema' ? s.marginY + 304 : s.layout === 'starlight' ? 388 : s.layout === 'christmas' ? s.marginY + 132 : s.layout === 'avant' ? s.marginY + 196 : s.layout === 'oilquote' ? 148 : 0;
+  const top = ['starlight', 'oilquote'].includes(s.layout) ? minTop : Math.max(headerEnd + g.gap, minTop);
+  const bodyIndent = ['starlight', 'oilquote', 'manuscript'].includes(s.layout) ? 0 : s.indent;
+  const bodySize = s.layout === 'oilquote' ? Math.min(44, s.size + 6) : s.size;
+  const lines = wrapShareTokens(ctx, body, g.width, { ...s, size: bodySize }, family, bodySize, bodyIndent);
   const interludeH = midInterludeHeight(s.layout);
   const scale = s.quality >= 1.5 ? 2 : 1;
   const safeHeight = Math.floor(Math.min(4096 / scale, 8_000_000 / (800 * scale * scale)));
   const total = lines.reduce((n, line) => n + line.advance, 0) + interludeH;
   const desired = s.ratio === 'square' ? 800 : s.ratio === 'poster' ? Math.round(800 * 16 / 9) : 1067;
-  const useG = ['journal', 'archive', 'cat', 'butterfly', 'dunhuang', 'diary', 'starlight', 'chiikawa', 'christmas'].includes(s.layout);
+  const useG = ['journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'manuscript', 'avant', 'oilquote'].includes(s.layout);
   const footerX = useG ? g.x : s.marginX;
   const footerRight = useG ? (800 - g.x - g.width) : s.marginX;
   const footerWidth=800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0);
@@ -289,27 +295,6 @@ function drawArtButterfly(ctx, cx, cy, scale, angle, wingMain, wingSoft, highlig
     ctx.beginPath(); ctx.moveTo(side * 1, -12); ctx.quadraticCurveTo(side * 10, -28, side * 19, -32); ctx.stroke();
     ctx.beginPath(); ctx.arc(side * 19.5, -32, 1.7, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.restore();
-}
-function drawDunhuangLotus(ctx, cx, cy, scale, lapis, malachite, cinnabar, gold) {
-  ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
-  for (const ang of [-1.2, -.72, -.24, .24, .72, 1.2]) {
-    ctx.save(); ctx.rotate(ang);
-    ctx.fillStyle = malachite; ctx.globalAlpha = .88;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(-12, -18, -9, -36, 0, -45); ctx.bezierCurveTo(9, -36, 12, -18, 0, 0); ctx.fill();
-    ctx.strokeStyle = gold; ctx.globalAlpha = .92; ctx.lineWidth = 1; ctx.stroke();
-    ctx.restore();
-  }
-  for (const ang of [-.86, -.43, 0, .43, .86]) {
-    ctx.save(); ctx.rotate(ang);
-    ctx.fillStyle = cinnabar; ctx.globalAlpha = .92;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(-9, -14, -7, -28, 0, -35); ctx.bezierCurveTo(7, -28, 9, -14, 0, 0); ctx.fill();
-    ctx.strokeStyle = gold; ctx.globalAlpha = .95; ctx.lineWidth = 1; ctx.stroke();
-    ctx.restore();
-  }
-  ctx.fillStyle = gold; ctx.globalAlpha = 1;
-  ctx.beginPath(); ctx.arc(0, -4, 8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = lapis; ctx.beginPath(); ctx.arc(0, -4, 3.2, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 function drawWashiTape(ctx, cx, cy, w, h, angle, color, alpha = .32) {
@@ -526,34 +511,126 @@ function shareOrnaments(ctx, model, resources) {
     for (const [sx, sy, sr] of [[530, s.marginY + 34, 7], [588, s.marginY + 148, 5], [220, footerHeight - 150, 6], [648, footerHeight - 144, 4.5]]) drawStar4(ctx, sx, sy, sr, s.accent, .55);
     ctx.fillStyle = s.accent; ctx.globalAlpha = .82; ctx.fillRect(g.x, top - 28, 54, 3);
     shareRule(ctx, g.x + 62, top - 26.5, 140, s.accent, .35, 1); shareRule(ctx, g.x, footerHeight - 76, g.width, s.accent, .28, 1);
-  } else if (s.layout === 'dunhuang') {
-    const lapis = '#1f4559', malachite = '#2f6d5f', cinnabar = '#b34128', gold = '#d4a148';
-    const archH = s.marginY + 206;
-    ctx.save(); ctx.fillStyle = lapis;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(800, 0); ctx.lineTo(800, archH - 26);
-    ctx.quadraticCurveTo(600, archH + 18, 400, archH - 8); ctx.quadraticCurveTo(200, archH + 18, 0, archH - 26); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = gold;
-    for (const [r, a] of [[68, .48], [104, .32], [146, .2], [192, .12]]) { ctx.globalAlpha = a; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(400, s.marginY + 62, r, 0, Math.PI * 2); ctx.stroke(); }
-    ctx.globalAlpha = .88; ctx.strokeStyle = gold; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(0, archH - 26); ctx.quadraticCurveTo(200, archH + 18, 400, archH - 8); ctx.quadraticCurveTo(600, archH + 18, 800, archH - 26); ctx.stroke();
-    ctx.fillStyle = gold; ctx.globalAlpha = .85;
-    for (let px = 20; px <= 780; px += 22) { ctx.beginPath(); ctx.arc(px, 16, 2.4, 0, Math.PI * 2); ctx.fill(); }
-    ctx.restore();
-    drawDunhuangLotus(ctx, 400, s.marginY + 96, 1.05, lapis, malachite, cinnabar, gold);
+  } else if (s.layout === 'manuscript') {
+    // 笔迹手稿（agosto 风格）：微皱白纸质感 + 标题手绘双划痕 + 左侧手绘箭头 + 粗墨涂黑块 + 对角细钢笔划痕
+    const paperTint = isDarkSurface(s.paper) ? s.paper : '#ecebe7';
+    const ink = isDarkSurface(s.paper) ? s.ink : '#151515';
+    ctx.fillStyle = paperTint; ctx.fillRect(0, 0, 800, height);
+    // 纸张折痕与柔和皱褶明暗
     ctx.save();
-    ctx.strokeStyle = malachite; ctx.globalAlpha = .24; ctx.lineWidth = 14;
-    ctx.beginPath(); ctx.moveTo(-10, archH + 40); ctx.bezierCurveTo(90, archH + 10, 60, archH + 160, 14, archH + 250); ctx.stroke();
-    ctx.strokeStyle = cinnabar; ctx.globalAlpha = .2; ctx.lineWidth = 11;
-    ctx.beginPath(); ctx.moveTo(810, archH + 80); ctx.bezierCurveTo(710, archH + 120, 748, archH + 260, 796, archH + 340); ctx.stroke();
-    ctx.strokeStyle = gold; ctx.globalAlpha = .34; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(790, archH + 92); ctx.bezierCurveTo(722, archH + 132, 748, archH + 250, 788, archH + 324); ctx.stroke();
+    for (const [x0, y0, x1, y1, a] of [[0, 120, 800, 320, .035], [800, 40, 120, height, .03], [0, height - 260, 800, height - 180, .04]]) {
+      const cg = ctx.createLinearGradient(x0, y0, x1, y1);
+      cg.addColorStop(0, 'rgba(0,0,0,0)'); cg.addColorStop(.5, `rgba(0,0,0,${a})`); cg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = cg; ctx.fillRect(0, 0, 800, height);
+    }
+    // 顶部标题手绘长横划痕（贯穿感）与底线
+    ctx.strokeStyle = ink; ctx.lineCap = 'round';
+    ctx.globalAlpha = .82; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(260, g.titleY + 18); ctx.quadraticCurveTo(440, g.titleY + 13, 620, g.titleY + 10); ctx.stroke();
+    ctx.globalAlpha = .68; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(210, g.titleY + g.titleSize + 14); ctx.quadraticCurveTo(395, g.titleY + g.titleSize + 11, 565, g.titleY + g.titleSize + 9); ctx.stroke();
+    // 贯穿页面的极细斜向钢笔线
+    ctx.globalAlpha = .28; ctx.lineWidth = .9;
+    ctx.beginPath(); ctx.moveTo(324, top - 16); ctx.lineTo(612, height - 92); ctx.stroke();
+    // 左侧手绘指向箭头 (→) 指向正文
+    const ay = top + s.size * 1.4;
+    ctx.globalAlpha = .78; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(g.x - 42, ay); ctx.lineTo(g.x - 10, ay); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(g.x - 18, ay - 6); ctx.lineTo(g.x - 9, ay); ctx.lineTo(g.x - 18, ay + 6); ctx.stroke();
+    // 段落间手绘随性粗黑记号笔横涂与括弧感
+    const pgLines = model.pages[model.renderPage ?? 0] ?? [];
+    const midLine = pgLines[Math.min(pgLines.length - 1, 2)];
+    if (midLine) {
+      const sy = midLine.y + s.size + 14;
+      ctx.globalAlpha = .86; ctx.lineWidth = 5.5;
+      ctx.beginPath(); ctx.moveTo(g.x - 4, sy); ctx.quadraticCurveTo(g.x + 88, sy + 2, g.x + 178, sy - 3); ctx.stroke();
+      // 右侧手绘小圆圈批注
+      ctx.globalAlpha = .58; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(g.x + 216, sy - 6, 46, 15, -.05, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 底部粗放钢笔交叉划痕（复刻 agosto 左下角标志性墨迹）
+    ctx.globalAlpha = .88; ctx.lineWidth = 4.2;
+    ctx.beginPath(); ctx.moveTo(0, footerHeight - 28); ctx.quadraticCurveTo(160, footerHeight - 31, 310, footerHeight - 34); ctx.stroke();
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(148, footerHeight - 10); ctx.lineTo(176, footerHeight - 76); ctx.lineTo(164, footerHeight - 8); ctx.stroke();
     ctx.restore();
-    const baseH = 92;
-    ctx.save(); ctx.fillStyle = cinnabar; ctx.globalAlpha = .92; ctx.fillRect(0, height - baseH, 800, baseH);
-    ctx.fillStyle = gold; ctx.globalAlpha = .88; ctx.fillRect(0, height - baseH, 800, 3); ctx.fillRect(0, height - baseH + 8, 800, 1.2);
-    ctx.strokeStyle = gold; ctx.globalAlpha = .68; ctx.lineWidth = 1.4;
-    for (let lx = 16; lx <= 768; lx += 36) { ctx.beginPath(); ctx.arc(lx + 18, height - baseH, 15, Math.PI, 0); ctx.stroke(); }
-    if (s.showChapter) { ctx.fillStyle = '#fdf3dc'; ctx.globalAlpha = .85; ctx.font = `12px ${SHARE_FONTS.song}`; ctx.textAlign = 'left'; ctx.fillText(`莫高第 ${chapterPad} 卷`, g.x, height - 54); }
+  } else if (s.layout === 'avant') {
+    // 先锋海报（Belonging + Money is Like Oxygen 融合）：重磅叠影空心大字 + 巨型手绘张力椭圆圈 + 极简 ↗ 底注
+    const bg = isDarkSurface(s.paper) ? s.paper : '#f6f5f0';
+    const ink = isDarkSurface(s.paper) ? s.ink : '#141414';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 800, height);
+    // 轻微纸面细颗粒
+    ctx.save(); ctx.fillStyle = ink; ctx.globalAlpha = .022;
+    for (let yy = 8; yy < height; yy += 9) for (let xx = (yy % 17) + 8; xx < 800; xx += 29) ctx.fillRect(xx, yy, 1, 1);
+    ctx.restore();
+    // 顶部左侧巨型粗黑期号
+    ctx.save(); ctx.fillStyle = ink; ctx.globalAlpha = .92;
+    ctx.font = '800 54px system-ui, sans-serif';
+    ctx.fillText(chapterPad, g.x, s.marginY - 4);
+    ctx.restore();
+    // 标题背后超大空心描边叠影大字（Zine 杂志跨页张力！）
+    ctx.save();
+    ctx.strokeStyle = ink; ctx.globalAlpha = .24; ctx.lineWidth = 1.3;
+    ctx.font = `700 108px ${SHARE_FONTS.hei}`; ctx.textAlign = 'center';
+    if (ctx.strokeText) ctx.strokeText('EXCERPT', 400, s.marginY + 62);
+    ctx.restore();
+    // 标题下方极细锐利横线与小手绘涂鸦
+    shareRule(ctx, g.x + 80, top - 34, g.width - 160, ink, .78, 1.3);
+    ctx.save(); ctx.strokeStyle = s.accent; ctx.globalAlpha = .72; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(410, top - 36); ctx.bezierCurveTo(440, top - 44, 466, top - 24, 492, top - 34); ctx.stroke();
+    ctx.restore();
+    // 贯穿中下部的巨幅手绘极细椭圆圈（复刻 Belonging 海报核心视觉！）
+    ctx.save();
+    ctx.translate(410, height - 210); ctx.rotate(-.14);
+    ctx.strokeStyle = ink; ctx.globalAlpha = .52; ctx.lineWidth = 1.15;
+    ctx.beginPath(); ctx.ellipse(0, 0, 318, 134, 0, .06 * Math.PI, 1.92 * Math.PI); ctx.stroke();
+    ctx.restore();
+    // 左下极简杂志 ↗ 标语
+    ctx.save(); ctx.fillStyle = ink; ctx.globalAlpha = .58; ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('↗  COLLECTED FRAGMENTS  ·  EDITION', g.x, footerHeight - 78);
+    ctx.restore();
+  } else if (s.layout === 'oilquote') {
+    // 油画金句（Macbeth 风格）：深邃古典暗调森林油画氛围 + 暖金/苔绿明暗光晕 + 画布织纹 + 四周暗角
+    if (!resources.background) {
+      ctx.fillStyle = '#131710'; ctx.fillRect(0, 0, 800, height);
+      // 古典油画层次光晕（深苔绿、暖琥珀、暗绯红、幽林暗角）
+      for (const [gx, gy, gr, c0, c1] of [
+        [240, 210, 420, 'rgba(92,86,44,.42)', 'rgba(19,23,16,0)'],
+        [610, 340, 380, 'rgba(120,76,38,.34)', 'rgba(19,23,16,0)'],
+        [390, 560, 440, 'rgba(48,68,48,.38)', 'rgba(19,23,16,0)'],
+        [160, height - 180, 320, 'rgba(116,52,32,.26)', 'rgba(19,23,16,0)'],
+        [640, height - 160, 340, 'rgba(84,96,52,.28)', 'rgba(19,23,16,0)'],
+      ]) {
+        const rg = ctx.createRadialGradient(gx, gy, 10, gx, gy, gr);
+        rg.addColorStop(0, c0); rg.addColorStop(1, c1);
+        ctx.fillStyle = rg; ctx.fillRect(0, 0, 800, height);
+      }
+      // 柔和油画笔触肌理与暗部森林轮廓剪影
+      ctx.save(); ctx.fillStyle = '#0a0d08'; ctx.globalAlpha = .45;
+      ctx.beginPath(); ctx.moveTo(0, height);
+      ctx.bezierCurveTo(120, height - 120, 240, height - 40, 400, height - 88);
+      ctx.bezierCurveTo(560, height - 135, 680, height - 56, 800, height - 110);
+      ctx.lineTo(800, height); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else {
+      // 用户自带背景图时自动叠加古典暗调油画压暗层，保证白字电影感
+      ctx.save(); ctx.fillStyle = '#0e110c'; ctx.globalAlpha = .52; ctx.fillRect(0, 0, 800, height); ctx.restore();
+    }
+    // 油画布细织纹 + 经典暗角聚光
+    ctx.save(); ctx.fillStyle = '#f5ebd6'; ctx.globalAlpha = .024;
+    for (let yy = 0; yy < height; yy += 4) ctx.fillRect(0, yy, 800, 1);
+    const vig = ctx.createRadialGradient(400, height * .46, 180, 400, height * .46, Math.max(540, height * .68));
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(5,7,4,.62)');
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, 800, height);
+    ctx.restore();
+    // 底部书名上方小小古典纹章圆点
+    const pgLines = model.pages[model.renderPage ?? 0] ?? [];
+    const endY = pgLines.length ? pgLines.at(-1).y + (Math.min(44, s.size + 6)) * s.leading : model.top + 80;
+    const badgeY = Math.min(height - 156, endY + 26);
+    ctx.save(); ctx.fillStyle = '#d4b47c'; ctx.globalAlpha = .85;
+    ctx.beginPath(); ctx.arc(400, badgeY, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#f6f1e6'; ctx.globalAlpha = .45; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(400, badgeY, 10, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   } else if (s.layout === 'diary') {
     ctx.save(); ctx.strokeStyle = s.ink; ctx.globalAlpha = .07; ctx.lineWidth = .8;
@@ -754,12 +831,15 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.textBaseline='top';
   drawShareBackground(ctx,s,height,resources.background);shareOrnaments(ctx,{...model,renderPage:page},resources);
   const isStar = s.layout === 'starlight';
-  const titleInk = s.layout==='cinema' ? readable(s.paper,shareCinemaColor(s)) : ['dunhuang','christmas'].includes(s.layout) ? '#f9edd3' : isStar ? '#d6e9ff' : readable(s.ink,s.paper);
-  const centeredMeta = ['paper', 'dunhuang', 'starlight', 'christmas'].includes(s.layout);
+  const isOil = s.layout === 'oilquote';
+  const isBottomTitle = isStar || isOil;
+  const titleInk = s.layout==='cinema' ? readable(s.paper,shareCinemaColor(s)) : s.layout==='christmas' ? '#f9edd3' : isStar ? '#d6e9ff' : isOil ? '#faf6ee' : readable(s.ink,s.paper);
+  const centeredMeta = ['paper', 'starlight', 'christmas', 'manuscript', 'avant', 'oilquote'].includes(s.layout);
   const pageLines = model.pages[page] ?? [];
-  const lastBodyY = pageLines.length ? pageLines.at(-1).y + s.size * s.leading : model.top + 80;
-  // 蓝梦兔影：书名落于正文下方，呼应参考书签的诗意排版
-  const titleBaseY = isStar ? Math.min(height - 138, lastBodyY + 34) : g.titleY;
+  const bodySize = isOil ? Math.min(44, s.size + 6) : s.size;
+  const lastBodyY = pageLines.length ? pageLines.at(-1).y + bodySize * s.leading : model.top + 80;
+  // 蓝梦兔影 & 油画金句：书名落于正文下方
+  const titleBaseY = isBottomTitle ? Math.min(height - 134, lastBodyY + (isOil ? 44 : 34)) : g.titleY;
   for(let i=0;i<model.titleLines.length;i++){
     const line=model.titleLines[i], x=g.titleAlign==='center'?g.titleX-g.titleWidth/2:g.titleX;
     drawShareLine(ctx,line,x,titleBaseY+i*g.titleSize*1.42,{...s,lineStyle:'none',ink:titleInk},g.titleFont,g.titleSize,g.titleAlign,g.titleWidth,titleInk);
@@ -770,29 +850,31 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   };
   const metaX = ['journal', 'archive', 'cat', 'butterfly', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
   const metaW = ['journal', 'archive', 'cat', 'butterfly', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
-  const actualMetaY = isStar ? titleBaseY + model.titleLines.length * g.titleSize * 1.42 + 8 : model.metaY;
+  const actualMetaY = isBottomTitle ? titleBaseY + model.titleLines.length * g.titleSize * 1.42 + 6 : model.metaY;
   drawSmall(model.metaTokens,metaX,actualMetaY,14,titleInk,metaW,centeredMeta?'center':'left');
   let nameX = ['archive', 'cat', 'butterfly', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
-  const actualNameY = isStar ? actualMetaY + (model.metaTokens.length ? 22 : 4) : model.nameY;
+  const actualNameY = isBottomTitle ? actualMetaY + (model.metaTokens.length ? 22 : 4) : model.nameY;
   if(model.hasAvatar && resources.avatar){ctx.save();ctx.beginPath();ctx.arc(nameX+14,actualNameY+14,14,0,Math.PI*2);ctx.clip();ctx.drawImage(resources.avatar,nameX,actualNameY,28,28);ctx.restore();nameX+=40;}
   drawSmall(model.name,nameX,actualNameY+4,16,titleInk,g.width-(nameX-g.x),centeredMeta&&!model.hasAvatar?'center':'left');
-  const bodyInk = isStar ? '#f2f7ff' : readable(s.ink,s.paper);
-  const bodyAlign = isStar ? 'center' : s.align;
-  const bodyS = isStar ? { ...s, lineColor: '#8ecaff' } : s;
-  for(const line of pageLines)drawShareLine(ctx,line,g.x,line.y,bodyS,family,s.size,bodyAlign,g.width,bodyInk);
-  const useG = ['journal', 'archive', 'cat', 'butterfly', 'dunhuang', 'diary', 'starlight', 'chiikawa', 'christmas'].includes(s.layout);
-  const footerOffset = s.layout==='landscape' ? 64 : s.layout==='archive' ? 52 : s.layout==='cat' ? 52 : s.layout==='dunhuang' ? 54 : s.layout==='butterfly' ? 54 : s.layout==='diary' ? 54 : isStar ? 46 : s.layout==='chiikawa' ? 48 : s.layout==='christmas' ? 48 : 45;
+  const bodyInk = isStar ? '#f2f7ff' : isOil ? '#faf6ee' : readable(s.ink,s.paper);
+  const bodyAlign = isBottomTitle ? 'center' : s.align;
+  const bodyS = isStar ? { ...s, lineColor: '#8ecaff' } : isOil ? { ...s, lineColor: '#d4b47c' } : s;
+  if (isOil) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 2; }
+  for(const line of pageLines)drawShareLine(ctx,line,g.x,line.y,bodyS,family,bodySize,bodyAlign,g.width,bodyInk);
+  if (isOil) ctx.restore();
+  const useG = ['journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'manuscript', 'avant', 'oilquote'].includes(s.layout);
+  const footerOffset = s.layout==='landscape' ? 64 : ['archive','cat','butterfly','diary'].includes(s.layout) ? 54 : ['starlight','oilquote'].includes(s.layout) ? 46 : ['chiikawa','christmas'].includes(s.layout) ? 48 : ['manuscript','avant'].includes(s.layout) ? 50 : 45;
   const footerY=height-footerOffset-model.footerExtra;
   const footerX = useG ? g.x : s.marginX;
   const footerRight = useG ? (800-g.x-g.width) : s.marginX;
   const footerWidth=800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0);
-  const creditColor = s.layout==='dunhuang' ? '#f7e6bf' : isStar ? '#8fb7e8' : s.accent;
-  const creditAlign = ['paper','dunhuang','starlight','christmas'].includes(s.layout) ? 'center' : 'left';
+  const creditColor = isStar ? '#8fb7e8' : isOil ? '#c9b48a' : s.layout==='manuscript' ? bodyInk : s.accent;
+  const creditAlign = ['paper','starlight','christmas','oilquote'].includes(s.layout) ? 'center' : s.layout==='manuscript' ? 'right' : 'left';
   if(s.layout==='notebook'){ctx.save();ctx.translate(0,footerY);ctx.rotate(-.012);}
   drawSmall(model.credit,footerX,s.layout==='notebook'?0:footerY,13,creditColor,Math.max(120,footerWidth),creditAlign);
   if(s.layout==='notebook')ctx.restore();
   if(s.showPage && s.layout!=='archive'){
-    ctx.font='13px system-ui';ctx.fillStyle=s.layout==='dunhuang'?'#f7e6bf':isStar?'#9ec4f0':bodyInk;ctx.textAlign='right';
+    ctx.font='13px system-ui';ctx.fillStyle=isStar?'#9ec4f0':isOil?'#c9b48a':bodyInk;ctx.textAlign='right';
     const pageRightX = useG ? g.x + g.width : 800 - s.marginX;
     ctx.fillText(`${page+1} / ${model.pages.length}`,pageRightX,s.layout==='notebook'?s.marginY+44:footerY);
     ctx.textAlign='left';
