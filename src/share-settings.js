@@ -6,6 +6,7 @@
 export const SHARE_LAYOUTS = {
   paper: '纸上故事', journal: '文学期刊', cinema: '电影独白', landscape: '山水之间', notebook: '私藏手帐',
   archive: '档案书签', cat: '软萌小猫', butterfly: '蝶栖书页', dunhuang: '敦煌遗韵', diary: '拾光日记',
+  starlight: '蓝梦兔影', chiikawa: '吉伊小可爱', christmas: '圣诞童话',
 };
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],

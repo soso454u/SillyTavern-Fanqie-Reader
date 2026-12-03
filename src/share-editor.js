@@ -16,6 +16,9 @@ const THUMB_PALETTES = {
   butterfly: { paper: '#f4f1f9', ink: '#352e42', accent: '#7c6aa8' },
   dunhuang: { paper: '#efe0c4', ink: '#3c2b1e', accent: '#b3452d' },
   diary: { paper: '#fbf9f3', ink: '#3a3731', accent: '#6b8e78' },
+  starlight: { paper: '#0e285a', ink: '#f2f6ff', accent: '#9ecbff' },
+  chiikawa: { paper: '#fffaf5', ink: '#4c3b35', accent: '#f08ca4' },
+  christmas: { paper: '#fbf6ee', ink: '#2e3a34', accent: '#b9483b' },
 };
 
 export function openShareEditor(annotations, useSelection = false) {
