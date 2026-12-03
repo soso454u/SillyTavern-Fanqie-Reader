@@ -4,20 +4,50 @@
  */
 
 export const SHARE_LAYOUTS = {
-  paper: '纸上故事', journal: '文学期刊', cinema: '电影独白', landscape: '山水之间', notebook: '私藏手帐',
-  archive: '档案书签', cat: '软萌小猫', butterfly: '蝶栖书页', diary: '拾光日记',
-  starlight: '蓝梦兔影', chiikawa: '吉伊小可爱', christmas: '圣诞童话',
-  forestquote: '森间絮语', inkletter: '墨迹来信', redposter: '红白诗笺', bookspread: '卷页艺刊',
-  manuscript: '笔迹手稿', berlin: '柏林红笺', avant: '杂志跨页', oilquote: '油画金句',
+  polaroid: '胶片画报', cinnabar: '宣纸朱砂', ticket: '黑金票根', auroraglass: '暮色流光', botanical: '植物标本',
+  forestquote: '森间油画', inkletter: '手稿批注', berlin: '柏林红笺', bookspread: '杂志跨页',
+  paper: '纸上故事', journal: '文学期刊', landscape: '山水之间', cinema: '电影独白',
+  archive: '藏书票签', starlight: '蓝梦兔影', butterfly: '蝶栖书页',
+  chiikawa: '吉伊小可爱', christmas: '圣诞童话', diary: '拾光手记', notebook: '私藏手帐', cat: '软萌小猫',
 };
-// 新增参考版式使用独立 layout 键，保留原来的四款及其配置。
-export const SHARE_ART_PRESETS = {
-  forestquote: { paper: '#25291a', ink: '#fffdf5', accent: '#d4b47c', lineColor: '#e1d9c2', ratio: 'landscape', size: 36, leading: 1.3, paragraph: .3, marginY: 28, align: 'center' },
-  inkletter: { paper: '#efefec', ink: '#171717', accent: '#171717', lineColor: '#171717', ratio: 'portrait', size: 27, leading: 1.5, paragraph: .7, marginY: 58, align: 'left' },
-  redposter: { paper: '#fcfcfa', ink: '#121212', accent: '#b4100d', lineColor: '#121212', ratio: 'landscape', size: 24, leading: 1.3, paragraph: .3, marginY: 36, align: 'center' },
-  bookspread: { paper: '#eae8df', ink: '#101010', accent: '#101010', lineColor: '#101010', ratio: 'landscape', size: 22, leading: 1.4, paragraph: .45, marginY: 38, align: 'left' },
-};
-export const SHARE_ART_ASSETS = { forestquote: 'share-forest', inkletter: 'share-crumpled', redposter: 'share-pages', bookspread: 'share-pages' };
+export const SHARE_LAYOUT_GROUPS = Object.freeze([
+  ['all', '全部', null],
+  ['featured', '精选', ['polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
+  ['literary', '书卷', ['cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread']],
+  ['cinema', '光影', ['polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight']],
+  ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat']],
+]);
+// 合并同题材重复模板与旧版移除键，确保用户已保存模板自动无缝映射。
+export const SHARE_LAYOUT_ALIASES = Object.freeze({
+  oilquote: 'forestquote', manuscript: 'inkletter', redposter: 'berlin', avant: 'bookspread',
+  letter: 'paper', dunhuang: 'cinnabar',
+});
+// 每款书签拥有独立默认配色与排版基线，切换版式时互不污染，仍可在「外观／排版」自由改色。
+export const SHARE_LAYOUT_PRESETS = Object.freeze({
+  polaroid: { palette: 'white', paper: '#f8f5ee', ink: '#232422', accent: '#9e6647', lineColor: '#9e6647', overlay: '#f8f5ee', size: 29, leading: 1.85, paragraph: .72, marginY: 56, align: 'left' },
+  cinnabar: { palette: 'dunhuang', paper: '#f5eedc', ink: '#2b231d', accent: '#b03a2e', lineColor: '#b03a2e', overlay: '#f5eedc', size: 30, leading: 1.9, paragraph: .78, marginY: 60, align: 'left' },
+  ticket: { palette: 'night', paper: '#16171b', ink: '#f2ece1', accent: '#d4b27a', lineColor: '#d4b27a', overlay: '#16171b', size: 29, leading: 1.85, paragraph: .72, marginY: 58, align: 'left' },
+  auroraglass: { palette: 'pink', paper: '#faf5f7', ink: '#2e2b38', accent: '#86699e', lineColor: '#86699e', overlay: '#faf5f7', size: 29, leading: 1.88, paragraph: .75, marginY: 58, align: 'left' },
+  botanical: { palette: 'bamboo', paper: '#f4f3eb', ink: '#2b352c', accent: '#687d5f', lineColor: '#687d5f', overlay: '#f4f3eb', size: 29, leading: 1.88, paragraph: .75, marginY: 58, align: 'left' },
+  forestquote: { palette: 'night', paper: '#25291a', ink: '#fffdf5', accent: '#d4b47c', lineColor: '#e1d9c2', overlay: '#25291a', size: 34, leading: 1.45, paragraph: .45, marginY: 36, align: 'center' },
+  inkletter: { palette: 'white', paper: '#efefec', ink: '#171717', accent: '#3c3c3c', lineColor: '#171717', overlay: '#efefec', size: 28, leading: 1.62, paragraph: .7, marginY: 56, align: 'left' },
+  berlin: { palette: 'dunhuang', paper: '#be110b', ink: '#110d0d', accent: '#110d0d', lineColor: '#110d0d', overlay: '#be110b', size: 29, leading: 1.72, paragraph: .65, marginY: 52, align: 'left' },
+  bookspread: { palette: 'apricot', paper: '#eae8df', ink: '#141414', accent: '#2b2b2b', lineColor: '#2b2b2b', overlay: '#eae8df', size: 24, leading: 1.58, paragraph: .55, marginY: 42, align: 'left' },
+  paper: { palette: 'apricot', paper: '#f5efdf', ink: '#3f3b33', accent: '#a0644b', lineColor: '#a0644b', overlay: '#f5efdf', size: 30, leading: 1.85, paragraph: .75, marginY: 64, align: 'left' },
+  journal: { palette: 'apricot', paper: '#f6f1e5', ink: '#35322c', accent: '#9e563d', lineColor: '#9e563d', overlay: '#f6f1e5', size: 30, leading: 1.85, paragraph: .75, marginY: 64, align: 'left' },
+  landscape: { palette: 'bamboo', paper: '#f3efe4', ink: '#363b34', accent: '#8e5141', lineColor: '#8e5141', overlay: '#f3efe4', size: 30, leading: 1.88, paragraph: .75, marginY: 64, align: 'left' },
+  cinema: { palette: 'night', paper: '#202928', ink: '#e5e2d5', accent: '#b8aa88', lineColor: '#b8aa88', overlay: '#202928', size: 29, leading: 1.85, paragraph: .75, marginY: 56, align: 'left' },
+  archive: { palette: 'apricot', paper: '#f2eadb', ink: '#2f271f', accent: '#9a3d2e', lineColor: '#9a3d2e', overlay: '#f2eadb', size: 29, leading: 1.82, paragraph: .72, marginY: 58, align: 'left' },
+  starlight: { palette: 'indigo', paper: '#0e285a', ink: '#f2f6ff', accent: '#9ecbff', lineColor: '#9ecbff', overlay: '#0e285a', size: 29, leading: 1.82, paragraph: .7, marginY: 54, align: 'center' },
+  butterfly: { palette: 'lilac', paper: '#f4f1f9', ink: '#352e42', accent: '#7c6aa8', lineColor: '#7c6aa8', overlay: '#f4f1f9', size: 29, leading: 1.85, paragraph: .75, marginY: 60, align: 'left' },
+  chiikawa: { palette: 'blush', paper: '#fffaf5', ink: '#4c3b35', accent: '#f08ca4', lineColor: '#f08ca4', overlay: '#fffaf5', size: 29, leading: 1.85, paragraph: .72, marginY: 56, align: 'left' },
+  christmas: { palette: 'apricot', paper: '#fbf6ee', ink: '#2e3a34', accent: '#b9483b', lineColor: '#b9483b', overlay: '#fbf6ee', size: 29, leading: 1.85, paragraph: .72, marginY: 54, align: 'left' },
+  diary: { palette: 'white', paper: '#fbf9f3', ink: '#3a3731', accent: '#6b8e78', lineColor: '#6b8e78', overlay: '#fbf9f3', size: 29, leading: 1.85, paragraph: .75, marginY: 56, align: 'left' },
+  notebook: { palette: 'apricot', paper: '#f7f1e4', ink: '#3f3a32', accent: '#a0644b', lineColor: '#a0644b', overlay: '#f7f1e4', size: 30, leading: 1.88, paragraph: .75, marginY: 62, align: 'left' },
+  cat: { palette: 'blush', paper: '#fdf5ee', ink: '#4a372c', accent: '#d47f6a', lineColor: '#d47f6a', overlay: '#fdf5ee', size: 29, leading: 1.85, paragraph: .75, marginY: 58, align: 'left' },
+});
+export const SHARE_ART_PRESETS = SHARE_LAYOUT_PRESETS;
+export const SHARE_ART_ASSETS = { forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages' };
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],
   pink: ['柔粉', '#f8eeef', '#514146', '#ad7b83'], blue: ['雾蓝', '#ecf1f4', '#384b55', '#6d899b'],
@@ -37,8 +67,9 @@ const shareRanges = { posX: [0,100], posY: [0,100], bgOpacity: [0,1], fade: [0,1
 const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','long','pages'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
 export function normalizeShare(input = {}) {
   const out = { ...SHARE_DEFAULTS };
+  const rawLayout = typeof input?.layout === 'string' && Object.hasOwn(SHARE_LAYOUT_ALIASES, input.layout) ? SHARE_LAYOUT_ALIASES[input.layout] : input?.layout;
   for (const key of Object.keys(out)) {
-    const value = input?.[key];
+    const value = key === 'layout' ? rawLayout : input?.[key];
     if (shareRanges[key] && typeof value === 'number' && Number.isFinite(value)) out[key] = Math.max(shareRanges[key][0], Math.min(shareRanges[key][1], value));
     else if (shareChoices[key]?.includes(value)) out[key] = value;
     else if (typeof out[key] === 'boolean' && typeof value === 'boolean') out[key] = value;

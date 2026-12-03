@@ -5,25 +5,10 @@
 
 import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
-import { SHARE_LAYOUTS, SHARE_ART_PRESETS, SHARE_ART_ASSETS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
+import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage } from './share.js';
-
-const THUMB_PALETTES = {
-  cinema: { paper: '#202928', ink: '#e5e2d5', accent: '#b8aa88' },
-  archive: { paper: '#f2eadb', ink: '#2f271f', accent: '#9a3d2e' },
-  cat: { paper: '#fdf5ee', ink: '#4a372c', accent: '#d47f6a' },
-  butterfly: { paper: '#f4f1f9', ink: '#352e42', accent: '#7c6aa8' },
-  diary: { paper: '#fbf9f3', ink: '#3a3731', accent: '#6b8e78' },
-  starlight: { paper: '#0e285a', ink: '#f2f6ff', accent: '#9ecbff' },
-  chiikawa: { paper: '#fffaf5', ink: '#4c3b35', accent: '#f08ca4' },
-  christmas: { paper: '#fbf6ee', ink: '#2e3a34', accent: '#b9483b' },
-  manuscript: { paper: '#ecebe8', ink: '#111111', accent: '#111111' },
-  berlin: { paper: '#be110b', ink: '#110d0d', accent: '#110d0d' },
-  avant: { paper: '#eae6dc', ink: '#121212', accent: '#121212' },
-  oilquote: { paper: '#161a13', ink: '#f8f5ed', accent: '#d4b47c' },
-};
 
 export function openShareEditor(annotations, useSelection = false) {
   const reader = annotations.reader, selected = annotations.selection ? { ...annotations.selection } : null;
@@ -123,16 +108,28 @@ export function openShareEditor(annotations, useSelection = false) {
   function group(parent,title,description=''){const node=make('div',{class:'fq-share-group'},[...(title?[make('h3',{text:title})]:[]),...(description?[note(description)]:[])]);parent.append(node);return node;}
   function segments(parent,key,label,choices,figures=false){const row=make('div',{class:'fq-share-segment-field'},[make('span',{text:label})]);const list=make('div',{class:`fq-share-segments${figures?' fq-share-ratios':''}`,role:'radiogroup','aria-label':label});for(const [value,text,ratio] of choices){const choice=btn('',()=>{settings[key]=typeof SHARE_DEFAULTS[key]==='number'?Number(value):value;sync();schedule();},{role:'radio','aria-checked':String(String(settings[key])===String(value)),'data-segment-key':key,'data-segment-value':String(value)});if(figures)choice.append(make('i',{style:`--fq-ratio:${ratio}`,'aria-hidden':'true'}));choice.append(make('span',{text}));list.append(choice);}row.append(list);parent.append(row);return row;}
 
-  // 版式：模板缩略图网格 + 画幅与清晰度
+  // 版式：分类筛选 + 模板缩略图网格 + 画幅与清晰度
   const thumbnailModels=new Map();
-  const layoutGrid = make('div',{class:'fq-share-layout-grid'}); panels.layout.append(layoutGrid);
+  let activeGroup='all';
+  const categoryBar=make('div',{class:'fq-share-layout-cats',role:'tablist','aria-label':'书签风格分类'});
+  const layoutGrid = make('div',{class:'fq-share-layout-grid'});
+  function filterLayouts(groupId){
+    activeGroup=groupId;
+    const allowed=SHARE_LAYOUT_GROUPS.find(g=>g[0]===groupId)?.[2]||null;
+    for(const pill of categoryBar.children)pill.setAttribute('aria-selected',String(pill.dataset.layoutGroup===groupId));
+    for(const node of layoutGrid.children)node.hidden=Boolean(allowed&&!allowed.includes(node.dataset.shareLayoutCard));
+  }
+  for(const [groupId,groupLabel] of SHARE_LAYOUT_GROUPS){
+    categoryBar.append(btn(groupLabel,()=>filterLayouts(groupId),{role:'tab','data-layout-group':groupId,'aria-selected':String(groupId===activeGroup)}));
+  }
+  panels.layout.append(categoryBar,layoutGrid);
   const sample = {text:'风从山谷来，穿过书页的留白。\n\n我们把平凡的一天写成故事，等岁月慢慢回信。',title:'山谷来信',chapter:'07',marks:[{start:0,end:7,style:'wavy'}],name:'',role:'char',time:''};
   for(const [key,label] of Object.entries(SHARE_LAYOUTS)) {
     const thumbnail=make('canvas',{'aria-hidden':'true'});
-    const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',size:30,...(THUMB_PALETTES[key]||{}),...(SHARE_ART_PRESETS[key]||{})});
+    const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',...(SHARE_LAYOUT_PRESETS[key]||{})});
     const smallModel=prepareShare(thumbnail.getContext('2d'),sampleSettings,sample,[],SHARE_FONTS.song);
     renderShareImage(thumbnail,smallModel,0,{},.18);thumbnailModels.set(key,{canvas:thumbnail,model:smallModel});
-    const card=btn('',()=>{Object.assign(settings,{layout:key},SHARE_ART_PRESETS[key]||{});schedule();sync();},{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
+    const card=btn('',()=>{Object.assign(settings,{layout:key},SHARE_LAYOUT_PRESETS[key]||{});schedule();sync();},{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
     card.append(make('span',{class:'fq-share-thumb-wrap'},[thumbnail]),make('span',{class:'fq-share-thumb-name',text:label}));
     layoutGrid.append(card);
   }
@@ -336,7 +333,8 @@ export function openShareEditor(annotations, useSelection = false) {
       const backgroundImage=await loadImage(snapshot.background);if(closed||token!==job)return;
       let avatar=null,scene=null,art=null;
       if(result.hasAvatar)avatar=await loadImage(`avatar:${data.avatar}`);
-      if(snapshot.layout==='landscape'||(snapshot.layout==='cinema'||snapshot.layout==='oilquote')&&!backgroundImage)scene=await loadImage(snapshot.layout==='oilquote'?'night':'mountain');
+      if(['landscape','polaroid'].includes(snapshot.layout)||snapshot.layout==='cinema'&&!backgroundImage)scene=await loadImage('mountain');
+      else if(snapshot.layout==='cinnabar'&&!backgroundImage)scene=await loadImage('paper');
       if(SHARE_ART_ASSETS[snapshot.layout])art=await loadImage(SHARE_ART_ASSETS[snapshot.layout]);
       let stickers=null;
       if(snapshot.layout==='chiikawa'){const [topImg,midImg,bottomImg,cupidImg]=await Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid'].map(k=>loadImage(`sticker:${k}`).catch(()=>null)));stickers={top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg};}
@@ -388,5 +386,5 @@ export function openShareEditor(annotations, useSelection = false) {
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter])listen(node,'change',()=>{page=0;schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
-  Promise.all([Promise.all(Object.entries(SHARE_ART_ASSETS).map(async([key,asset])=>{const art=await loadImage(asset);if(!closed){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{art},.18);}})),loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape','oilquote']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
+  Promise.all([Promise.all(Object.entries(SHARE_ART_ASSETS).map(async([key,asset])=>{const art=await loadImage(asset);if(!closed){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{art},.18);}})),loadImage('mountain').then(scene=>{if(!closed){for(const key of ['polaroid','cinema','landscape']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),loadImage('paper').then(scene=>{if(!closed){const item=thumbnailModels.get('cinnabar');if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
 }

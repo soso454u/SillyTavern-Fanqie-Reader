@@ -104,14 +104,15 @@ export class ViewportPager {
     const previous = this.active() && this.height && this.height !== height ? this.messages?.find(message => message.bottom > this.chat.scrollTop + 2) : null;
     const ratio = previous ? Math.max(0, (this.chat.scrollTop - previous.top) / Math.max(1, previous.bottom - previous.top)) : 0;
     this.height = height; this.childCount = this.chat.childElementCount; this.dirty = false;
-    const pageHeight = `${height}px`;
-    if (this.chat.style.getPropertyValue('--fq-page-height') !== pageHeight) this.chat.style.setProperty('--fq-page-height', pageHeight);
+    const pageHeight = `${height}px`, paged = this.active();
+    if (paged && this.chat.style.getPropertyValue('--fq-page-height') !== pageHeight) this.chat.style.setProperty('--fq-page-height', pageHeight);
     const top = this.chat.getBoundingClientRect().top, scroll = this.chat.scrollTop;
     let count = 0;
     this.messages = this.getMessages().map(node => {
       const r = node.getBoundingClientRect(), pages = Math.max(1, Math.ceil((r.height - 2) / Math.max(1, height)));
       const result = { node, top: r.top - top + scroll, bottom: r.bottom - top + scroll, first: count, pages }; count += pages; return result;
     });
+    if (!paged && this.chat.style.getPropertyValue('--fq-page-height') !== pageHeight) this.chat.style.setProperty('--fq-page-height', pageHeight);
     this.count = count; this.contentEnd = this.messages.at(-1)?.bottom ?? 0;
     if (previous) {
       const current = this.messages.find(message => message.node === previous.node);
@@ -202,9 +203,9 @@ export class ViewportPager {
     const cleanup=()=>{layer.remove();if(this.paperLayer===layer)this.paperLayer=null;if(this.animation===animation)this.animation=null;};
     animation.finished.then(cleanup,cleanup);
   }
-  label() {
+  label(resolvedCurrent) {
     if (this.generation) return '生成中'; if (this.editing) return '编辑中';
-    const current = this.current();
+    const current = resolvedCurrent === undefined ? this.current() : resolvedCurrent;
     const page = current ? current.first + Math.min(current.pages, Math.floor(Math.max(0, this.chat.scrollTop - current.top) / Math.max(1, this.height - 24)) + 1) : 1;
     return `${page} / ${Math.max(1, this.count)}`;
   }

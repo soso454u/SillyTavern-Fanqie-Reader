@@ -4,7 +4,7 @@
  */
 
 import { Reader } from './app.js';
-import { registerSeleneTheme, importLatestSeleneTheme } from './theme.js';
+import { syncSeleneTheme, importLatestSeleneTheme } from './theme.js';
 import { KEY } from './config.js';
 import { element } from './ui.js';
 import { BUILD_VERSION, RELEASE_VERSION, MANAGER_STYLES } from './styles.js';
@@ -64,7 +64,6 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
         if (value) {
           try {
             await reader.enable();
-            registerSeleneTheme(getContext(), controller.signal).catch(error => { if (reader.active) reader.notice(error.message); });
           }
           catch (error) {
             if (token !== epoch) return;
@@ -93,7 +92,20 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [
       element('style', { text: MANAGER_STYLES }), disclosure, managerDetails,
     ]);
-    current = { reader, manager, controller };
+    const syncTheme = async () => {
+      importButton.disabled = true;
+      try {
+        const result = await syncSeleneTheme(getContext(), controller.signal);
+        if (!controller.signal.aborted && result) {
+          importStatus.hidden = false; importStatus.textContent = `已自动同步并应用 ${result.name}。`;
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          importStatus.hidden = false; importStatus.textContent = `美化自动同步失败：${error.message} 可点击按钮重试。`;
+        }
+      } finally { if (!controller.signal.aborted) importButton.disabled = false; }
+    };
+    current = { reader, manager, controller, syncTheme };
     settings.append(manager);
     // 点击折叠完全交给酒馆的原生事件委托，不叠加第二套点击切换。
     disclosure.addEventListener('keydown', event => {
@@ -113,11 +125,11 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
       finally { if (!controller.signal.aborted) importButton.disabled = false; }
     }, { signal: controller.signal });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
+    // 先应用完整主题，再启用阅读 UI，使原生颜色联动以最新美化为基线。
+    await syncTheme();
+    if (token !== epoch) return;
     try {
-      if (reader.state.enabled) {
-        await reader.enable();
-        registerSeleneTheme(getContext(), controller.signal).catch(error => { if (reader.active) reader.notice(error.message); });
-      }
+      if (reader.state.enabled) await reader.enable();
     } catch (error) {
       if (token === epoch) { reader.disable(); controller.abort(); manager.remove(); current = null; }
       throw error;
@@ -145,9 +157,10 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     instance.controller.abort();
     try { instance.reader.disable(); } finally { instance.manager.remove(); }
   }
-  function onUpdate() {
-    // 本版无需持久化迁移：更新磁盘不等于激活，也不后台重写任何配置。
-    // 启用时只在内存规范化本扩展配置，由用户操作触发保存。
+  async function onUpdate() {
+    if (activation) await activation;
+    if (current) await current.syncTheme();
+    else await onActivate();
   }
   const api = { onActivate, onHotUnload, onUpdate, onDisable: onHotUnload };
   return api;

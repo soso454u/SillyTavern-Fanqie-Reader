@@ -8,13 +8,15 @@ export function installReadingInteractions(reader, signal) {
   const chat = reader.chat;
   const excluded = 'input,textarea,select,button,a,summary,label,iframe,img,video,pre,table,[contenteditable="true"],[role="button"],[role="link"],[onclick],[data-action],.mes_button,.mes_edit_buttons';
   const plain = target => target instanceof Element && target.closest('#chat > .mes .mes_text') && !target.closest(excluded);
-  const busy = () => reader.isGenerating || !!reader.editingMessage || document.body.matches('[data-fq-composing],[data-fq-tools]') || !reader.directorySheet.hidden || reader.panel.classList.contains('openDrawer') || !!document.querySelector('.popup:not([hidden]):not([style*="display: none"]),#fq-share-dialog:not([hidden])');
+  const fastBusy = () => reader.isGenerating || !!reader.editingMessage || document.body.matches('[data-fq-composing],[data-fq-tools]') || !reader.directorySheet.hidden || reader.panel.classList.contains('openDrawer');
+  const busy = () => fastBusy() || !!document.querySelector('.popup:not([hidden]):not([style*="display: none"]),#fq-share-dialog:not([hidden])');
   let down, previous, singleTimer, lastScroll = -Infinity, ignoreUntil = 0, lastTouch = -Infinity;
   const cancelSingle = () => clearTimeout(singleTimer);
   window.addEventListener('pointerdown', cancelSingle, { signal, capture: true });
   reader.onReadingScroll = () => { lastScroll = performance.now(); previous = null; down = null; cancelSingle(); };
   signal.addEventListener('abort', () => { reader.onReadingScroll = null; }, { once: true });
   const quiet = () => !busy() && performance.now() >= ignoreUntil && performance.now() - lastScroll >= 400;
+  const fastQuiet = () => !fastBusy() && performance.now() >= ignoreUntil && performance.now() - lastScroll >= 400;
   const edit = target => {
     const enabled = reader.state.textEdit === 'all' || reader.state.textEdit === 'immersive' && reader.state.mode === 'immersive';
     if (!enabled || !quiet() || window.getSelection()?.isCollapsed === false) return;
@@ -35,7 +37,7 @@ export function installReadingInteractions(reader, signal) {
   }, { signal, capture: true });
   chat.addEventListener('pointerdown', event => {
     down = null;
-    if (event.button !== 0 || !plain(event.target) || !quiet()) return;
+    if (event.button !== 0 || !fastQuiet() || !plain(event.target)) return;
     down = { x: event.clientX, y: event.clientY, top: chat.scrollTop, time: performance.now(), selected: window.getSelection()?.isCollapsed === false };
   }, { signal, passive: true });
   chat.addEventListener('pointermove', event => {

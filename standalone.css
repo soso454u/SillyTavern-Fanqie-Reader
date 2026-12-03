@@ -138,6 +138,9 @@ body #chat {
   background: var(--fq-paper-surface, var(--fq-paper));
   scrollbar-width: thin;
   scrollbar-color: var(--fq-line) transparent;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y pinch-zoom;
   /* 在滚动容器上保留滚动条位置，生成由短变长时不挤动书页宽度。 */
   scrollbar-gutter: stable;
 }
