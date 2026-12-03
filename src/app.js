@@ -8,7 +8,6 @@ import { assetURL, imageStore, prepareImage } from './assets.js';
 import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element } from './ui.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
-import { installCompactMenus } from './menus.js';
 import { installReadingInteractions } from './interactions.js';
 import { ReaderCustomization } from './customization.js';
 import { ReaderAnnotations } from './annotations.js';
@@ -120,11 +119,15 @@ export class Reader {
     document.getElementById('sheld').append(this.directoryBackdrop, this.directorySheet);
     this.directoryBackdrop.addEventListener('click', () => this.closeDirectory(), { signal });
     this.messageSelect = element('select', { id: 'fq-action-message', 'aria-label': '选择要操作的章节' });
-    this.editMessageButton = readerButton('edit-message', '编辑', '编辑所选章节');
-    this.moreMessageButton = readerButton('message-tools', '更多', '更多消息与阅读操作');
+    this.editMessageButton = readerButton('edit-message', '', '编辑所选章节');
+    this.editMessageButton.className = 'fq-icon-button fq-icon-edit';
+    this.moreMessageButton = readerButton('message-tools', '', '更多消息与阅读操作');
+    this.moreMessageButton.className = 'fq-icon-button fq-icon-more';
     this.moreMessageButton.setAttribute('aria-expanded', 'false'); this.moreMessageButton.setAttribute('aria-controls', 'fq-message-tools');
-    this.composerHead = element('div', { id: 'fq-composer-head' }, [this.messageSelect, element('div', {}, [this.editMessageButton, this.moreMessageButton, readerButton('close-compose', '收起')])]);
-    this.messageTools = element('div', { id: 'fq-message-tools', hidden: '', 'aria-label': '消息与阅读操作' });
+    const closeCompose = readerButton('close-compose', '', '收起输入区');
+    closeCompose.className = 'fq-icon-button fq-icon-collapse';
+    this.composerHead = element('div', { id: 'fq-composer-head' }, [element('label', { class: 'fq-composer-chapter' }, [this.messageSelect]), element('div', {}, [this.editMessageButton, this.moreMessageButton, closeCompose])]);
+    this.messageTools = element('div', { id: 'fq-message-tools', hidden: '', 'aria-label': '消息与阅读操作', role: 'menu' });
     document.getElementById('form_sheld')?.prepend(this.composerHead, this.messageTools);
     this.observeDraft(signal);
     const onReaderAction = e => {
@@ -151,7 +154,10 @@ export class Reader {
     };
     for (const node of [this.controls, this.readerTop, this.composerHead, this.messageTools]) node.addEventListener('click', onReaderAction, { signal });
     this.messageSelect.addEventListener('change', () => this.refreshMessageActions(), { signal });
-    document.addEventListener('click', e => { if (!this.controls.contains(e.target)) this.toggleReadingOptions(false); }, { signal });
+    document.addEventListener('click', e => {
+      if (!this.controls.contains(e.target)) this.toggleReadingOptions(false);
+      if (!this.composerHead.contains(e.target) && !this.messageTools.contains(e.target)) { this.messageTools.hidden = true; this.moreMessageButton.setAttribute('aria-expanded', 'false'); }
+    }, { signal });
     this.pager = new ViewportPager(chat, () => this.state, text => this.notice(text), signal);
     this.customization = new ReaderCustomization(this, signal);
     this.annotations = new ReaderAnnotations(this, signal);
@@ -224,7 +230,7 @@ export class Reader {
     try { await loaded; } catch (e) { this.disable(); throw e; }
     if (!this.active || signal.aborted) return;
     this.attribute(document.documentElement, 'data-fq-enabled', ''); this.attribute(document.body, 'data-fq-enabled', '');
-    this.apply(); installCompactMenus(signal); this.restorePosition(); this.annotations.render();
+    this.apply(); this.restorePosition(); this.annotations.render();
     const nativeStop = document.getElementById('mes_stop');
     if (nativeStop && !nativeStop.hidden && getComputedStyle(nativeStop).display !== 'none') this.generating(true);
     this.showCustomThumbnail().catch(() => {});
@@ -393,7 +399,7 @@ export class Reader {
       this.showReaderTools(false);
       const messages = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')];
       const current = String(currentChapter ?? messages.at(-1)?.getAttribute('mesid') ?? '');
-      this.messageSelect.replaceChildren(...messages.map(message => element('option', { value: message.getAttribute('mesid'), text: `第 ${message.getAttribute('mesid')} 章` })));
+      this.messageSelect.replaceChildren(...messages.map(message => element('option', { value: message.getAttribute('mesid'), text: `第${message.getAttribute('mesid')}章` })));
       this.messageSelect.value = current;
       if (!this.messageSelect.value && messages.length) this.messageSelect.selectedIndex = messages.length - 1;
       this.refreshMessageActions();

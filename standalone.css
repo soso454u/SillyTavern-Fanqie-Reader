@@ -590,7 +590,7 @@ body :is(.drawer-content, .popup:not(.transparent_dialogue_popup), #options, #ex
   -webkit-backdrop-filter: none;
 }
 
-/* 两个原生菜单共用窄版纸签，插件开启时由底部分组箭头替代长滚动。 */
+/* 两个原生菜单直接展开，优先使用可用高度，不增加分组翻页。 */
 body :is(#options, #extensionsMenu) {
   box-sizing: border-box;
   width: min(172px, calc(100vw - 20px));
@@ -604,18 +604,16 @@ body :is(#options, #extensionsMenu) {
   overscroll-behavior: contain;
 }
 body #options .options-content {
-  box-sizing: border-box; width: 100%; max-height: min(320px, 55dvh);
+  box-sizing: border-box; width: 100%; max-height: min(540px, calc(100dvh - 96px));
   overflow-x: hidden; overflow-y: auto; margin: 0; padding: 0; border: 0;
   border-radius: 6px; background: transparent; font: inherit;
   scrollbar-width: thin; scrollbar-color: var(--fq-line) transparent;
   overscroll-behavior: contain;
 }
-body #extensionsMenu { flex-flow: column nowrap; align-content: flex-start; max-height: min(320px, 55dvh); overflow-x: hidden; overflow-y: auto; }
+body #extensionsMenu { flex-flow: column nowrap; align-content: flex-start; max-height: min(540px, calc(100dvh - 96px)); overflow-x: hidden; overflow-y: auto; }
 body #extensionsMenu > .extension_container { display: contents; }
 body #extensionsMenu > .extension_container[hidden],
-body #extensionsMenu [hidden],
-body :is(#options, #extensionsMenu) [data-fq-menu-hidden],
-body :is(#options, #extensionsMenu) .fq-menu-pager[hidden] { display: none !important; }
+body #extensionsMenu [hidden] { display: none !important; }
 body #options .options-content > a,
 body #extensionsMenu > .extension_container > div,
 body #extensionsMenu > div:not(.extension_container) {
@@ -641,24 +639,7 @@ body :is(#options, #extensionsMenu)::-webkit-scrollbar-track,
 body #options .options-content::-webkit-scrollbar-track { background: transparent; }
 body :is(#options, #extensionsMenu)::-webkit-scrollbar-thumb,
 body #options .options-content::-webkit-scrollbar-thumb { border: 0; border-radius: 9px; background: var(--fq-line); }
-body :is(#options, #extensionsMenu)[data-fq-menu-paged] { max-height: none; overflow: visible; }
-body #extensionsMenu[data-fq-menu-paged] { min-height: calc(var(--fq-menu-rows) * 28px + 35px); }
-body #options[data-fq-menu-paged] .options-content { min-height: calc(var(--fq-menu-rows) * 28px); max-height: none; overflow: visible; }
-body :is(#options, #extensionsMenu) .fq-menu-pager {
-  flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
-  gap: 12px; margin: auto 3px 0; padding: 4px 0 0;
-  border-top: 1px solid color-mix(in srgb, var(--fq-line) 50%, transparent);
-  color: var(--fq-muted); font: 10px/1.4 system-ui;
-}
-body :is(#options, #extensionsMenu) .fq-menu-pager button {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; min-width: 26px; height: 24px; margin: 0; padding: 0;
-  border: 0; border-radius: 6px; background: transparent; color: inherit;
-  font: 18px/1 system-ui; box-shadow: none; text-shadow: none; cursor: pointer;
-}
-body :is(#options, #extensionsMenu) .fq-menu-pager button:hover { background: var(--fq-soft); }
-body :is(#options, #extensionsMenu) .fq-menu-pager button:disabled { opacity: .25; cursor: default; background: transparent; }
-body :is(#options, #extensionsMenu) .fq-menu-pager span { min-width: 4ch; text-align: center; font-variant-numeric: tabular-nums; }
+
 
 body :is(#user-settings-block h4,
   #extensions_settings .inline-drawer-toggle.inline-drawer-header,
@@ -918,3 +899,11 @@ body #chat .mes_reasoning { margin: 0; padding: 10px 12px; border: 0; border-top
 body #chat .mes_reasoning_actions { flex: 0 0 auto; padding-right: 6px; gap: 4px; }
 body #chat .mes_reasoning_actions > :is(.mes_button,.menu_button) { min-width: 22px; width: 22px; min-height: 24px; height: 24px; margin: 0; padding: 4px; font-size: 11px; color: var(--fq-muted); background: transparent; border: 0; box-shadow: none; }
 body #chat .reasoning_edit_textarea { background: var(--fq-panel); color: var(--fq-ink); border: 1px solid var(--fq-line); border-radius: 8px; padding: 10px; }
+
+/* 原生编辑工具条去掉浮雕，保存与其他操作分清主次。 */
+body #chat > .mes > .mes_block > .ch_name .mes_edit_buttons { align-items: center; gap: 4px; flex-wrap: wrap; padding: 3px 0; max-width: 100%; }
+body #chat > .mes > .mes_block > .ch_name .mes_edit_buttons > .menu_button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 28px; width: 28px; height: 29px; min-height: 29px; margin: 0; padding: 5px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--fq-muted); font-size: 12px; line-height: 1; box-shadow: none !important; text-shadow: none !important; filter: none; transform: none; }
+body #chat > .mes > .mes_block > .ch_name .mes_edit_buttons > .menu_button:hover { background: var(--fq-soft); color: var(--fq-ink); }
+body #chat > .mes > .mes_block > .ch_name .mes_edit_buttons > .mes_edit_done { width: auto; min-width: 54px; padding-inline: 9px; color: var(--fq-accent); background: color-mix(in srgb, var(--fq-accent) 9%, var(--fq-panel)); border-color: color-mix(in srgb, var(--fq-accent) 18%, transparent); }
+body #chat > .mes > .mes_block > .ch_name .mes_edit_buttons > .mes_edit_done::after { content: '保存'; margin-left: 5px; font: 11px/1.4 var(--fq-font); }
+body #chat > .mes > .mes_block > .ch_name .mes_edit_buttons > :is(.mes_edit_delete,.mes_edit_cancel):hover { color: var(--fq-accent); }

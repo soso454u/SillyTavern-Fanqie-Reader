@@ -51,7 +51,7 @@ export function normalize(input = {}, includeLibrary = true) {
     if (input.annotations && typeof input.annotations === 'object') {
       for (const [key, entries] of Object.entries(input.annotations).slice(-30)) {
         if (!Array.isArray(entries)) continue;
-        const marks = entries.filter(mark => Number.isSafeInteger(mark?.id) && mark.id >= 0 && Number.isSafeInteger(mark.start) && Number.isSafeInteger(mark.end) && mark.start >= 0 && mark.end > mark.start && typeof mark.quote === 'string' && mark.quote.length <= 10000).slice(-300).map(({ id, start, end, quote }) => ({ id, start, end, quote }));
+        const marks = entries.filter(mark => Number.isSafeInteger(mark?.id) && mark.id >= 0 && Number.isSafeInteger(mark.start) && Number.isSafeInteger(mark.end) && mark.start >= 0 && mark.end > mark.start && typeof mark.quote === 'string' && mark.quote.length > 0 && mark.quote.length <= 10000).slice(-300).map(({ id, start, end, quote, style }) => ({ id, start, end, quote, style: style === 'wavy' ? 'wavy' : 'solid' }));
         Object.defineProperty(value.annotations, key, { value: marks, enumerable: true, writable: true, configurable: true });
       }
     }

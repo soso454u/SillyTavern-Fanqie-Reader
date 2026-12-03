@@ -383,3 +383,31 @@ body[data-fq-enabled] #chat [data-fq-underline] { text-decoration: underline; te
 
 body[data-fq-enabled][data-fq-mode="immersive"] #chat > .mes { --fq-message-top: 0px; }
 body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="show"] #chat > .mes { --fq-message-top: 32px; }
+
+/* 直线与波浪线分别保存，也可在分享图中统一切换。 */
+::highlight(fq-reader-wave) { text-decoration: underline wavy; text-decoration-color: var(--fq-accent); text-decoration-thickness: 1.5px; text-underline-offset: .18em; }
+body[data-fq-enabled] #chat [data-fq-underline="wavy"] { text-decoration-style: wavy; }
+#fq-selection-tools { flex-wrap: wrap; justify-content: center; }
+#fq-selection-tools [hidden] { display: none !important; }
+#fq-selection-tools button { font-size: 11px; padding-inline: 7px; }
+#fq-share-dialog [data-share-action][hidden] { display: none !important; }
+#fq-share-dialog[data-share-layout="long"] .fq-share-preview { display: block; }
+#fq-share-dialog[data-share-layout="long"] .fq-share-preview canvas { width: 100%; max-width: 100%; height: auto; max-height: none; }
+#fq-share-dialog select:disabled { opacity: .5; }
+
+/* 沉浸输入头只保留轻量章节下拉与三个图标。 */
+body[data-fq-enabled][data-fq-mode="immersive"] #fq-composer-head { padding-bottom: 4px; }
+#fq-composer-head .fq-composer-chapter { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 60%; margin: 0; color: var(--fq-muted); }
+#fq-composer-head .fq-composer-chapter:has(select[hidden]) { display: none; }
+body[data-fq-enabled] #fq-composer-head select { width: auto; max-width: 100%; min-height: 25px; padding: 3px 19px 3px 2px; border: 0; border-radius: 4px; background: transparent; box-shadow: none; text-shadow: none; font: 11px/1.5 var(--fq-font); appearance: none; -webkit-appearance: none; }
+#fq-composer-head .fq-composer-chapter::after { content: ''; position: absolute; right: 4px; width: 9px; height: 9px; background: currentColor; opacity: .55; pointer-events: none; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 28px; min-width: 28px; min-height: 28px; display: inline-grid; place-items: center; padding: 5px; border-radius: 7px; }
+#fq-composer-head .fq-icon-button::before { content: ''; display: block; width: 16px; height: 16px; background: currentColor; mask-position: center; mask-size: contain; mask-repeat: no-repeat; }
+#fq-composer-head .fq-icon-edit::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 5 4 4M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15l-1 5Z'/%3E%3C/svg%3E"); }
+#fq-composer-head .fq-icon-more::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='4' cy='12' r='1.6'/%3E%3Ccircle cx='12' cy='12' r='1.6'/%3E%3Ccircle cx='20' cy='12' r='1.6'/%3E%3C/svg%3E"); }
+#fq-composer-head .fq-icon-collapse::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+body[data-fq-enabled][data-fq-mode="immersive"] #fq-message-tools:not([hidden]) { position: absolute; z-index: 32; bottom: calc(100% - 4px); right: 10px; display: flex; flex-direction: column; gap: 1px; width: min(176px, calc(100vw - 24px)); max-height: min(320px, 55dvh); overflow-y: auto; margin: 0; padding: 4px; border: 1px solid var(--fq-line); border-radius: 10px; background: var(--fq-panel); box-shadow: 0 3px 16px color-mix(in srgb, var(--fq-ink) 7%, transparent); scrollbar-width: thin; }
+#fq-message-tools button { width: 100%; min-height: 28px; padding: 5px 8px; background: transparent; font-size: 11px; }
+#fq-message-tools button:hover { background: var(--fq-soft); }
+
+#fq-composer-head [hidden] { display: none !important; }
