@@ -82,13 +82,13 @@ body :is(#sheld, #chat, #top-bar, #send_form) {
 }
 
 body #sheld {
-  background: var(--fq-paper);
+  background: var(--fq-paper-surface, var(--fq-paper));
   border-inline: 1px solid var(--fq-line);
 }
 
 body #top-bar {
   height: var(--topBarBlockSize);
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   border-bottom: 1px solid var(--fq-line);
 }
 
@@ -133,7 +133,7 @@ body #top-settings-holder .drawer-icon > svg {
 /* 04 · 连续书页：消息平铺，保留头像和操作 */
 body #chat {
   padding: 12px var(--fq-gutter) 28px;
-  background: var(--fq-paper);
+  background: var(--fq-paper-surface, var(--fq-paper));
   scrollbar-width: thin;
   scrollbar-color: var(--fq-line) transparent;
   /* 在滚动容器上保留滚动条位置，生成由短变长时不挤动书页宽度。 */
@@ -335,7 +335,7 @@ body #chat :is(.mes_text, .mes_reasoning, .edit_textarea) {
 }
 
 body #chat .edit_textarea {
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   font-size: var(--fq-reading-size);
   line-height: var(--fq-leading);
 }
@@ -344,7 +344,7 @@ body #chat .edit_textarea {
 body #form_sheld {
   margin-top: 0;
   padding: 8px 12px max(8px, env(safe-area-inset-bottom));
-  background: var(--fq-paper);
+  background: var(--fq-paper-surface, var(--fq-paper));
   border-top: 1px solid var(--fq-line);
 }
 
@@ -418,10 +418,13 @@ body #qr--bar .qr--button-label { min-width: 0; max-width: 22em; white-space: no
 body #qr--bar .qr--button-icon { flex: 0 0 auto; font-size: 12px; margin-inline: 0 4px; }
 
 body #nonQRFormItems {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto;
   align-items: flex-end;
   gap: 6px;
   padding: 4px 6px;
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   border: 1px solid var(--fq-line);
   border-radius: 12px;
 }
@@ -437,14 +440,16 @@ body #send_form :is(#leftSendForm, #rightSendForm) {
   gap: 3px;
   padding: 0;
   margin-block: 4px;
-  max-width: 30%;
+  max-width: none;
 }
 
 body #leftSendForm {
+  grid-column: 1; grid-row: 1;
   order: 1;
 }
 
 body #rightSendForm {
+  grid-column: 3; grid-row: 1;
   order: 3;
 }
 
@@ -462,11 +467,12 @@ body #send_form :is(#leftSendForm, #rightSendForm) > div {
 }
 
 body #send_textarea {
+  grid-column: 2; grid-row: 1;
   order: 2;
   flex: 1 1 0;
   min-width: 0;
   min-height: 56px;
-  height: auto;
+  height: 56px;
   max-height: min(180px, 30dvh);
   padding: 6px 8px;
   color: var(--fq-ink);
@@ -481,10 +487,10 @@ body #send_textarea {
 
 /* 原生 textarea 未指定 rows，部分浏览器的 auto 会保留两行空高度。 */
 body #send_textarea:placeholder-shown {
-  height: max(40px, calc(1.5em + 15px)) !important;
-  min-height: 40px;
-  white-space: nowrap;
-  overflow: hidden;
+  height: 56px !important;
+  min-height: 56px;
+  white-space: pre-wrap;
+  overflow-y: auto;
 }
 
 body #send_textarea::placeholder {
@@ -521,7 +527,7 @@ body #send_form #rightSendForm > #send_but {
 
 body #send_form #rightSendForm > :is(#send_but, #mes_stop, #stscript_pause, #stscript_stop, #stscript_continue):hover {
   color: var(--fq-accent);
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   filter: none;
 }
 
@@ -576,7 +582,7 @@ body #form_sheld.isExecutingCommandsFromChatInput #rightSendForm :is(#send_but, 
 /* 07 · 设置与弹窗：共用纸色和细边框 */
 body :is(.drawer-content, .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
   color: var(--fq-ink);
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
   border-radius: var(--fq-radius);
   box-shadow: none;
@@ -591,7 +597,7 @@ body :is(#options, #extensionsMenu) {
   max-width: calc(100vw - 20px);
   margin: 0; padding: 4px;
   gap: 0; border: 1px solid color-mix(in srgb, var(--fq-line) 65%, transparent);
-  border-radius: 10px; background: var(--fq-panel); color: var(--fq-ink);
+  border-radius: 10px; background: var(--fq-panel-surface, var(--fq-panel)); color: var(--fq-ink);
   box-shadow: 0 3px 14px color-mix(in srgb, var(--fq-ink) 6%, transparent);
   text-shadow: none; font: 12px/1.4 var(--fq-font);
   scrollbar-width: thin; scrollbar-color: var(--fq-line) transparent;
@@ -670,7 +676,7 @@ body :is(#user-settings-block h4,
 }
 
 body .standoutHeader ~ .inline-drawer-content {
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
 }
 
@@ -719,14 +725,14 @@ body input[type="range"]::-moz-range-thumb {
 body :is(.neo-range-input, .range-block-counter input) {
   padding: 5px 8px;
   color: var(--fq-ink);
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   border: 1px solid var(--fq-line);
   border-radius: 6px;
   box-shadow: none;
 }
 
 body input[type="checkbox"] {
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
   outline: none;
   box-shadow: none;
@@ -747,7 +753,7 @@ body .select2-container :is(.select2-selection--single, .select2-selection--mult
 body .select2-dropdown,
 body .select2-search__field {
   color: var(--fq-ink);
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
   box-shadow: none;
 }
@@ -764,7 +770,7 @@ body .select2-container .select2-search--inline .select2-search__field {
 
 body .select2-results .select2-results__option {
   color: var(--fq-ink);
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
 }
 
 body .select2-results .select2-results__option--highlighted {
@@ -778,7 +784,7 @@ body #WorldInfo .wi-card-entry {
   padding: 0;
   border: 1px solid var(--fq-line);
   border-radius: 7px;
-  background: var(--fq-panel);
+  background: var(--fq-panel-surface, var(--fq-panel));
 }
 
 body #WorldInfo .world_entry .inline-drawer-header {
@@ -901,3 +907,14 @@ body #completion_prompt_manager #completion_prompt_manager_list .prompt_manager_
   }
 }
 
+
+/* 原生思维链沿用折叠和编辑，只整理纸页外观。 */
+body #chat .mes_reasoning_details { margin: 6px 0 12px; max-width: 100%; border: 1px solid color-mix(in srgb, var(--fq-line) 65%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--fq-panel) 55%, transparent); color: var(--fq-muted); overflow: hidden; }
+body #chat .mes_reasoning_summary { margin: 0; padding: 0; gap: 5px; align-items: center; }
+body #chat .mes_reasoning_header_block { min-width: 0; }
+body #chat .mes_reasoning_header { flex: 1; min-width: 0; margin: 0; padding: 8px 28px 8px 12px; border: 0; border-radius: 0; background: transparent; color: var(--fq-muted); font: 12px/1.5 var(--fq-font); }
+body #chat .mes_reasoning_header_title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body #chat .mes_reasoning { margin: 0; padding: 10px 12px; border: 0; border-top: 1px solid color-mix(in srgb, var(--fq-line) 50%, transparent); border-radius: 0; background: transparent; color: var(--fq-muted); font: 13px/1.8 var(--fq-font); max-height: min(360px, 45dvh); overflow-y: auto; scrollbar-width: thin; }
+body #chat .mes_reasoning_actions { flex: 0 0 auto; padding-right: 6px; gap: 4px; }
+body #chat .mes_reasoning_actions > :is(.mes_button,.menu_button) { min-width: 22px; width: 22px; min-height: 24px; height: 24px; margin: 0; padding: 4px; font-size: 11px; color: var(--fq-muted); background: transparent; border: 0; box-shadow: none; }
+body #chat .reasoning_edit_textarea { background: var(--fq-panel); color: var(--fq-ink); border: 1px solid var(--fq-line); border-radius: 8px; padding: 10px; }

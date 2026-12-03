@@ -6,10 +6,11 @@
 const DB = 'fanqie-reader-assets';
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 2);
+    const request = indexedDB.open(DB, 3);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains('images')) db.createObjectStore('images');
+      if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('metadata')) {
         const metadata = db.createObjectStore('metadata', { keyPath: 'id' });
         const legacy = request.transaction.objectStore('images').get('custom');
@@ -132,3 +133,17 @@ export async function prepareImage(file) {
   } finally { bitmap.close(); }
 }
 export function assetURL(name, thumb = false) { return new URL(`assets/${name}${thumb ? '-thumb' : ''}.jpg`, import.meta.url).href; }
+
+// 字体独立存放，不把二进制塞进酒馆设置；只在用户选择时解码。
+export async function fontStore(action, value, id) {
+  const db = await database();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('fonts', ['put', 'delete'].includes(action) ? 'readwrite' : 'readonly');
+      const store = tx.objectStore('fonts'); let result;
+      const request = action === 'list' ? store.getAll() : action === 'get' ? store.get(id) : action === 'delete' ? store.delete(id) : store.add(value);
+      request.onsuccess = () => { result = request.result; };
+      tx.oncomplete = () => resolve(result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error ?? new Error('字体保存失败'));
+    });
+  } finally { db.close(); }
+}

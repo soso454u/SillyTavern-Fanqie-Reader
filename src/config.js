@@ -22,13 +22,14 @@ export const DEFAULTS = Object.freeze({
   version: VERSION, enabled: true, theme: 'auto', customColors: false, unified: true,
   colors: { paper: '#f6f0e3', ink: '#39372f', canvas: '#e9e3d7', panel: '#fbf7ef', accent: '#af452f', quote: '#af452f' },
   size: 18, leading: 1.95, paragraph: 0.9, letter: 0, gutter: 0, floorGap: 0,
-  indent: 'none', align: 'left', width: 0, font: 'system', customFont: '', separator: 'line',
+  indent: 'none', align: 'left', width: 0, font: 'system', customFont: '', fontSource: 'local', fontURL: '', fontAsset: '', separator: 'line',
   background: 'none', customImage: 'custom', bgOpacity: 0.18, mask: 0.55, fit: 'cover', attachment: 'fixed', bgScope: 'reading',
   mode: 'standard', method: 'pages', animation: 'none', userStyle: 'line',
-  avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto',
-  remember: true, themes: [], records: {},
+  avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto', prompt: 'auto', modelIcon: 'auto',
+  textEdit: 'immersive', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
+  remember: true, themes: [], records: {}, annotations: {},
 });
-const ranges = { size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600], bgOpacity: [0, 1], mask: [0, 1] };
+const ranges = { size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600], bgOpacity: [0, 1], mask: [0, 1], paperOpacity: [0, 1], panelOpacity: [0, 1] };
 const choices = { theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['standard', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
 export function normalize(input = {}, includeLibrary = true) {
   const value = structuredClone(DEFAULTS);
@@ -39,12 +40,21 @@ export function normalize(input = {}, includeLibrary = true) {
   }
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
-  for (const [key, options] of Object.entries(choices)) if (options.includes(input[key])) value[key] = input[key];
-  for (const key of ['enabled', 'remember', 'customColors', 'unified']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
+  for (const key of ['enabled', 'remember', 'customColors', 'unified', 'selectionTools']) if (typeof input[key] === 'boolean') value[key] = input[key];
   if (typeof input.customImage === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input.customImage)) value.customImage = input.customImage;
   if (typeof input.customFont === 'string') value.customFont = input.customFont.replace(/[;{}<>\n\r]/g, '').slice(0, 100);
+  if (typeof input.fontURL === 'string') { try { const url = new URL(input.fontURL); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.fontURL = url.href.slice(0, 2048); } catch { /* 空链接继续用系统字体。 */ } }
+  if (typeof input.fontAsset === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(input.fontAsset)) value.fontAsset = input.fontAsset;
   for (const key of Object.keys(value.colors)) if (/^#[\da-f]{6}$/i.test(input.colors?.[key])) value.colors[key] = input.colors[key];
   if (includeLibrary) {
+    if (input.annotations && typeof input.annotations === 'object') {
+      for (const [key, entries] of Object.entries(input.annotations).slice(-30)) {
+        if (!Array.isArray(entries)) continue;
+        const marks = entries.filter(mark => Number.isSafeInteger(mark?.id) && mark.id >= 0 && Number.isSafeInteger(mark.start) && Number.isSafeInteger(mark.end) && mark.start >= 0 && mark.end > mark.start && typeof mark.quote === 'string' && mark.quote.length <= 10000).slice(-300).map(({ id, start, end, quote }) => ({ id, start, end, quote }));
+        Object.defineProperty(value.annotations, key, { value: marks, enumerable: true, writable: true, configurable: true });
+      }
+    }
     if (Array.isArray(input.themes)) value.themes = input.themes.slice(0, 20).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0, 40), settings: normalize(t.settings, false) }));
     if (input.records && typeof input.records === 'object') {
       for (const [key, record] of Object.entries(input.records).slice(-30)) {
@@ -81,6 +91,10 @@ export function resolveColors(state, dark) {
   if (state.customColors) {
     Object.assign(colors, state.colors);
     if (state.unified) colors.canvas = colors.panel = colors.paper;
+    else if (state.surfaces === 'harmonious') {
+      colors.canvas = mix(colors.paper, readable(colors.ink, colors.paper), .06);
+      colors.panel = mix(colors.paper, luminance(colors.paper) < .18 ? '#30322e' : '#ffffff', .35);
+    }
   }
   colors.ink = readable(colors.ink, colors.paper);
   colors.uiInk = readable(colors.ink, colors.panel);
@@ -99,6 +113,6 @@ export function resolveColors(state, dark) {
 }
 export function themeSnapshot(state) {
   const copy = normalize(state, false);
-  delete copy.records; delete copy.themes; delete copy.enabled;
+  delete copy.records; delete copy.themes; delete copy.annotations; delete copy.enabled;
   return copy;
 }

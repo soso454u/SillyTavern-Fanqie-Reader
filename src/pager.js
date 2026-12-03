@@ -3,28 +3,31 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-/* 视口翻页：只移动原生滚动位置。逐页寻找当前视口边界，不复制消息、不全量排版。 */
+/* 保留原生消息节点；在每个楼层的边界截页，短 user 消息也独占一页。 */
 export class ViewportPager {
   constructor(chat, getState, announce, signal) {
     this.chat = chat; this.getState = getState; this.announce = announce;
-    this.starts = [chat.scrollTop]; this.index = 0; this.end = 0;
-    this.generation = false; this.fallback = false;
-    this.signal = signal;
-    const interactive = 'input,textarea,select,button,a,[contenteditable="true"],iframe,img,video,pre,table,.mes_button,.mes_edit_buttons,.swipe_left,.swipe_right,.swipeRightBlock';
-    this.safe = target => !target.closest(interactive) && !document.querySelector('.popup:not([hidden]):not([style*="display: none"])') && window.getSelection()?.isCollapsed !== false;
-    this.edge = event => { const rect = chat.getBoundingClientRect(); const x = event.clientX - rect.left; return x < 24 ? -1 : x > rect.width - 24 ? 1 : 0; };
-    // 原生 swiped-events 在 document 冒泡阶段切换／生成回复。
-    // 在阅读区外壳截断该冒泡；卡片自己的目标与内部事件仍先执行。
-    const stopNativeSwipe = event => {
-      if (this.getState().mode !== 'immersive') return;
-      event.preventDefault(); event.stopPropagation();
+    this.signal = signal; this.starts = [chat.scrollTop]; this.index = 0; this.end = 0;
+    this.generation = this.editing = this.fallback = false; this.dirty = true;
+    this.tail = document.createElement('div'); this.tail.className = 'fq-page-tail'; this.tail.setAttribute('aria-hidden', 'true'); chat.append(this.tail);
+    const interactive = 'input,textarea,select,button,a,[contenteditable="true"],iframe,img,video,pre,table,summary,[role="button"],[onclick],.mes_button,.mes_edit_buttons';
+    this.safe = target => target instanceof Element && !target.closest(interactive) && !document.querySelector('.popup:not([hidden]):not([style*="display: none"])') && window.getSelection()?.isCollapsed !== false && !document.body.matches('[data-fq-composing],[data-fq-tools]') && !document.querySelector('#fq-directory-sheet:not([hidden]),#fq-share-dialog:not([hidden])');
+    this.edge = event => { const rect = chat.getBoundingClientRect(), x = event.clientX - rect.left; return x < 24 ? -1 : x > rect.width - 24 ? 1 : 0; };
+    // window 捕获早于酒馆 document 的键盘／手势处理，不依赖按钮是否可见。
+    const stopSwipe = event => {
+      if (this.getState().mode !== 'immersive' || !event.target.closest?.('#sheld')) return;
+      event.preventDefault(); event.stopImmediatePropagation();
     };
-    for (const type of ['swiped-left', 'swiped-right']) chat.parentElement.addEventListener(type, stopNativeSwipe, { signal });
+    for (const type of ['swiped-left', 'swiped-right']) window.addEventListener(type, stopSwipe, { signal, capture: true });
+    const blockButton = event => {
+      if (this.getState().mode === 'immersive') { event.preventDefault(); event.stopImmediatePropagation(); }
+    };
+    chat.addEventListener('click', event => { if (event.target.closest('.swipe_left,.swipe_right,.swipeRightBlock')) blockButton(event); }, { signal, capture: true });
+    // 原生热键使用 jQuery.trigger，另外在其 document 委托之前截断合成事件。
+    const jq = globalThis.jQuery;
+    if (jq) { jq(chat).on('click.fqReaderSwipe', '.swipe_left,.swipe_right,.swipeRightBlock', blockButton); signal.addEventListener('abort', () => jq(chat).off('.fqReaderSwipe'), { once: true }); }
     chat.addEventListener('click', event => {
-      if (this.getState().mode === 'immersive' && event.target.closest('.swipe_left,.swipe_right,.swipeRightBlock')) { event.preventDefault(); event.stopImmediatePropagation(); }
-    }, { signal, capture: true });
-    chat.addEventListener('click', event => {
-      if (!this.active() || !this.safe(event.target) || this.suppressClick) return;
+      if (!this.active() || !this.safe(event.target) || performance.now() < (this.suppressUntil ?? 0)) return;
       const direction = this.edge(event);
       if (direction) { event.preventDefault(); event.stopPropagation(); this.turn(direction); }
     }, { signal });
@@ -32,66 +35,87 @@ export class ViewportPager {
     chat.addEventListener('touchstart', event => {
       start = null;
       if (!this.active() || event.touches.length !== 1 || !this.safe(event.target)) return;
-      const touch = event.touches[0];
-      start = { x: touch.clientX, y: touch.clientY };
-      // 沉浸正文的横滑用于翻页，不交给酒馆生成另一条回复。
-      event.stopPropagation();
-    }, { signal, capture: true, passive: true });
+      const touch = event.touches[0]; start = { x: touch.clientX, y: touch.clientY };
+    }, { signal, passive: true });
     chat.addEventListener('touchmove', event => {
-      if (!start || event.touches.length !== 1) return;
-      const touch = event.touches[0];
-      if (Math.abs(touch.clientX - start.x) > Math.abs(touch.clientY - start.y) + 10) { event.preventDefault(); event.stopPropagation(); }
-    }, { signal, capture: true, passive: false });
+      if (!start || event.touches.length !== 1 || !this.safe(event.target)) return;
+      event.preventDefault();
+    }, { signal, passive: false });
     chat.addEventListener('touchend', event => {
       if (!start) return;
-      const touch = event.changedTouches[0];
-      const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+      const touch = event.changedTouches[0], dx = touch.clientX - start.x, dy = touch.clientY - start.y;
       if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5 && this.safe(event.target)) {
-        event.preventDefault(); event.stopPropagation(); this.turn(dx < 0 ? 1 : -1);
-        this.suppressClick = true;
-        // 一次性消除合成点击，无持续计时器。
-        this.gestureFrame = requestAnimationFrame(() => { this.suppressClick = false; });
+        event.preventDefault(); event.stopPropagation(); this.suppressUntil = performance.now() + 400; this.turn(dx < 0 ? 1 : -1);
       }
       start = null;
-    }, { signal, capture: true, passive: false });
+    }, { signal, passive: false });
     chat.addEventListener('touchcancel', () => { start = null; }, { signal, passive: true });
-    document.addEventListener('keydown', event => {
+    let wheelX = 0, wheelAt = 0, lastTurn = -Infinity;
+    chat.addEventListener('wheel', event => {
+      if (!this.active() || !this.safe(event.target) || event.ctrlKey) return;
+      event.preventDefault(); // 左右模式不让滚轮把书页变成纵向滚动。
+      const x = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
+      if (Math.abs(x) <= Math.abs(event.shiftKey ? 0 : event.deltaY) || !x) return;
+      const now = performance.now();
+      if (now - wheelAt > 160 || Math.sign(x) !== Math.sign(wheelX)) wheelX = 0;
+      wheelAt = now; wheelX += x * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? chat.clientWidth : 1);
+      if (now - lastTurn > 380 && Math.abs(wheelX) >= 45) { this.turn(wheelX > 0 ? 1 : -1); wheelX = 0; lastTurn = now; }
+    }, { signal, passive: false });
+    window.addEventListener('keydown', event => {
       if (this.getState().mode !== 'immersive' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp'].includes(event.key)) return;
-      if (!this.safe(event.target) || event.target.closest('.drawer-content,.popup,dialog,[role="dialog"]')) return;
+      if (event.target.closest?.('input,textarea,select,[contenteditable="true"],.drawer-content,.popup,dialog,[role="dialog"]')) return;
       if (!this.active() && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      if (this.active()) this.turn(['ArrowRight', 'PageDown'].includes(event.key) ? 1 : -1);
+      const target = event.target.closest?.('#fq-reading-controls,#fq-reader-top') ? chat : event.target;
+      if (this.active() && this.safe(target)) this.turn(['ArrowRight', 'PageDown'].includes(event.key) ? 1 : -1);
     }, { signal, capture: true });
   }
-  active() { const state = this.getState(); return state.mode === 'immersive' && state.method === 'pages' && !this.generation && !this.fallback; }
-  reset() {
-    this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0;
-    this.fallback = false; this.chat.removeAttribute('data-fq-page-fallback');
-    this.expectedTop = this.chat.scrollTop;
-    this.chat.style.removeProperty('--fq-page-clip');
+  active() { return this.getState().mode === 'immersive' && this.getState().method === 'pages' && !this.generation && !this.editing && !this.fallback; }
+  invalidate() { this.dirty = true; }
+  reset() { this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0; this.expectedTop = this.chat.scrollTop; this.fallback = false; this.dirty = true; this.chat.style.removeProperty('--fq-page-clip'); this.syncPause(); }
+  syncPause() { this.chat.toggleAttribute('data-fq-page-fallback', this.generation || this.editing || this.fallback); }
+  pauseGeneration(value) { this.generation = value; this.reset(); }
+  setEditing(value) { this.editing = value; this.reset(); }
+  metrics() {
+    const height = this.chat.clientHeight;
+    if (this.tail.nextElementSibling) { this.chat.append(this.tail); this.dirty = true; }
+    if (!this.dirty && this.height === height && this.childCount === this.chat.childElementCount) return;
+    const previous = this.active() && this.height && this.height !== height ? this.messages?.find(message => message.bottom > this.chat.scrollTop + 2) : null;
+    const ratio = previous ? Math.max(0, (this.chat.scrollTop - previous.top) / Math.max(1, previous.bottom - previous.top)) : 0;
+    this.height = height; this.childCount = this.chat.childElementCount; this.dirty = false;
+    this.chat.style.setProperty('--fq-page-height', `${height}px`);
+    const top = this.chat.getBoundingClientRect().top, scroll = this.chat.scrollTop;
+    let count = 0;
+    this.messages = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')].map(node => {
+      const r = node.getBoundingClientRect(), pages = Math.max(1, Math.ceil((r.height - 2) / Math.max(1, height - 3)));
+      const result = { node, top: r.top - top + scroll, bottom: r.bottom - top + scroll, first: count, pages }; count += pages; return result;
+    });
+    this.count = count; this.contentEnd = this.messages.at(-1)?.bottom ?? 0;
+    if (previous) {
+      const current = this.messages.find(message => message.node === previous.node);
+      if (current) { this.chat.scrollTop = current.top + ratio * (current.bottom - current.top); this.expectedTop = this.chat.scrollTop; this.starts = [this.chat.scrollTop]; this.index = 0; }
+    }
   }
-  pauseGeneration(value) {
-    this.generation = value;
-    this.chat.toggleAttribute('data-fq-page-fallback', value || this.fallback);
-    if (!value) this.reset();
+  current() {
+    this.metrics();
+    let low = 0, high = this.messages.length;
+    while (low < high) { const mid = (low + high) >> 1; if (this.messages[mid].bottom <= this.chat.scrollTop + 2) low = mid + 1; else high = mid; }
+    return this.messages[low];
   }
   boundary() {
-    const chat = this.chat, rect = chat.getBoundingClientRect();
-    const top = chat.scrollTop;
+    const chat = this.chat, rect = chat.getBoundingClientRect(), top = chat.scrollTop;
+    const current = this.current(); if (!current) return this.contentEnd;
     const bottom = rect.top + chat.clientHeight;
-    if (top + chat.clientHeight >= chat.scrollHeight - 2) return chat.scrollHeight;
-    let edge = top + chat.clientHeight;
-    // 五个采样点足够找到最后一行或跨越底边的复杂内容。
+    let edge = Math.min(top + chat.clientHeight, current.bottom);
+    if (edge < top + chat.clientHeight - 2) return edge;
+    // 小卡片和半行不截断；长卡片仍按屏幕继续，不改其 DOM。
     for (const fraction of [.15, .35, .5, .7, .85]) {
-      const x = rect.left + rect.width * fraction, y = bottom - 3;
-      const target = document.elementFromPoint(x, y);
+      const x = rect.left + rect.width * fraction, y = bottom - 3, target = document.elementFromPoint(x, y);
       if (!target || !chat.contains(target)) continue;
       const complex = target.closest('pre,table,iframe,img,video,.mes_text > div');
       if (complex) {
-        const blockRect = complex.getBoundingClientRect();
-        // 长卡片按屏阅读，不改卡片 DOM，也不悄悄切回纵向滚动。
-        if (blockRect.height > chat.clientHeight - 24) continue;
-        if (blockRect.bottom > bottom - 2 && blockRect.top > rect.top + 32) edge = Math.min(edge, top + blockRect.top - rect.top);
+        const block = complex.getBoundingClientRect();
+        if (block.height < chat.clientHeight - 24 && block.bottom > bottom - 2 && block.top > rect.top + 32) edge = Math.min(edge, top + block.top - rect.top);
         continue;
       }
       let range;
@@ -99,10 +123,8 @@ export class ViewportPager {
         const caret = document.caretPositionFromPoint(x, y);
         if (caret) { range = document.createRange(); range.setStart(caret.offsetNode, caret.offset); range.collapse(true); }
       } else range = document.caretRangeFromPoint?.(x, y);
-      if (!range || !chat.contains(range.startContainer)) continue;
-      const node = range.startContainer;
-      if (node.nodeType !== Node.TEXT_NODE) continue;
-      const offset = Math.min(range.startOffset, Math.max(0, node.length - 1));
+      if (!range || !chat.contains(range.startContainer) || range.startContainer.nodeType !== Node.TEXT_NODE) continue;
+      const node = range.startContainer, offset = Math.min(range.startOffset, Math.max(0, node.length - 1));
       range.setStart(node, offset); range.setEnd(node, Math.min(node.length, offset + 1));
       const line = range.getBoundingClientRect();
       if (line.height && line.top > rect.top + 32 && line.bottom > bottom - 3) edge = Math.min(edge, top + line.top - rect.top - 1);
@@ -111,44 +133,33 @@ export class ViewportPager {
   }
   layout() {
     if (!this.active()) { this.chat.style.removeProperty('--fq-page-clip'); return; }
-    // 上一页的裁切不能影响本页边界的命中检测。
     this.chat.style.removeProperty('--fq-page-clip');
-    const edge = this.boundary();
-    if (edge === null) { this.fallback = true; this.chat.setAttribute('data-fq-page-fallback', ''); this.announce('当前大卡片／嵌入内容已回退连续滑动，可在页脚恢复翻页。'); return; }
-    this.end = edge;
-    const cut = Math.max(0, this.chat.scrollTop + this.chat.clientHeight - edge);
-    this.chat.style.setProperty('--fq-page-clip', `${cut}px`);
+    this.end = this.boundary();
+    this.chat.style.setProperty('--fq-page-clip', `${Math.max(0, this.chat.scrollTop + this.chat.clientHeight - this.end)}px`);
   }
   turn(direction) {
     if (!this.active()) return;
-    this.layout();
-    if (!this.active()) return;
-    const chat = this.chat;
-    let next;
+    this.layout(); const chat = this.chat; let next;
     if (direction > 0) {
-      next = this.end;
-      if (chat.scrollTop + chat.clientHeight >= chat.scrollHeight - 2) { this.announce('已到当前加载内容末尾。'); return; }
-      this.starts.splice(this.index + 1); this.starts.push(next); this.index++;
+      if (this.end >= this.contentEnd - 2) { this.announce('已到当前加载内容末尾。'); return; }
+      next = this.end; this.starts.splice(this.index + 1); this.starts.push(next); this.index++;
     } else if (this.index > 0) next = this.starts[--this.index];
-    else next = Math.max(0, chat.scrollTop - chat.clientHeight + 40);
-    chat.scrollTo({ top: next, behavior: 'instant' });
-    this.expectedTop = chat.scrollTop;
-    if (this.getState().animation === 'slide' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.animation?.cancel();
-      this.animation = chat.animate([{ transform: `translateX(${direction * 8}px)` }, { transform: 'translateX(0)' }], { duration: 110, easing: 'ease-out' });
+    else {
+      const current = this.current(), index = this.messages.indexOf(current);
+      next = current && chat.scrollTop > current.top + 3 ? Math.max(current.top, chat.scrollTop - chat.clientHeight + 24) : Math.max(0, (this.messages[index - 1]?.bottom ?? 0) - chat.clientHeight);
     }
-    this.layout();
+    chat.scrollTo({ top: next, behavior: 'instant' }); this.expectedTop = chat.scrollTop;
+    if (this.getState().animation === 'slide' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.animation?.cancel(); this.animation = chat.animate([{ transform: `translateX(${direction * 8}px)` }, { transform: 'translateX(0)' }], { duration: 110, easing: 'ease-out' });
+    }
+    this.layout(); chat.dispatchEvent(new Event('fq-page-turn'));
   }
   label() {
-    if (this.generation) return '生成中';
-    if (this.fallback) return '连续滑动';
-    const count = Math.max(1, Math.ceil(this.chat.scrollHeight / Math.max(1, this.chat.clientHeight - 24)));
-    const page = Math.min(count, Math.floor(this.chat.scrollTop / Math.max(1, this.chat.clientHeight - 24)) + 1);
-    return `${page} / ${count}`;
+    if (this.generation) return '生成中'; if (this.editing) return '编辑中';
+    const current = this.current();
+    const page = current ? current.first + Math.min(current.pages, Math.floor(Math.max(0, this.chat.scrollTop - current.top) / Math.max(1, this.height - 24)) + 1) : 1;
+    return `${page} / ${Math.max(1, this.count)}`;
   }
-  onScroll() {
-    if (Math.abs(this.chat.scrollTop - (this.expectedTop ?? this.chat.scrollTop)) > 2) this.reset();
-    this.layout();
-  }
-  destroy() { cancelAnimationFrame(this.gestureFrame); this.animation?.cancel(); this.chat.removeAttribute('data-fq-page-fallback'); this.chat.style.removeProperty('--fq-page-clip'); }
+  onScroll() { if (Math.abs(this.chat.scrollTop - (this.expectedTop ?? this.chat.scrollTop)) > 2) { this.starts = [this.chat.scrollTop]; this.index = 0; this.expectedTop = this.chat.scrollTop; } this.layout(); }
+  destroy() { this.animation?.cancel(); this.tail.remove(); this.chat.removeAttribute('data-fq-page-fallback'); for (const key of ['--fq-page-clip', '--fq-page-height']) this.chat.style.removeProperty(key); }
 }

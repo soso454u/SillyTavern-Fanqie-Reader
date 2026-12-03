@@ -10,7 +10,9 @@ const options = text => text.split('|').map(s => s.split(':'));
 const schema = {
   theme: [
     ['theme', '主题', [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
-    ['customColors', '使用自定义颜色', 'check'], ['unified', '全局与面板统一底色', 'check'],
+    ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
+    ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
+    ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],
     ...Object.entries({ paper: '阅读底色', ink: '正文颜色', canvas: '全局底色', panel: '面板底色', accent: '强调色', quote: '引用与对话' }).map(([k, v]) => [`colors.${k}`, v, 'color']),
   ],
   typography: [
@@ -20,7 +22,8 @@ const schema = {
     ['indent', '首行缩进', options('none:无|two:两字符')], ['align', '正文对齐', options('left:左对齐|justify:两端对齐')],
     ['width', '正文宽度', [0, 1600, 20], 'px / 0 自适应'],
     ['font', '正文字体', options('system:系统字体|song:宋体|hei:黑体|kai:楷体|custom:自定义字体')],
-    ['customFont', '本机字体名称', 'text'], ['separator', '楼层分隔', options('none:无|line:细线|chapter:章节标题|ornament:简洁装饰')],
+    ['fontSource', '字体来源', options('local:本机字体名称|url:字体文件链接|upload:上传字体文件')],
+    ['customFont', '本机字体名称', 'text'], ['fontURL', '字体直链', 'url'], ['fontAsset', '已上传字体', []], ['separator', '楼层分隔', options('none:无|line:细线|chapter:章节标题|ornament:简洁装饰')],
   ],
   background: [
     ['bgOpacity', '图片不透明度', [0, 1, .01]], ['mask', '纸色遮罩', [0, 1, .01]],
@@ -35,7 +38,8 @@ const schema = {
     ['remember', '记忆阅读位置', 'check'],
   ],
   interface: [
-    ...Object.entries({ avatar: '头像', name: '角色名称', time: '时间', tokens: 'Token', timer: '生成耗时', chapter: '章节编号', actions: '消息操作' }).map(([k, v]) => [k, v, options('auto:随模式及原生设置|show:显示|hide:隐藏')]),
+    ...Object.entries({ avatar: '头像', name: '角色名称', time: '时间', tokens: 'Token', timer: '生成耗时', chapter: '章节编号', actions: '消息操作', modelIcon: '模型图标（问号）', prompt: '提示词查看按钮' }).map(([k, v]) => [k, v, options('auto:随模式及原生设置|show:显示|hide:隐藏')]),
+    ['textEdit', '单击正文编辑', options('off:关闭|immersive:只在沉浸模式|all:所有模式')], ['selectionTools', '选字后显示划线与分享', 'check'],
     ['userStyle', '用户消息样式', options('line:细竖线区分|unified:与正文统一')],
   ],
 };
@@ -51,18 +55,18 @@ export function element(tag, props = {}, children = []) {
 }
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
-  theme: [['纸页配色', 'theme'], ['细调颜色', 'customColors unified colors.paper colors.ink colors.canvas colors.panel colors.accent colors.quote']],
-  typography: [['文字与节奏', 'size leading paragraph font'], ['更多排版', 'letter gutter width floorGap indent align separator customFont']],
+  theme: [['纸页配色', 'theme'], ['自己的配色', 'colors.paper colors.ink colors.accent paperOpacity'], ['更多颜色', 'customColors unified surfaces panelOpacity colors.canvas colors.panel colors.quote']],
+  typography: [['文字与节奏', 'size leading paragraph font'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
-  interface: [['消息信息', 'avatar name time tokens timer chapter actions'], ['正文区分', 'userStyle']],
+  interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
-const modeNotes = { standard: '头像 · 消息操作', light: '章节 · 底部输入', immersive: '全屏 · 双击设置' };
-const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'];
+const modeNotes = { standard: '头像 · 消息操作', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
+const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'modelIcon', 'prompt'];
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
   const note = text => element('p', { class: 'fq-note', text });
-  const folded = new Set(['细调颜色', '我的主题', '更多排版', '铺设方式', '我的图库']);
+  const folded = new Set(['更多颜色', '自定义字体', '我的主题', '更多排版', '铺设方式', '我的图库']);
   const group = (title, children = [], className = '') => element(folded.has(title) ? 'details' : 'section', { class: `fq-group ${folded.has(title) ? 'fq-disclosure' : ''} ${className}`, 'data-group': title }, [element(folded.has(title) ? 'summary' : 'h4', { text: title }), ...children]);
   const drawer = element('div', { id: 'fq-reader-drawer', class: 'drawer' });
   const toggle = element('div', { class: 'drawer-toggle drawer-header' }, [
@@ -93,16 +97,21 @@ export function buildPanel(signal, onAction, onSetting) {
       control = element('input', { type: 'range', min: kind[0], max: kind[1], step: kind[2] });
       label.append(element('output', { 'data-output': key, for: id, 'data-unit': unit }));
     } else if (Array.isArray(kind)) control = element('select', {}, kind.map(([value, text]) => element('option', { value, text })));
-    else control = element('input', { type: kind === 'check' ? 'checkbox' : kind, ...(kind === 'text' ? { maxlength: '100' } : {}) });
+    else control = element('input', { type: kind === 'check' ? 'checkbox' : kind, ...(['text', 'url'].includes(kind) ? { maxlength: kind === 'url' ? '2048' : '100' } : {}) });
     control.id = id;
     if (!isChoice) control.dataset.setting = key;
     fields[key] = element('div', { class: `fq-field${isChoice ? inlineChoice ? ' fq-inline-choice' : ' fq-choice-field' : ''}${kind === 'check' ? ' fq-switch-field' : ''}`, 'data-field': key }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: `恢复${title}默认值`, 'aria-label': `恢复${title}默认值`, text: '↺' })]);
   }
   for (const [tab, entries] of Object.entries(groups)) for (const [title, keys] of entries) {
     const content = keys.split(' ').filter(key => !key.startsWith('colors.')).map(key => fields[key]);
-    if (tab === 'theme' && title === '细调颜色') content.push(element('div', { class: 'fq-color-grid' }, keys.split(' ').filter(key => key.startsWith('colors.')).map(key => fields[key])));
+    if (tab === 'theme') content.push(element('div', { class: 'fq-color-grid' }, keys.split(' ').filter(key => key.startsWith('colors.')).map(key => fields[key])));
     panes[tab].append(group(title, content, tab === 'interface' ? 'fq-compact-group' : ''));
   }
+  panes.theme.querySelector('[data-group="纸页配色"]').append(button('custom-colors', '＋ 自定义配色'));
+  panes.theme.querySelector('[data-group="自己的配色"]').append(note('改一个颜色就能用；面板会自动搭配。拖动不透明度可透出背景。'));
+  panes.typography.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [button('upload-font', '上传字体'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机名称、直达字体文件的链接或上传 WOFF2 / WOFF / TTF / OTF。'));
+  panes.interface.querySelector('[data-group="正文操作"]').append(note('单击编辑支持 user 和 char，延迟 350 毫秒确认；双击仍打开阅读设置。滑动、长按选字和收起面板不触发。'));
+  panes.background.querySelector('[data-group="画面与纸色"]').prepend(element('div', { class: 'fq-actions' }, [button('native-backgrounds', '从酒馆背景选择')]));
   panes.theme.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
     element('input', { id: 'fq-theme-name', type: 'text', maxlength: '40', placeholder: '给主题起个名字', 'aria-label': '自定义主题名称' }), button('save-theme', '保存'),
   ]), element('select', { id: 'fq-saved-themes', 'aria-label': '已保存主题' }), element('div', { class: 'fq-actions' }, [
@@ -123,14 +132,15 @@ export function buildPanel(signal, onAction, onSetting) {
     element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }),
   ]));
   panes.typography.append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
-  panes.reading.append(note('沉浸：双击正文设置，点笔展开输入。'), group('章节目录', [button('directory', '打开章节目录')]));
+  panes.reading.append(note('沉浸：双击正文打开设置，中间的笔展开输入。单击编辑可在界面页关闭或用于所有模式。'), group('章节与分享', [element('div', { class: 'fq-actions' }, [button('directory', '打开章节目录'), button('share', '生成分享图')])]));
   panes.interface.append(group('管理', [element('div', { class: 'fq-actions' }, [button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), note('恢复默认保留图库、主题库、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
   drawer.addEventListener('input', event => {
-    const input = event.target.closest('[data-setting]'); if (!input) return;
+    const input = event.target.closest('[data-setting]'); if (!input || input.type === 'url') return;
     onSetting(input.dataset.setting, input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value);
   }, { signal });
+  drawer.addEventListener('change', event => { const input = event.target.closest('input[type="url"][data-setting]'); if (input) onSetting(input.dataset.setting, input.value); }, { signal });
   drawer.addEventListener('click', event => {
     const btn = event.target.closest('button'); if (!btn) return;
     if (btn.dataset.tab) {
@@ -162,10 +172,13 @@ export function syncPanel(panel, state) {
   }
   for (const output of panel.querySelectorAll('[data-output]')) output.value = `${state[output.dataset.output]} ${output.dataset.unit}`;
   for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === state.background));
-  panel.querySelector('[data-field="customFont"]').hidden = state.font !== 'custom';
+  panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
+  for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url'], ['fontAsset', 'upload']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
+  panel.querySelector('[data-field="colors.canvas"]').hidden = state.unified || state.surfaces !== 'manual';
+  panel.querySelector('[data-field="colors.panel"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';
-  if (panel.fqCustomColors !== state.customColors) { panel.querySelector('[data-group="细调颜色"]').open = state.customColors; panel.fqCustomColors = state.customColors; }
-  if (state.font === 'custom' && panel.fqFont !== 'custom') panel.querySelector('[data-group="更多排版"]').open = true;
+  for (const key of ['paper', 'ink', 'accent']) { const input = panel.querySelector(`[data-setting="colors.${key}"]`); if (!state.customColors && panel.fqResolvedColors) input.value = panel.fqResolvedColors[key]; }
+  if (state.font === 'custom' && panel.fqFont !== 'custom') panel.querySelector('[data-group="自定义字体"]').open = true;
   panel.fqFont = state.font;
   const saved = panel.querySelector('#fq-saved-themes'), selected = saved.value;
   const names = JSON.stringify(state.themes.map(theme => theme.name));

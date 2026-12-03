@@ -9,6 +9,9 @@ import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirect
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
 import { installCompactMenus } from './menus.js';
+import { installReadingInteractions } from './interactions.js';
+import { ReaderCustomization } from './customization.js';
+import { ReaderAnnotations } from './annotations.js';
 
 const fonts = {
   system: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
@@ -16,8 +19,7 @@ const fonts = {
   hei: '"Heiti SC", SimHei, "Microsoft YaHei", sans-serif',
   kai: '"Kaiti SC", KaiTi, STKaiti, serif',
 };
-const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'mode', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions']);
-const complexSelector = 'input,textarea,button,select,a,iframe,img,video,pre,table,[contenteditable="true"]';
+const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'mode', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']);
 export class Reader {
   constructor(host) {
     this.host = host; this.state = normalize(host.load());
@@ -84,7 +86,7 @@ export class Reader {
     this.moreButton = readerButton('more', '···', '更多阅读操作');
     this.moreButton.setAttribute('aria-expanded', 'false'); this.moreButton.setAttribute('aria-controls', 'fq-reading-options');
     this.readingOptions = element('div', { id: 'fq-reading-options', hidden: '', 'aria-label': '更多阅读操作' }, [
-      readerButton('directory', '章节目录'), readerButton('settings', '阅读设置'),
+      readerButton('directory', '章节目录'), readerButton('settings', '阅读设置'), readerButton('share', '分享本章'),
       readerButton('scroll', '连续滑动'), readerButton('pages', '左右翻页'), readerButton('resume', '恢复翻页'),
       readerButton('reveal', '唤出顶栏'), readerButton('exit', '退出沉浸'),
     ]);
@@ -141,6 +143,7 @@ export class Reader {
         this.moreMessageButton.setAttribute('aria-expanded', String(!this.messageTools.hidden));
       }
       else if (action === 'native-message-action') this.invokeMessageAction(this.nativeActionTargets?.[Number(e.target.closest('[data-native-index]')?.dataset.nativeIndex)]);
+      else if (action === 'share') this.annotations.openShare().catch(error => this.notice(error.message));
       else if (action === 'directory' || action === 'settings') this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
       else if (action === 'resume') { this.pager.reset(); this.pager.layout(); this.updateControls(); }
       else if (action === 'scroll') this.setting('method', 'scroll');
@@ -150,6 +153,8 @@ export class Reader {
     this.messageSelect.addEventListener('change', () => this.refreshMessageActions(), { signal });
     document.addEventListener('click', e => { if (!this.controls.contains(e.target)) this.toggleReadingOptions(false); }, { signal });
     this.pager = new ViewportPager(chat, () => this.state, text => this.notice(text), signal);
+    this.customization = new ReaderCustomization(this, signal);
+    this.annotations = new ReaderAnnotations(this, signal);
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !this.directorySheet.hidden) this.closeDirectory();
       else if (e.key === 'Escape' && !this.messageTools.hidden) { this.messageTools.hidden = true; this.moreMessageButton.setAttribute('aria-expanded', 'false'); this.moreMessageButton.focus(); }
@@ -161,24 +166,7 @@ export class Reader {
       }
       if (e.altKey && e.code === 'KeyR') { e.preventDefault(); this.reveal(!document.body.hasAttribute('data-fq-revealed')); }
     }, { signal });
-    let tap, previousTap, lastTouchDouble = -Infinity;
-    const plainReadingTarget = event => this.state.mode === 'immersive' && !event.defaultPrevented &&
-      !event.target.closest(complexSelector + ',summary,label,[role="button"],[role="link"],[onclick],[data-action],.mes_button,.swipe_left,.swipe_right,.swipeRightBlock,.mes_text > div') &&
-      !(this.pager.active() && this.pager.edge(event));
-    const toggleQuickSettings = () => { const open = this.readingSheet.hidden; this.compose(false); this.showReaderTools(open); };
-    chat.addEventListener('pointerdown', event => { tap = { x: event.clientX, y: event.clientY, top: chat.scrollTop, time: performance.now(), selected: window.getSelection()?.isCollapsed === false }; }, { signal, passive: true });
-    chat.addEventListener('pointerup', event => {
-      if (event.pointerType !== 'touch' || !tap || !plainReadingTarget(event) || tap.selected || window.getSelection()?.isCollapsed === false || performance.now() - tap.time > 350 || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 12 || Math.abs(chat.scrollTop - tap.top) > 3) { previousTap = null; return; }
-      const now = performance.now();
-      if (previousTap && now - previousTap.time < 330 && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) < 24) {
-        previousTap = null; lastTouchDouble = now; toggleQuickSettings();
-      } else previousTap = { time: now, x: event.clientX, y: event.clientY };
-    }, { signal, passive: true });
-    chat.addEventListener('touchend', event => { if (performance.now() - lastTouchDouble < 80) event.preventDefault(); }, { signal, passive: false });
-    chat.addEventListener('dblclick', event => {
-      if (performance.now() - lastTouchDouble < 450 || !plainReadingTarget(event) || tap?.selected) return;
-      event.preventDefault(); event.stopPropagation(); window.getSelection()?.removeAllRanges(); toggleQuickSettings();
-    }, { signal });
+    installReadingInteractions(this, signal);
     const viewport = window.visualViewport;
     if (viewport) {
       const resizeComposer = () => {
@@ -199,11 +187,7 @@ export class Reader {
       });
     }, { signal, passive: true });
     chat.addEventListener('load', () => this.queueLayout(), { signal, capture: true });
-    chat.addEventListener('click', e => {
-      if (e.target.closest('.mes_edit,.mes_edit_done,.mes_edit_cancel')) {
-        this.pager.fallback = true; chat.setAttribute('data-fq-page-fallback', ''); this.updateControls();
-      }
-    }, { signal });
+    chat.addEventListener('fq-page-turn', () => this.updateControls(), { signal });
     this.directorySheet.querySelector('#fq-search').addEventListener('input', () => {
       clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => { this.tocOffset = 0; this.renderToc(); }, 180);
     }, { signal });
@@ -216,6 +200,8 @@ export class Reader {
         this.writeRecord({ ...record, bookmarks: [...set].slice(-300) }); this.persist(); this.renderToc();
       }
     }, { signal });
+    ui.panel.querySelector('#fq-font-upload').addEventListener('change', e => this.customization.uploadFont(e.target).catch(err => this.notice(err.message)), { signal });
+    this.customization.listFonts().catch(error => this.notice(error.message));
     ui.panel.querySelector('#fq-upload').addEventListener('change', e => this.upload(e.target).catch(err => this.notice(err.message)), { signal });
     ui.panel.querySelector('#fq-import').addEventListener('change', e => this.importTheme(e.target).catch(err => this.notice(err.message)), { signal });
     this.media = matchMedia('(prefers-color-scheme: dark)');
@@ -225,11 +211,11 @@ export class Reader {
     this.eventCleanup = [];
     this.onNative('CHAT_CHANGED', () => {
       this.flush(); this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
-      this.restorePosition(); this.queueLayout();
+      this.restorePosition(); this.queueLayout(); this.annotations.render();
       if (this.tocVisible()) this.renderToc();
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
-      this.onNative(name, () => { this.messageNodes = null; this.queueLayout(); if (this.tocVisible()) this.renderToc(); });
+      this.onNative(name, () => { this.messageNodes = null; this.queueLayout(); this.annotations.render(); if (this.tocVisible()) this.renderToc(); });
     }
     this.onNative('GENERATION_STARTED', (type, options, dryRun) => { if (!dryRun && type !== 'quiet') this.generating(true); });
     this.onNative('GENERATION_ENDED', () => this.generating(false));
@@ -238,7 +224,7 @@ export class Reader {
     try { await loaded; } catch (e) { this.disable(); throw e; }
     if (!this.active || signal.aborted) return;
     this.attribute(document.documentElement, 'data-fq-enabled', ''); this.attribute(document.body, 'data-fq-enabled', '');
-    this.apply(); installCompactMenus(signal); this.restorePosition();
+    this.apply(); installCompactMenus(signal); this.restorePosition(); this.annotations.render();
     const nativeStop = document.getElementById('mes_stop');
     if (nativeStop && !nativeStop.hidden && getComputedStyle(nativeStop).display !== 'none') this.generating(true);
     this.showCustomThumbnail().catch(() => {});
@@ -258,11 +244,13 @@ export class Reader {
     if (!this.active) return;
     const anchor = typographyKeys.has(key) ? this.anchor() : null;
     const [name, sub] = key.split('.');
-    if (name === 'colors' && !this.state.customColors) {
+    if ((name === 'colors' || key === 'customColors' && value) && !this.state.customColors) {
       const colors = resolveColors(this.state, this.media.matches);
       for (const colorKey of Object.keys(this.state.colors)) this.state.colors[colorKey] = colors[colorKey];
       this.state.customColors = true;
     }
+    if (key === 'theme') this.state.customColors = false;
+    if (key === 'fontSource' || key === 'fontAsset' || key === 'fontURL' || key === 'customFont') this.state.font = 'custom';
     if (key === 'mode' && value === 'immersive' && this.state.mode !== 'immersive') this.returnMode = this.state.mode;
     if (sub) this.state[name][sub] = value; else this.state[name] = value;
     if (key === 'customImage') this.state.background = 'custom';
@@ -276,6 +264,10 @@ export class Reader {
   }
   applyColors() {
     const colors = resolveColors(this.state, this.media.matches);
+    this.panel.fqResolvedColors = colors;
+    this.style(document.documentElement, '--fq-paper-surface', `color-mix(in srgb, ${colors.paper} ${Math.round(this.state.paperOpacity * 100)}%, transparent)`);
+    this.style(document.documentElement, '--fq-panel-surface', `color-mix(in srgb, ${colors.panel} ${Math.round(this.state.panelOpacity * 100)}%, transparent)`);
+    this.style(document.documentElement, '--fq-paper-opacity', String(this.state.paperOpacity));
     for (const [key, color] of Object.entries(colors)) {
       const name = key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
       this.style(document.documentElement, `--fq-${name}`, color);
@@ -287,19 +279,21 @@ export class Reader {
   }
   apply(changed) {
     const s = this.state; this.applyColors();
-    const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? `"${s.customFont.replace(/["\\]/g, '')}", ${fonts.system}` : fonts[s.font] };
+    const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? s.fontSource === 'local' ? `"${s.customFont.replace(/["\\]/g, '')}", ${fonts.system}` : `"FQReaderCustom", ${fonts.system}` : fonts[s.font] };
     for (const [name, value] of Object.entries(vars)) this.style(this.chat, `--fq-${name}`, String(value));
     for (const node of [this.controls, this.readerTop]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(12px, 2vw, 24px)');
     const body = document.body;
     for (const key of ['mode', 'method', 'separator']) this.attribute(body, `data-fq-${key}`, s[key]);
     this.attribute(body, 'data-fq-user-style', s.userStyle);
-    for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions']) {
+    for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']) {
       const value = s[key] === 'auto' ? (s.mode === 'standard' || key === 'chapter' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
       this.attribute(body, `data-fq-${key}`, value);
     }
     if (s.mode !== 'immersive' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }
     if (changed === 'mode') this.closeDirectory();
     if (!changed || ['background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
+    this.customization.applyFont().catch(e => this.notice(e.message));
+    if (!s.selectionTools) this.annotations.toolbar.hidden = true;
     syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s); this.updateControls(); this.queueLayout();
     if (changed === 'customImage') this.showCustomThumbnail().catch(e => this.notice(e.message));
   }
@@ -345,6 +339,7 @@ export class Reader {
     this.readingBg.style.setProperty('--fq-bg-y', y); this.globalBg.style.setProperty('--fq-bg-y', y);
   }
   queueLayout() {
+    this.pager?.invalidate();
     if (this.layoutFrame || !this.active) return;
     this.layoutFrame = requestAnimationFrame(() => {
       this.layoutFrame = 0; if (!this.active) return;
@@ -388,6 +383,7 @@ export class Reader {
     }
   }
   compose(value, focus = true) {
+    const currentChapter = this.pager?.active() ? this.pager.current()?.node.getAttribute('mesid') : this.anchor(.5)?.id;
     value = value && this.state.mode === 'immersive';
     this.attribute(document.body, 'data-fq-composing', value ? '' : null);
     this.penButton?.setAttribute('aria-expanded', String(value));
@@ -396,7 +392,7 @@ export class Reader {
       this.closeDirectory();
       this.showReaderTools(false);
       const messages = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')];
-      const current = String(this.anchor()?.id ?? messages.at(-1)?.getAttribute('mesid') ?? '');
+      const current = String(currentChapter ?? messages.at(-1)?.getAttribute('mesid') ?? '');
       this.messageSelect.replaceChildren(...messages.map(message => element('option', { value: message.getAttribute('mesid'), text: `第 ${message.getAttribute('mesid')} 章` })));
       this.messageSelect.value = current;
       if (!this.messageSelect.value && messages.length) this.messageSelect.selectedIndex = messages.length - 1;
@@ -446,7 +442,7 @@ export class Reader {
     this.panel.querySelector('#fq-size')?.focus();
   }
   async openDirectory() {
-    this.directoryAnchor = this.anchor()?.id ?? this.visibleChapterId ?? this.record().id;
+    this.directoryAnchor = this.anchor(.5)?.id ?? this.visibleChapterId ?? this.record().id;
     this.compose(false); this.showReaderTools(false);
     if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
     if (!this.active) return;
@@ -471,10 +467,20 @@ export class Reader {
   }
   generating(value) {
     if (!this.active) return;
+    if (value && this.state.mode === 'immersive') this.followGeneration = document.body.hasAttribute('data-fq-composing') || (this.anchor(.5)?.id ?? -1) >= (this.host.context().chat?.length ?? 0) - 2;
     this.isGenerating = value;
     if (value && this.state.mode !== 'standard') { this.compose(false); this.showReaderTools(false); }
     this.attribute(document.body, 'data-fq-generating', value ? '' : null);
     this.pager.pauseGeneration(value); this.updateControls(); this.queueLayout();
+    if (!value && this.followGeneration) {
+      this.followGeneration = false;
+      this.generationFrame = requestAnimationFrame(() => {
+        if (!this.active || this.state.mode !== 'immersive') return;
+        const last = [...this.chat.querySelectorAll(':scope > .mes[mesid]')].at(-1);
+        if (last) this.restoreAnchor({ id: Number(last.getAttribute('mesid')), ratio: 0 });
+        this.pager.reset(); this.queueLayout();
+      });
+    }
   }
   updateControls() {
     if (!this.controls) return;
@@ -486,12 +492,12 @@ export class Reader {
       scroll: pages, pages: !pages, reveal: immersive, exit: immersive };
     for (const [action, show] of Object.entries(visible)) this.controls.querySelector(`[data-reader-action="${action}"]`).hidden = !show;
     this.controls.querySelector('[data-reader-action="prev"]').disabled = this.chat.scrollTop <= 2;
-    this.controls.querySelector('[data-reader-action="next"]').disabled = this.chat.scrollTop + this.chat.clientHeight >= this.chat.scrollHeight - 2;
+    this.controls.querySelector('[data-reader-action="next"]').disabled = this.pager.end >= (this.pager.contentEnd ?? this.chat.scrollHeight) - 2;
     const reveal = this.controls.querySelector('[data-reader-action="reveal"]');
     const revealLabel = document.body.hasAttribute('data-fq-revealed') ? '继续沉浸' : '唤出顶栏';
     reveal.textContent = revealLabel; reveal.setAttribute('aria-label', revealLabel); reveal.title = revealLabel;
-    const label = `${Math.min(Math.max(1, Math.ceil(this.chat.scrollHeight / Math.max(1, this.chat.clientHeight - 24))), Math.floor(this.chat.scrollTop / Math.max(1, this.chat.clientHeight - 24)) + 1)} / ${Math.max(1, Math.ceil(this.chat.scrollHeight / Math.max(1, this.chat.clientHeight - 24)))}`;
-    this.pagerBar.hidden = !immersive || this.isGenerating || !document.body.hasAttribute('data-fq-tools');
+    const label = this.pager.label();
+    this.pagerBar.hidden = !immersive || this.isGenerating;
     this.footerPage.hidden = !immersive || !this.pagerBar.hidden || this.isGenerating;
     if (this.footerPage.textContent !== label) this.footerPage.textContent = label;
     if (this.pageLabel.textContent !== label) this.pageLabel.textContent = label;
@@ -499,7 +505,7 @@ export class Reader {
     const penLabel = this.isGenerating ? '停止生成' : '打开输入面板';
     this.penButton.setAttribute('aria-label', penLabel); this.penButton.title = penLabel;
     this.penButton.classList.toggle('fq-is-generating', !!this.isGenerating);
-    const current = this.anchor()?.id;
+    const current = turning ? this.pager.current()?.node.getAttribute('mesid') : this.anchor(.5)?.id;
     if (current != null) this.visibleChapterId = current;
     const chapter = this.readerTop.querySelector('.fq-current-chapter');
     const title = current == null ? '书籍模式' : `第 ${current} 章`;
@@ -512,15 +518,16 @@ export class Reader {
     this.readingOptions.hidden = !open; this.moreButton.setAttribute('aria-expanded', String(open));
     if (!open && focusInside) this.moreButton.focus();
   }
-  anchor() {
+  anchor(fraction = 0) {
     const rect = this.chat.getBoundingClientRect();
     if (rect.height <= 0) return null;
     if (!this.messageNodes || this.messageChildCount !== this.chat.childElementCount || this.messageNodes[0]?.isConnected === false || this.messageNodes.at(-1)?.isConnected === false) {
       this.messageNodes = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')]; this.messageChildCount = this.chat.childElementCount;
     }
-    // 二分查找视口顶部所在消息，避开浮层命中检测，也不逐帧扫描整段正文。
+    const readingLine = rect.top + rect.height * fraction;
+    // 二分查找阅读位置所在消息，避开浮层命中检测，也不逐帧扫描整段正文。
     let low = 0, high = this.messageNodes.length;
-    while (low < high) { const mid = (low + high) >> 1; if (this.messageNodes[mid].getBoundingClientRect().bottom <= rect.top + 1) low = mid + 1; else high = mid; }
+    while (low < high) { const mid = (low + high) >> 1; if (this.messageNodes[mid].getBoundingClientRect().bottom <= readingLine + 1) low = mid + 1; else high = mid; }
     const node = this.messageNodes[low]; if (!node) return null;
     const r = node.getBoundingClientRect();
     if (r.top >= rect.bottom) return null;
@@ -643,7 +650,7 @@ export class Reader {
     const data = JSON.parse(await file.text());
     if (data.format !== 'fanqie-reader-theme' || data.version !== 1 || !data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new Error('不是支持的书籍模式主题文件。');
     const anchor = this.anchor();
-    this.state = normalize({ ...data.settings, enabled: true, records: this.state.records, themes: this.state.themes });
+    this.state = normalize({ ...data.settings, enabled: true, records: this.state.records, annotations: this.state.annotations, themes: this.state.themes });
     this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); this.persist(); this.notice('主题已导入；自定义图片需在本设备重新上传。');
   }
   async action(action) {
@@ -658,6 +665,11 @@ export class Reader {
     if (action === 'toc-order') { this.tocDescending = !this.tocDescending; this.tocOffset = 0; this.renderToc(); }
     if (action === 'toc-next') { this.tocOffset = Math.min(Math.max(0, this.tocCount - 1), this.tocOffset + 60); this.renderToc(); }
     if (action === 'toc-prev') { this.tocOffset = Math.max(0, this.tocOffset - 60); this.renderToc(); }
+    if (action === 'share') await this.annotations.openShare();
+    if (action === 'native-backgrounds') await this.customization.backgroundGallery();
+    if (action === 'upload-font') this.panel.querySelector('#fq-font-upload').click();
+    if (action === 'delete-font') await this.customization.deleteFont();
+    if (action === 'custom-colors') { this.setting('customColors', true); this.panel.querySelector('[data-setting="colors.paper"]').focus(); }
     if (action === 'upload') this.panel.querySelector('#fq-upload').click();
     if (action === 'import') this.panel.querySelector('#fq-import').click();
     if (action === 'images') await this.showCustomThumbnail();
@@ -678,7 +690,7 @@ export class Reader {
       const index = Number(this.panel.querySelector('#fq-saved-themes').value); const item = s.themes[index];
       if (!item) return;
       if (action === 'delete-theme') s.themes.splice(index, 1);
-      else { const anchor = this.anchor(); this.state = normalize({ ...item.settings, enabled: true, records: s.records, themes: s.themes }); this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); }
+      else { const anchor = this.anchor(); this.state = normalize({ ...item.settings, enabled: true, records: s.records, annotations: s.annotations, themes: s.themes }); this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); }
       syncPanel(this.panel, this.state); this.persist();
     }
     if (action === 'export') {
@@ -688,7 +700,7 @@ export class Reader {
       this.downloads.set(url, setTimeout(() => { URL.revokeObjectURL(url); this.downloads.delete(url); }, 1000));
     }
     if (action === 'reset-all') {
-      this.state = normalize({ records: s.records, themes: s.themes }); this.apply(); this.pager.reset(); this.persist(); this.notice('已恢复默认；主题库、收藏、阅读位置和上传图片保留。');
+      this.state = normalize({ records: s.records, annotations: s.annotations, themes: s.themes }); this.apply(); this.pager.reset(); this.persist(); this.notice('已恢复默认；主题库、划线、收藏、阅读位置和上传图片保留。');
     }
     if (action === 'disable') this.host.setEnabled(false);
   }
@@ -698,7 +710,7 @@ export class Reader {
     this.abort.abort(); this.drawerObserver?.disconnect(); this.resizeObserver?.disconnect();
     for (const unsubscribe of this.eventCleanup ?? []) unsubscribe();
     for (const timer of [this.saveTimer, this.searchTimer, this.positionTimer]) clearTimeout(timer);
-    for (const frame of [this.applyFrame, this.layoutFrame, this.scrollFrame, this.restoreFrame, this.draftFrame]) cancelAnimationFrame(frame);
+    for (const frame of [this.applyFrame, this.layoutFrame, this.scrollFrame, this.restoreFrame, this.draftFrame, this.generationFrame]) cancelAnimationFrame(frame);
     if (this.draftHook) {
       const { input, own, get, set } = this.draftHook, current = Object.getOwnPropertyDescriptor(input, 'value');
       if (current?.get === get && current?.set === set) { if (own) Object.defineProperty(input, 'value', own); else delete input.value; }
