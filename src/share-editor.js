@@ -11,12 +11,11 @@ import { SHARE_FONTS, prepareShare, renderShareImage } from './share.js';
 
 const THUMB_PALETTES = {
   cinema: { paper: '#202928', ink: '#e5e2d5', accent: '#b8aa88' },
-  folio: { paper: '#f8f5ee', ink: '#2c2824', accent: '#8b6a4f' },
-  broadsheet: { paper: '#f4f1ea', ink: '#1f1f1d', accent: '#8f3d2e' },
-  gallery: { paper: '#f7f7f5', ink: '#1d2022', accent: '#3d5a6c' },
-  nocturne: { paper: '#15181e', ink: '#e8e2d5', accent: '#c9ae7e' },
-  letterpress: { paper: '#f8f5ee', ink: '#2c3531', accent: '#4f7a6c' },
-  songscroll: { paper: '#f6f0e2', ink: '#2e261f', accent: '#a63d2e' },
+  archive: { paper: '#f2eadb', ink: '#2f271f', accent: '#9a3d2e' },
+  cat: { paper: '#fdf5ee', ink: '#4a372c', accent: '#d47f6a' },
+  butterfly: { paper: '#f4f1f9', ink: '#352e42', accent: '#7c6aa8' },
+  dunhuang: { paper: '#efe0c4', ink: '#3c2b1e', accent: '#b3452d' },
+  diary: { paper: '#fbf9f3', ink: '#3a3731', accent: '#6b8e78' },
 };
 
 export function openShareEditor(annotations, useSelection = false) {

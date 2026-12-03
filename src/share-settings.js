@@ -4,15 +4,15 @@
  */
 
 export const SHARE_LAYOUTS = {
-  paper: '纸上故事', letter: '未寄出的信', journal: '文学期刊', cinema: '电影独白', landscape: '山水之间', notebook: '私藏手帐',
-  folio: '典藏扉页', broadsheet: '晨报副刊', gallery: '美术馆', nocturne: '暗夜诗集', letterpress: '活版书签', songscroll: '宋版书韵',
+  paper: '纸上故事', journal: '文学期刊', cinema: '电影独白', landscape: '山水之间', notebook: '私藏手帐',
+  archive: '档案书签', cat: '软萌小猫', butterfly: '蝶栖书页', dunhuang: '敦煌遗韵', diary: '拾光日记',
 };
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],
   pink: ['柔粉', '#f8eeef', '#514146', '#ad7b83'], blue: ['雾蓝', '#ecf1f4', '#384b55', '#6d899b'],
   bamboo: ['竹青', '#edf1e7', '#3d4a3b', '#748467'], lilac: ['浅紫', '#f1edf6', '#4c435b', '#9785a9'],
-  sage: ['青瓷', '#e8eeea', '#2c3c36', '#4f7a6c'], night: ['墨夜', '#202928', '#e5e2d5', '#b8aa88'],
-  indigo: ['靛青', '#1b2430', '#e6e8ec', '#9cb4cc'], burgundy: ['绛绒', '#2b1b1e', '#efe4df', '#d4a383'],
+  dunhuang: ['敦煌砂', '#efe0c4', '#3c2b1e', '#b3452d'], blush: ['奶桃', '#fdf5ee', '#4a372c', '#d47f6a'],
+  night: ['墨夜', '#202928', '#e5e2d5', '#b8aa88'], indigo: ['靛青', '#1b2430', '#e6e8ec', '#9cb4cc'],
 };
 export const SHARE_DEFAULTS = Object.freeze({
   layout: 'paper', palette: 'apricot', paper: '#f5efdf', ink: '#3f3b33', accent: '#a0644b', lineColor: '#a0644b',
