@@ -278,7 +278,6 @@ export class Reader {
       const name = key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
       this.style(document.documentElement, `--fq-${name}`, color);
     }
-    this.style(document.documentElement, '--fq-selection', colors.soft);
     this.style(document.documentElement, '--fq-on-accent', colors.onAccent);
     // 全局组件以面板为基准；正文的 ink 单独应用于阅读区。
     this.style(document.documentElement, '--SmartThemeBodyColor', colors.uiInk);

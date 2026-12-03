@@ -15,7 +15,8 @@
   --fq-line: #d8d0c0;
   --fq-accent: #af452f;
   --fq-on-accent: #ffffff;
-  --fq-selection: #e8cbb6;
+  --fq-selection: #f3cfb4;
+  --fq-selection-ink: #20241f;
   --fq-scheme: light;
 
   --fq-font: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -40,7 +41,8 @@
     --fq-line: #484b42;
     --fq-accent: #efaa85;
     --fq-on-accent: #242523;
-    --fq-selection: #50463a;
+    --fq-selection: #72533f;
+    --fq-selection-ink: #fffdf7;
     --fq-scheme: dark;
   }
 }
@@ -804,8 +806,9 @@ body :is(button, a, input, select, textarea, .menu_button):focus-visible {
 }
 
 body ::selection {
-  color: var(--fq-ink);
+  color: var(--fq-selection-ink);
   background: var(--fq-selection);
+  text-shadow: none;
 }
 
 /* 08 · 预设列表：不划掉名称，以开关和字色区分启停 */

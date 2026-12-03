@@ -103,6 +103,10 @@ export function resolveColors(state, dark) {
   colors.quote = readable(colors.quote, colors.paper);
   colors.muted = readable(colors.muted, colors.panel);
   colors.onAccent = readable('#ffffff', colors.accent);
+  colors.selection = mix(colors.paper, colors.accent, .30);
+  if (contrast(colors.selection, colors.paper) < 1.2) colors.selection = mix(colors.paper, colors.ink, .22);
+  colors.selectionInk = contrast('#20241f', colors.selection) > contrast('#fffdf7', colors.selection) ? '#20241f' : '#fffdf7';
+  if (contrast(colors.selectionInk, colors.selection) < 7) colors.selection = mix(colors.selection, colors.selectionInk === '#20241f' ? '#ffffff' : '#151715', .35);
   colors.readingSoft = state.customColors ? mix(colors.paper, colors.ink, .06) : colors.soft;
   if (state.customColors) {
     colors.soft = mix(colors.panel, colors.uiInk, .06);

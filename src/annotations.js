@@ -36,9 +36,15 @@ export class ReaderAnnotations {
     document.addEventListener('selectionchange', () => {
       clearTimeout(this.selectionTimer); this.selectionTimer = setTimeout(() => this.readSelection(), 140);
     }, { signal });
-    reader.chat.addEventListener('scroll', () => { this.toolbar.hidden = true; }, { signal, passive: true });
+    const reposition = () => {
+      if (this.toolbar.hidden || this.positionFrame) return;
+      this.positionFrame = requestAnimationFrame(() => { this.positionFrame = 0; if (!signal.aborted) this.positionToolbar(); });
+    };
+    window.addEventListener('scroll', reposition, { signal, passive: true, capture: true });
+    window.addEventListener('resize', reposition, { signal, passive: true });
+    for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, reposition, { signal, passive: true });
     signal.addEventListener('abort', () => {
-      clearTimeout(this.selectionTimer); cancelAnimationFrame(this.renderFrame); this.toolbar.remove(); this.closeShare?.();
+      clearTimeout(this.selectionTimer); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame); this.toolbar.remove(); this.closeShare?.();
       CSS.highlights?.delete('fq-reader-underline'); CSS.highlights?.delete('fq-reader-wave'); this.clearFallback(); for (const url of this.urls) URL.revokeObjectURL(url);
     }, { once: true });
   }
@@ -51,10 +57,36 @@ export class ReaderAnnotations {
     const quote = range.toString(); if (!quote.trim() || quote.length > 10000) { this.toolbar.hidden = true; return; }
     const before = range.cloneRange(); before.selectNodeContents(root); before.setEnd(range.startContainer, range.startOffset);
     const start = before.toString().length, id = Number(root.closest('.mes').getAttribute('mesid'));
-    this.selection = { id, start, end: start + quote.length, quote, root };
+    this.selection = { id, start, end: start + quote.length, quote, root, range: range.cloneRange() };
     const marked = this.marks().some(mark => mark.id === id && mark.start < start + quote.length && mark.end > start);
     this.toolbar.querySelector('[data-selection-action="clear"]').hidden = !marked;
     this.toolbar.hidden = false;
+    this.positionToolbar();
+  }
+  positionToolbar() {
+    const { root, range } = this.selection ?? {};
+    if (!root?.isConnected || !range || range.collapsed || window.getSelection()?.isCollapsed !== false) { this.toolbar.hidden = true; return; }
+    const viewport = window.visualViewport, inset = 8, gap = 12;
+    const view = { left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0, width: viewport?.width ?? innerWidth, height: viewport?.height ?? innerHeight };
+    const chat = this.reader.chat.getBoundingClientRect();
+    const cut = this.reader.pager.active() ? parseFloat(getComputedStyle(this.reader.chat).getPropertyValue('--fq-page-clip')) || 0 : 0;
+    const topEdge = Math.max(view.top + inset, chat.top), bottomEdge = Math.min(view.top + view.height - inset, chat.bottom - cut);
+    const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0 && rect.bottom > topEdge && rect.top < bottomEdge && rect.right > view.left && rect.left < view.left + view.width);
+    if (!rects.length) { this.toolbar.hidden = true; return; }
+    this.toolbar.style.setProperty('--fq-selection-max-width', `${Math.max(1, view.width - inset * 2)}px`);
+    this.toolbar.style.setProperty('--fq-selection-max-height', `${Math.max(1, view.height - inset * 2)}px`);
+    const box = this.toolbar.getBoundingClientRect(), first = rects[0], last = rects.at(-1);
+    const popupTop = Math.max(view.top + inset, chat.top + 4), popupBottom = Math.min(view.top + view.height - inset, chat.bottom - 4);
+    const above = Math.max(first.top, topEdge) - gap - box.height;
+    const below = Math.min(last.bottom, bottomEdge) + gap;
+    const placement = above >= popupTop ? 'above' : below + box.height <= popupBottom ? 'below' : first.top - popupTop >= popupBottom - last.bottom ? 'above' : 'below';
+    const anchor = placement === 'above' ? first : last, center = (anchor.left + anchor.right) / 2;
+    const x = Math.max(view.left + inset, Math.min(center - box.width / 2, view.left + view.width - box.width - inset));
+    const y = Math.max(popupTop, Math.min(placement === 'above' ? above : below, popupBottom - box.height));
+    this.toolbar.style.setProperty('--fq-selection-x', `${Math.round(x)}px`);
+    this.toolbar.style.setProperty('--fq-selection-y', `${Math.round(y)}px`);
+    this.toolbar.style.setProperty('--fq-selection-arrow', `${Math.max(12, Math.min(box.width - 12, center - x))}px`);
+    this.toolbar.dataset.placement = placement;
   }
   toggleUnderline(style = 'solid') {
     const mark = this.selection; if (!mark || !this.reader.chatKey) return;
