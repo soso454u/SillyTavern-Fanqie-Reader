@@ -11,6 +11,7 @@ import { loadReaderStyles } from './styles.js';
 import { installReadingInteractions } from './interactions.js';
 import { ReaderCustomization } from './customization.js';
 import { ReaderAnnotations } from './annotations.js';
+import { NativeUIColorBridge } from './native-ui.js';
 
 const fonts = {
   system: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
@@ -62,6 +63,7 @@ export class Reader {
     if (!chat || !navbar) throw new Error('找不到原生聊天区域或顶栏。');
     this.active = true; this.chat = chat; this.isGenerating = false;
     this.abort = new AbortController(); const signal = this.abort.signal;
+    this.nativeUI = new NativeUIColorBridge(this, signal);
     const { sheet, loaded } = loadReaderStyles(signal);
     this.sheet = sheet;
     const ui = buildPanel(signal, a => this.action(a).catch(e => this.notice(e.message)), (k, v) => this.setting(k, v));
@@ -216,7 +218,7 @@ export class Reader {
     this.resizeObserver.observe(chat); this.resizeObserver.observe(document.getElementById('sheld'));
     this.eventCleanup = [];
     this.onNative('CHAT_CHANGED', () => {
-      this.flush(); this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
+      this.annotations.closeShare?.(); this.flush(); this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
       this.restorePosition(); this.queueLayout(); this.annotations.render();
       if (this.tocVisible()) this.renderToc();
     });
@@ -281,6 +283,7 @@ export class Reader {
     this.style(document.documentElement, '--fq-on-accent', colors.onAccent);
     // 全局组件以面板为基准；正文的 ink 单独应用于阅读区。
     this.style(document.documentElement, '--SmartThemeBodyColor', colors.uiInk);
+    this.nativeUI?.sync(colors);
   }
   apply(changed) {
     const s = this.state; this.applyColors();

@@ -10,7 +10,7 @@ const options = text => text.split('|').map(s => s.split(':'));
 const schema = {
   theme: [
     ['theme', '主题', [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
-    ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
+    ['nativeUI', '联动原生 UI 背景与手机顶部', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
     ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
     ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],
     ...Object.entries({ paper: '阅读底色', ink: '正文颜色', canvas: '全局底色', panel: '面板底色', accent: '强调色', quote: '引用与对话' }).map(([k, v]) => [`colors.${k}`, v, 'color']),
@@ -55,7 +55,7 @@ export function element(tag, props = {}, children = []) {
 }
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
-  theme: [['纸页配色', 'theme'], ['自己的配色', 'colors.paper colors.ink colors.accent paperOpacity'], ['更多颜色', 'customColors unified surfaces panelOpacity colors.canvas colors.panel colors.quote']],
+  theme: [['纸页配色', 'theme'], ['自己的配色', 'colors.paper colors.ink colors.accent paperOpacity'], ['更多颜色', 'nativeUI customColors unified surfaces panelOpacity colors.canvas colors.panel colors.quote']],
   typography: [['文字与节奏', 'size leading paragraph font'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffc0c0">
+<title>Selene 分享图 · 最小验收</title>
+<style>
+html{--mainFontSize:16px}*{box-sizing:border-box}body{margin:0}#top-settings-holder{height:40px;display:flex;gap:30px;padding:8px 20px}#sheld{height:calc(100dvh - 40px);max-width:880px;margin:auto;display:flex;flex-direction:column}#chat{flex:1;overflow:auto}.mes{position:relative;padding:22px}.ch_name{display:flex;gap:12px}.avatar{width:28px;height:28px}.mesAvatarWrapper{float:left}.mes_text p{margin-block:1em}.mes_buttons{margin-left:auto}#nonQRFormItems,#leftSendForm,#rightSendForm{display:flex}textarea{width:100%;border:0}#form_sheld{flex-shrink:0}.drawer-content{display:none}.openDrawer{display:block;position:fixed;z-index:40;top:40px;right:0}.closedDrawer{display:none}#acceptance{position:fixed;left:4px;top:44px;z-index:39;max-width:190px;background:#fbf7ef;padding:8px;font:11px/1.5 system-ui}#acceptance summary{cursor:pointer}#samples{display:none}
+</style>
+<div id="top-bar"><div id="top-settings-holder"><div id="user-settings-button">☰</div><span>书籍模式</span></div></div>
+<div id="sheld"><div id="chat"></div><div id="form_sheld"><form id="send_form"><div id="nonQRFormItems"><div id="leftSendForm"><div id="options_button">☰</div><div id="extensionsMenuButton">✧</div></div><textarea id="send_textarea" placeholder="输入想发送的消息，或输入 /? 获取帮助"></textarea><div id="rightSendForm"><div id="send_but">↑</div><div id="mes_stop" hidden>■</div></div></div></form></div></div>
+<div id="extensions_settings2"></div><toolcool-color-picker id="blur-tint-color-picker" color="rgba(255, 192, 192, 0)"></toolcool-color-picker>
+<details id="acceptance"><summary>最小验收 · 运行中</summary><div id="results"></div><button id="open-editor">打开分享编辑器</button><button id="show-samples">查看六款实际 PNG</button></details><div id="samples"></div>
+<script type="module" src="./share-review.js"></script>
+</html>

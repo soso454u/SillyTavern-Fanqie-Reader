@@ -13,7 +13,7 @@ def read_source(path):
         raise ValueError(f'{path.relative_to(root)} 缺少指定作者署名，请保留 AUTHOR_HEADER.txt 的完整头注释')
     return source[len(author_header):].lstrip('\n')
 
-modules = ['config.js', 'assets.js', 'ui.js', 'interactions.js', 'customization.js', 'share.js', 'annotations.js', 'pager.js', 'styles.js', 'theme.js', 'app.js', 'lifecycle.js']
+modules = ['config.js', 'assets.js', 'ui.js', 'interactions.js', 'customization.js', 'share-settings.js', 'share-privacy.js', 'share.js', 'share-editor.js', 'annotations.js', 'pager.js', 'styles.js', 'theme.js', 'native-ui.js', 'app.js', 'lifecycle.js']
 manifest = json.loads((root / 'manifest.json').read_text())
 package = json.loads((root / 'package.json').read_text())
 if manifest['version'] != package['version']:

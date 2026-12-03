@@ -3,109 +3,247 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-export const SHARE_STYLES = {
-  paper: { label: '旧日纸笺', paper: '#f7f0e0', ink: '#423b30', accent: '#a66143', kind: 'paper', font: '"Songti SC", SimSun, serif' },
-  mist: { label: '晨光渐彩', paper: '#fff0e2', ink: '#37484c', accent: '#657e80', second: '#e1f1ed', kind: 'mist' },
-  night: { label: '星夜书信', paper: '#19252e', ink: '#ede5d7', accent: '#d3b989', second: '#29313e', kind: 'stars', font: '"Songti SC", SimSun, serif' },
-  plain: { label: '极简留白', paper: '#ffffff', ink: '#292c2b', accent: '#7a8973', kind: 'editorial', size: 29, leading: 50, pad: 72 },
-  sakura: { label: '樱花来信', paper: '#fbefef', ink: '#5a4247', accent: '#b77a87', kind: 'petals', font: '"Songti SC", SimSun, serif', pad: 68 },
-  bamboo: { label: '竹间小记', paper: '#edf2e7', ink: '#374637', accent: '#6d855a', kind: 'bamboo', font: '"Songti SC", SimSun, serif', pad: 72 },
-  ocean: { label: '海盐手帐', paper: '#e9f1f5', ink: '#34505e', accent: '#638e9f', kind: 'grid', size: 28, leading: 49, pad: 70 },
-  film: { label: '焦糖胶片', paper: '#f2e2c7', ink: '#4c3a2e', accent: '#9e6a46', kind: 'film', size: 29, pad: 82 },
-  lilac: { label: '紫藤诗页', paper: '#f0eaf6', ink: '#514360', accent: '#9682b0', kind: 'poem', font: '"Songti SC", SimSun, serif', leading: 55, pad: 72 },
-  sunset: { label: '落日札记', paper: '#fff1e5', ink: '#634336', accent: '#c28663', second: '#f4ddd2', kind: 'sunset', pad: 68 },
-};
-export function shareProfile(key) {
-  const style = SHARE_STYLES[key] ?? SHARE_STYLES.paper;
-  return { size: 30, leading: 52, pad: 62, top: 158, bottom: 92, ...style };
+import { readable, contrast } from './config.js';
+import { SHARE_LAYOUTS } from './share-settings.js';
+import { privateTokens, privateHeader, privacyFindings } from './share-privacy.js';
+
+export const SHARE_FONTS = { song: '"Noto Serif CJK SC", "Songti SC", SimSun, serif', hei: '"Heiti SC", "Microsoft YaHei", sans-serif', kai: '"Kaiti SC", KaiTi, STKaiti, serif', system: 'system-ui, sans-serif' };
+export const SHARE_STYLES = SHARE_LAYOUTS;
+const closingPunctuation = /^[，。！？；：、）》」』】…,.!?;:%]/;
+const openingPunctuation = /^[（《「『【(]$/;
+const shareWidth = 800;
+const shareCinemaColor = s => contrast(s.ink, '#ffffff') >= 4.5 ? s.ink : '#182220';
+
+export function shareGeometry(s) {
+  const x = s.marginX, width = shareWidth - x * 2;
+  const variants = {
+    paper: { x, width, titleX: 400, titleWidth: width, titleY: s.marginY + 40, titleSize: 34, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 54, footer: 80 },
+    letter: { x: x + 34, width: width - 104, titleX: x + 34, titleWidth: width - 104, titleY: s.marginY + 45, titleSize: 34, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 66, footer: 110 },
+    journal: { x: x + 140, width: width - 140, titleX: x + 140, titleWidth: width - 140, titleY: s.marginY + 39, titleSize: 38, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 70, footer: 84 },
+    cinema: { x: x + 18, width: width - 36, titleX: x + 18, titleWidth: width - 36, titleY: s.marginY + 118, titleSize: 38, titleAlign: 'left', titleFont: SHARE_FONTS.system, gap: 66, footer: 88 },
+    landscape: { x: x + 24, width: width - 48, titleX: x + 24, titleWidth: width - 48, titleY: s.marginY + 44, titleSize: 36, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 60, footer: 102 },
+    notebook: { x: x + 18, width: width - 36, titleX: x + 18, titleWidth: width - 36, titleY: s.marginY + 36, titleSize: 33, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 50, footer: 90 },
+  };
+  return variants[s.layout];
 }
-export function wrapShareText(ctx, text, profile, family) {
-  ctx.font = `${profile.size}px ${family}`;
-  const width = 800 - 2 * profile.pad, lines = [];
-  let line = '', start = 0, offset = 0;
-  for (const char of text) {
-    if (char === '\n' || line && ctx.measureText(line + char).width > width) {
-      lines.push({ text: line, start, end: offset }); line = ''; start = offset + (char === '\n' ? 1 : 0);
-      if (char === '\n') { offset++; continue; }
+export function wrapShareTokens(ctx, tokens, width, s, family, size = s.size, indent = s.indent) {
+  ctx.font = `${size}px ${family}`;
+  const lines = []; let row = [], used = indent * size, first = true;
+  const widthOf = token => token.mask ? size * s.maskWidth : Math.max(0, ctx.measureText(token.value).width + s.letter);
+  const flush = (paragraph = false) => {
+    lines.push({ tokens: row, width: used, indent: first ? indent * size : 0, paragraph, advance: size * s.leading + (paragraph ? size * s.paragraph : 0) });
+    row = []; used = 0; first = false;
+  };
+  for (const token of tokens) {
+    if (token.value === '\r') continue;
+    if (token.value === '\n') {
+      if(row.length || !lines.length) flush(true);
+      else if(lines.at(-1).paragraph) lines.at(-1).advance += size*s.paragraph*.15;
+      first = true; used = indent * size; continue;
     }
-    line += char; offset += char.length;
+    const item = { ...token, width: widthOf(token) };
+    if (row.length && used + item.width > width && !closingPunctuation.test(token.value)) {
+      let carry;
+      if (openingPunctuation.test(row.at(-1).value) && row.length > 1) { carry = row.pop(); used -= carry.width; }
+      flush(); if (carry) { row.push(carry); used += carry.width; }
+    }
+    row.push(item); used += item.width;
   }
-  if (line || !lines.length) lines.push({ text: line, start, end: offset });
+  if (row.length || !lines.length || tokens.at(-1)?.value === '\n') flush();
   return lines;
 }
-function shareBackdrop(ctx, p, height) {
-  const { paper, accent, kind } = p;
-  if (p.second) { const gradient = ctx.createLinearGradient(0, 0, 650, Math.min(height, 1600)); gradient.addColorStop(0, paper); gradient.addColorStop(1, p.second); ctx.fillStyle = gradient; }
-  else ctx.fillStyle = paper;
-  ctx.fillRect(0, 0, 800, height);
-  const line = (x1, y1, x2, y2, alpha = .22) => { ctx.globalAlpha = alpha; ctx.strokeStyle = accent; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.globalAlpha = 1; };
-  if (kind === 'paper') {
-    ctx.strokeStyle = accent; ctx.globalAlpha = .22; ctx.lineWidth = 1; ctx.strokeRect(25, 25, 750, height - 50); ctx.strokeRect(32, 32, 736, height - 64); ctx.globalAlpha = 1;
-    for (let y = 46; y < height - 35; y += 13) line(42 + y % 37, y, 80 + y % 37, y + .3, .045);
-  } else if (kind === 'mist') {
-    for (const [x, y, radius, color] of [[715, 38, 165, '#debdae'], [90, height - 100, 150, '#b9d6cf']]) { ctx.fillStyle = color; ctx.globalAlpha = .15; ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1;
-  } else if (kind === 'stars') {
-    ctx.strokeStyle = accent; ctx.globalAlpha = .32; ctx.strokeRect(25, 25, 750, height - 50); ctx.globalAlpha = 1;
-    for (let i = 0; i < 15; i++) { const x = 38 + i * 53 % 724, y = i % 2 ? height - 18 - i * 4 % 65 : 16 + i * 11 % 83; line(x - 2, y, x + 2, y, .55); line(x, y - 2, x, y + 2, .55); }
-    ctx.fillStyle = accent; ctx.globalAlpha = .65; ctx.beginPath(); ctx.arc(713, 89, 12, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = p.second; ctx.beginPath(); ctx.arc(719, 85, 12, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-  } else if (kind === 'editorial') {
-    ctx.fillStyle = accent; ctx.fillRect(0, 0, 15, height); ctx.fillRect(p.pad, 38, 42, 5); line(p.pad, 124, 800 - p.pad, 124);
-  } else if (kind === 'petals') {
-    ctx.fillStyle = '#fffdf9'; ctx.globalAlpha = .64; ctx.fillRect(26, 26, 748, height - 52); ctx.globalAlpha = 1;
-    ctx.fillStyle = accent;
-    for (let i = 0; i < 12; i++) { const x = i % 2 ? 748 - i * 4 : 38 + i * 3, y = i % 2 ? 44 + i * 8 : height - 36 - i * 7; ctx.save(); ctx.translate(x, y); ctx.rotate(i * .71); ctx.globalAlpha = .16; ctx.beginPath(); ctx.ellipse(0, 0, 6, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-  } else if (kind === 'bamboo') {
-    line(34, 44, 34, height - 42, .45); line(42, 44, 42, height - 42, .18);
-    ctx.strokeStyle = accent; ctx.fillStyle = accent;
-    for (let i = 0; i < 5; i++) { const y = height - 115 + i * 15; line(718, y + 18, 758, y - 5, .26); ctx.save(); ctx.translate(741, y + 2); ctx.rotate(-.6); ctx.globalAlpha = .17; ctx.beginPath(); ctx.ellipse(0, 0, 22, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-  } else if (kind === 'grid') {
-    for (let y = 0; y < height; y += 30) line(0, y, 800, y, .10);
-    for (let x = 0; x < 800; x += 30) line(x, 0, x, height, .10);
-    ctx.fillStyle = '#fcfdfc'; ctx.globalAlpha = .94; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(26, 26, 748, height - 52, 14); else ctx.rect(26, 26, 748, height - 52); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.fillStyle = accent; ctx.globalAlpha = .2; ctx.fillRect(300, 16, 200, 23); ctx.globalAlpha = 1;
-  } else if (kind === 'film') {
-    ctx.fillStyle = '#453b33'; ctx.fillRect(0, 0, 31, height); ctx.fillRect(769, 0, 31, height);
-    ctx.fillStyle = '#cfb794';
-    for (let y = 18; y < height; y += 54) { ctx.fillRect(10, y, 12, 23); ctx.fillRect(778, y, 12, 23); }
-    line(52, 124, 748, 124, .34);
-  } else if (kind === 'poem') {
-    ctx.fillStyle = accent; ctx.globalAlpha = .12; ctx.font = '130px Georgia, serif'; ctx.fillText('“', 39, 46); ctx.globalAlpha = 1;
-    line(32, 30, 32, height - 30, .30); line(768, 30, 768, height - 30, .30);
-  } else if (kind === 'sunset') {
-    ctx.fillStyle = accent; ctx.globalAlpha = .13; ctx.beginPath(); ctx.arc(738, 45, 94, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-    for (let i = 0; i < 4; i++) line(625, 41 + i * 11, 775, 41 + i * 11, .19);
-    line(p.pad, 128, 800 - p.pad, 128, .2);
+export function prepareShare(ctx, s, content, people, family) {
+  const g = shareGeometry(s), speaker = people.find(p => p.id === content.personId) ?? people.find(p => p.original === content.name && p.role === content.role);
+  const body = privateTokens(content.text, people, s.bodyPrivacy, content.marks);
+  // 标题和署名永远遵守人物策略；正文是否处理由独立开关控制。
+  const metaPeople=people.map(p => (p.role==='user'?!s.showUserName:!s.showCharName)?{...p,mode:'hidden'}:p);
+  const nameVisible = content.role === 'user' ? s.showUserName : s.showCharName;
+  if(!nameVisible&&content.name&&!metaPeople.some(p=>p.original===content.name))metaPeople.push({original:content.name,mode:'hidden',aliases:'',role:content.role});
+  const title = s.showTitle ? privateTokens(s.title || content.title, metaPeople, true) : [];
+  let name = nameVisible ? privateHeader(speaker, people) : [];
+  const labelKey=tokens=>tokens.map(t=>t.mask?`[anonymous:${t.mask.index}]`:t.value).join('');
+  if(name.length && title.length && labelKey(name)===labelKey(title))name=[];
+  const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
+  const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.45, letter: 1, paragraph: 0 }, g.titleFont, g.titleSize, 0) : [];
+  const metadata = [s.showChapter && s.layout!=='journal' ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
+  const metaTokens = privateTokens(metadata, metaPeople, true);
+  const metaY = titleLines.length ? g.titleY + titleLines.length * g.titleSize * 1.45 + 14 : g.titleY;
+  const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
+  const metaLines = metaTokens.length ? wrapShareTokens(ctx,metaTokens,g.width,{...s,letter:0,paragraph:0},family,16,0) : [];
+  const nameY = metaY + metaLines.length * 24 + (metaLines.length ? 8 : 0);
+  const nameLines = name.length ? wrapShareTokens(ctx,name,g.width-(hasAvatar?40:0),{...s,letter:0,paragraph:0},family,18,0) : [];
+  const headerEnd = nameY + Math.max(nameLines.length*27,hasAvatar?32:0) + (name.length||hasAvatar?12:0);
+  const top = Math.max(headerEnd + g.gap, s.layout === 'cinema' ? s.marginY + 304 : 0);
+  const lines = wrapShareTokens(ctx, body, g.width, s, family);
+  const scale = s.quality >= 1.5 ? 2 : 1;
+  const safeHeight = Math.floor(Math.min(4096 / scale, 8_000_000 / (800 * scale * scale)));
+  const total = lines.reduce((n, line) => n + line.advance, 0);
+  const desired = s.ratio === 'square' ? 800 : s.ratio === 'poster' ? Math.round(800 * 16 / 9) : 1067;
+  const footerX=s.layout==='journal'?g.x:s.marginX;
+  const footerWidth=800-footerX-s.marginX-(s.showPage?82:0)-(s.layout==='landscape'?65:0);
+  const creditLines=credit.length?wrapShareTokens(ctx,credit,footerWidth,{...s,letter:0,paragraph:0},family,13,0).length:0;
+  const footerExtra=Math.max(0,creditLines-1)*19.5;
+  const footerSpace = g.footer + s.marginY / 2 + footerExtra;
+  const overflow = s.ratio === 'long' && top + total + footerSpace > safeHeight;
+  const height = s.ratio === 'long' && !overflow ? Math.max(650, Math.ceil(top + total + footerSpace)) : desired;
+  const capacity = height - top - footerSpace;
+  if (capacity < s.size * s.leading) throw new Error('标题或页边距占用过多，请减小留白、缩短标题或使用较长比例。');
+  const pages = []; let page = [], y = 0;
+  for (const line of lines) {
+    const inkHeight = s.size * s.leading;
+    if (page.length && y + inkHeight > capacity) { pages.push(page); page = []; y = 0; }
+    page.push({ ...line, y: top + y }); y += line.advance;
+  }
+  if (page.length) pages.push(page);
+  return { s, g, pages, height, top, family, titleLines, metaTokens, metaY, name, nameY, credit, speaker, hasAvatar, content, overflow, footerExtra, findings: privacyFindings([body, title, name, metaTokens, credit], people) };
+}
+function roundShareRect(ctx, x, y, w, h, r = 0) {
+  ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill();
+}
+function sharePhoto(ctx, image, x, y, width, height, fit, posX, posY) {
+  const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, width, height); ctx.clip();
+  if (fit === 'tile') {
+    const size = Math.min(1, 800 / iw), tw = iw * size, th = ih * size;
+    const ox = (posX / 100 * tw) % tw, oy = (posY / 100 * th) % th;
+    for (let yy = y - th + oy; yy < y + height; yy += th) for (let xx = x - tw + ox; xx < x + width; xx += tw) ctx.drawImage(image, xx, yy, tw, th);
+  } else {
+    const scale = fit === 'contain' ? Math.min(width / iw, height / ih) : Math.max(width / iw, height / ih);
+    const w = iw * scale, h = ih * scale;
+    ctx.drawImage(image, x + (width - w) * posX / 100, y + (height - h) * posY / 100, w, h);
+  }
+  ctx.restore();
+}
+export function drawShareBackground(ctx, s, height, image) {
+  ctx.fillStyle = s.paper; ctx.fillRect(0, 0, 800, height);
+  if (image) {
+    ctx.save(); ctx.globalAlpha = s.bgOpacity * (1 - s.fade); ctx.filter = `blur(${s.blur}px)`;
+    sharePhoto(ctx, image, 0, 0, 800, height, s.fit, s.posX, s.posY); ctx.restore();
+  }
+  ctx.save(); ctx.fillStyle = s.overlay; ctx.globalAlpha = image ? s.overlayOpacity : 0; ctx.fillRect(0,0,800,height); ctx.restore();
+}
+function shareRule(ctx, x, y, width, color, alpha = .28) {
+  ctx.save(); ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+width,y); ctx.stroke(); ctx.restore();
+}
+function shareMountains(ctx, y, color) {
+  for (let layer = 0; layer < 3; layer++) {
+    ctx.save(); ctx.globalAlpha = .035 + layer * .022; ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(0,y+60);
+    for (let x=0; x<=800; x+=10) ctx.lineTo(x, y - Math.sin(x/135 + layer*1.9)*31 - Math.sin(x/57+layer)*12 + layer*24);
+    ctx.lineTo(800,y+100); ctx.lineTo(0,y+100); ctx.fill(); ctx.restore();
   }
 }
-function drawShareUnderline(ctx, x, y, width, wave) {
-  ctx.beginPath();
-  if (wave) for (let at = 0; at <= width; at += 1.5) { const yy = y + Math.sin(at / 3.2) * 2.2; if (at === 0) ctx.moveTo(x, yy); else ctx.lineTo(x + at, yy); }
-  else { ctx.moveTo(x, y); ctx.lineTo(x + width, y); }
-  ctx.stroke();
-}
-export function renderShareImage(canvas, options) {
-  const { profile: p, lines, text, marks, family, title, chapter, excerpt, page, count, layout, includeMarks, lineStyle } = options;
-  const height = Math.max(560, p.top + Math.max(1, lines.length) * p.leading + p.bottom);
-  // 控制单次画布内存；整章仍是一张图，极长内容等比例缩小，绝不截掉正文。
-  const scale = Math.min(1, 15000 / height, Math.sqrt(10_000_000 / (800 * height)));
-  canvas.width = Math.max(1, Math.round(800 * scale)); canvas.height = Math.max(1, Math.ceil(height * scale));
-  const ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.textBaseline = 'top';
-  shareBackdrop(ctx, p, height);
-  ctx.fillStyle = p.ink; ctx.font = `500 25px ${p.font ?? 'system-ui'}`; ctx.fillText(title.slice(0, 40), p.pad, 56, 800 - p.pad * 2);
-  ctx.globalAlpha = .58; ctx.font = '17px system-ui'; ctx.fillText(`第 ${chapter} 章 · ${excerpt ? '文字摘录' : '故事片段'}`, p.pad, 99); ctx.globalAlpha = 1;
-  ctx.font = `${p.size}px ${family}`;
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index], y = p.top + index * p.leading;
-    ctx.fillStyle = p.ink; ctx.fillText(line.text, p.pad, y);
-    if (includeMarks) for (const mark of marks) {
-      const a = Math.max(mark.start, line.start), b = Math.min(mark.end, line.end); if (b <= a) continue;
-      const x = p.pad + ctx.measureText(text.slice(line.start, a)).width, width = ctx.measureText(text.slice(a, b)).width;
-      ctx.strokeStyle = p.accent; ctx.lineWidth = 1.6;
-      drawShareUnderline(ctx, x, y + p.size + 7, width, lineStyle === 'wavy' || lineStyle === 'original' && mark.style === 'wavy');
+function shareOrnaments(ctx, model, resources) {
+  const { s, g, height, top } = model;
+  const footerHeight=height-model.footerExtra;
+  ctx.save();
+  if (s.layout === 'paper') {
+    ctx.fillStyle = s.ink; ctx.globalAlpha = .025;
+    for (let y=20;y<height;y+=11) for(let x=20+(y%31);x<800;x+=43) ctx.fillRect(x,y,.8,.8);
+    ctx.globalAlpha = 1;
+    shareRule(ctx, 366, s.marginY, 68, s.accent, .45);
+    shareRule(ctx,g.x,footerHeight-69,g.width,s.accent,.2);
+  } else if (s.layout === 'letter') {
+    ctx.save();ctx.fillStyle=s.paper;ctx.globalAlpha=.38;ctx.shadowColor='rgba(50,40,25,.1)';ctx.shadowBlur=10;ctx.shadowOffsetY=3;ctx.fillRect(38,26,724,height-58);ctx.restore();
+    shareRule(ctx,31,height-25,738,s.ink,.12); shareRule(ctx,25,height-31,740,s.ink,.08);
+    ctx.save();ctx.strokeStyle=s.ink;ctx.globalAlpha=.08;ctx.beginPath();ctx.moveTo(769,25);ctx.lineTo(769,height-25);ctx.stroke();ctx.restore();
+    shareRule(ctx,g.x,s.marginY+18,92,s.accent,.45);
+    shareRule(ctx,g.x,footerHeight-99,80,s.accent,.28);
+
+  } else if (s.layout === 'journal') {
+    ctx.fillStyle=s.accent; ctx.font='96px Georgia, serif';
+    const chapterLabel=String(model.content.chapter).padStart(2,'0'),chapterWidth=ctx.measureText(chapterLabel).width;
+    ctx.font=`${96*Math.min(1,120/Math.max(1,chapterWidth))}px Georgia,serif`;
+    if(s.showChapter) ctx.fillText(String(model.content.chapter).padStart(2,'0'),s.marginX,s.marginY+27);
+    shareRule(ctx,s.marginX,s.marginY-4,800-2*s.marginX,s.ink,.6);
+    ctx.save(); ctx.translate(s.marginX-14,top+8); ctx.rotate(-Math.PI/2); ctx.fillStyle=s.accent; ctx.font='12px system-ui'; if(s.showCredit)ctx.fillText('L I T E R A R Y   N O T E S',-206,0);ctx.restore();
+    shareRule(ctx,g.x,footerHeight-70,g.width,s.ink,.5);
+  } else if (s.layout === 'cinema') {
+    const band = model.top - 38;
+    ctx.fillStyle=shareCinemaColor(s); ctx.fillRect(0,0,800,band);
+    if(resources.background || resources.scene) {
+      ctx.save();ctx.globalAlpha=.86;sharePhoto(ctx,resources.background || resources.scene,0,0,800,band,'cover',s.posX,resources.background?s.posY:82);ctx.fillStyle=shareCinemaColor(s);ctx.globalAlpha=.65;ctx.fillRect(0,0,800,band);ctx.restore();
     }
+    ctx.save();ctx.globalAlpha=.18;ctx.fillStyle=s.paper;ctx.fillRect(s.marginX,s.marginY,36,2);ctx.restore();
+    shareRule(ctx,g.x,footerHeight-74,64,s.accent,.6);
+  } else if (s.layout === 'landscape') {
+    if(resources.scene){
+      const sceneY=Math.max(model.top+100,height-365);ctx.save();ctx.globalAlpha=.28;sharePhoto(ctx,resources.scene,0,sceneY,800,height-sceneY,'cover',50,90);ctx.restore();
+    }else shareMountains(ctx,footerHeight-210,s.ink);
+    ctx.fillStyle='#aa5142'; ctx.globalAlpha=.82;roundShareRect(ctx,800-s.marginX-54,footerHeight-123,40,44,2);ctx.globalAlpha=1;
+    ctx.font=`17px ${SHARE_FONTS.kai}`;ctx.fillStyle='#fff3df';ctx.fillText('留',800-s.marginX-43,footerHeight-117);ctx.fillText('白',800-s.marginX-43,footerHeight-97);
+    ctx.strokeStyle=s.accent;ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(33,footerHeight-38);ctx.quadraticCurveTo(51,footerHeight-105,37,footerHeight-166);ctx.stroke();
+    for(let i=0;i<6;i++){ctx.save();ctx.translate(39+i%2*7,footerHeight-70-i*16);ctx.rotate(i%2 ? -.6 : .7);ctx.globalAlpha=.16;ctx.fillStyle=s.accent;ctx.beginPath();ctx.ellipse(0,0,25,3,0,0,Math.PI*2);ctx.fill();ctx.restore();}
+  } else if (s.layout === 'notebook') {
+    ctx.save();ctx.strokeStyle=s.accent;ctx.globalAlpha=.11;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(g.x-19,s.marginY+15);ctx.lineTo(g.x-19,footerHeight-62);ctx.stroke();ctx.restore();
+    ctx.save();ctx.translate(s.marginX+48,40);ctx.rotate(-.08);ctx.fillStyle=s.accent;ctx.globalAlpha=.12;ctx.fillRect(-32,0,108,18);ctx.restore();
+    for(const line of model.pages[model.renderPage??0]??[]) shareRule(ctx,g.x-5,line.y+s.size+12,g.width+10,s.accent,.11);
+    shareRule(ctx,g.x,footerHeight-72,35,s.accent,.28);
   }
-  ctx.globalAlpha = .28; ctx.strokeStyle = p.accent; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.pad, height - 67); ctx.lineTo(800 - p.pad, height - 67); ctx.stroke();
-  ctx.globalAlpha = .62; ctx.fillStyle = p.ink; ctx.font = '14px system-ui'; ctx.fillText('SELENE · 故事摘记', p.pad, height - 43);
-  ctx.textAlign = 'right'; ctx.fillText(layout === 'long' ? '一章一笺' : `${page + 1} / ${count}`, 800 - p.pad, height - 43); ctx.globalAlpha = 1;
-  return { scale, height, width: canvas.width, outputHeight: canvas.height };
+  ctx.restore();
+}
+export function drawShareMask(ctx, token, x, y, size, s) {
+  const mask = token.mask, width = token.width || size*s.maskWidth, h = size*.86;
+  const color = s.maskColorMode === 'person' ? mask.color : s.maskColorMode === 'manual' ? s.maskColor : s.accent;
+  ctx.save();ctx.fillStyle=color;
+  // 从未绘制真实姓名；模糊的是随机纹理和无字底块。
+  if(s.maskStyle==='blur') {
+    ctx.globalAlpha=.58;ctx.filter=`blur(${s.maskBlur}px)`;roundShareRect(ctx,x+3,y+3,width-6,h,s.maskRadius);ctx.filter='none';ctx.globalAlpha=.22;roundShareRect(ctx,x,y+2,width,h,s.maskRadius);
+  } else if(s.maskStyle==='ink') {
+    ctx.globalAlpha=.84;
+    for(let i=0;i<5;i++){ctx.save();ctx.translate(x+width/2,y+size*.48+i*.8);ctx.rotate((i-2)*.018);roundShareRect(ctx,-width/2,-h/2+i*1.3,width,h/2+9,4);ctx.restore();}
+  } else {ctx.globalAlpha=s.maskStyle==='theme'?.7:1;roundShareRect(ctx,x,y+2,width,h,s.maskRadius);}
+  ctx.filter='none';ctx.globalAlpha=1;ctx.fillStyle=readable('#ffffff',color);ctx.font=`${Math.max(11,size*.42)}px system-ui`;ctx.textAlign='center';
+  ctx.fillText(String(mask.index+1).padStart(2,'0'),x+width/2,y+size*.3);ctx.restore();
+}
+function shareUnderline(ctx,x,y,width,style,color,size) {
+  ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=Math.max(1.5,size/17);
+  if(style==='highlight'){ctx.globalAlpha=.23;roundShareRect(ctx,x,y-size*.57,width,size*.72,3);}
+  else {ctx.beginPath();if(style==='wavy')for(let at=0;at<=width;at+=1){const yy=y+Math.sin((x+at)/3.4)*2.2;if(!at)ctx.moveTo(x,yy);else ctx.lineTo(x+at,yy);}else{ctx.moveTo(x,y);ctx.lineTo(x+width,y);}ctx.stroke();}ctx.restore();
+}
+export function drawShareLine(ctx,line,x,y,s,family,size=s.size,align=s.align,width=line.width,ink=s.ink) {
+  const used=line.width || line.tokens.reduce((n,t)=>n+t.width,0), remaining=width-used;
+  const justify=align==='justify' && !line.paragraph && line.tokens.length>1 ? Math.max(0,remaining)/(line.tokens.length-1) : 0;
+  let xx=x+(line.indent||0)+(align==='center'?Math.max(0,remaining)/2:align==='right'?Math.max(0,remaining):0);
+  ctx.font=`${size}px ${family}`;ctx.textBaseline='top';ctx.textAlign='left';ctx.fillStyle=ink;
+  for(const token of line.tokens){
+    const mark=s.lineStyle==='none'?null:s.lineStyle==='original'?token.mark:token.mark?s.lineStyle:null;
+    if(mark==='highlight')shareUnderline(ctx,xx,y+size+5,token.width+justify,mark,s.lineColor,size);
+    if(token.mask)drawShareMask(ctx,token,xx,y,size,s);else{ctx.font=`${size}px ${family}`;ctx.fillStyle=ink;ctx.fillText(token.value,xx,y);}
+    if(mark&&mark!=='highlight')shareUnderline(ctx,xx,y+size+6,token.width+justify,mark,s.lineColor,size);
+    xx+=token.width+justify;
+  }
+}
+export function renderShareImage(canvas, model, page = 0, resources = {}, scale = 1) {
+  const {s,g,height,family}=model;
+  if(800*height*scale*scale>8_000_000 || height*scale>4096)throw new Error('图片超过设备安全尺寸，请使用分页图。');
+  canvas.width=Math.round(800*scale);canvas.height=Math.round(height*scale);
+  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.textBaseline='top';
+  drawShareBackground(ctx,s,height,resources.background);shareOrnaments(ctx,{...model,renderPage:page},resources);
+  const titleInk=s.layout==='cinema'?readable(s.paper,shareCinemaColor(s)):readable(s.ink,s.paper);
+  for(let i=0;i<model.titleLines.length;i++){
+    const line=model.titleLines[i], x=g.titleAlign==='center'?g.titleX-g.titleWidth/2:g.titleX;
+    drawShareLine(ctx,line,x,g.titleY+i*g.titleSize*1.45,{...s,lineStyle:'none',ink:titleInk},g.titleFont,g.titleSize,g.titleAlign,g.titleWidth,titleInk);
+  }
+  const drawSmall=(tokens,x,y,size=17,color=s.ink,width=g.width,align='left')=>{
+    const lines=wrapShareTokens(ctx,tokens,width,{...s,letter:0,paragraph:0},family,size,0);
+    for(let i=0;i<lines.length;i++)drawShareLine(ctx,lines[i],x,y+i*size*1.5,{...s,lineStyle:'none'},family,size,align,width,color);
+  };
+  const metaX=s.layout==='journal'?g.titleX:g.x;
+  drawSmall(model.metaTokens,metaX,model.metaY,14,titleInk,s.layout==='journal'?g.titleWidth:g.width,s.layout==='paper'?'center':'left');
+  let nameX=g.x;
+  if(model.hasAvatar && resources.avatar){ctx.save();ctx.beginPath();ctx.arc(g.x+14,model.nameY+14,14,0,Math.PI*2);ctx.clip();ctx.drawImage(resources.avatar,g.x,model.nameY,28,28);ctx.restore();nameX+=40;}
+  drawSmall(model.name,nameX,model.nameY+4,16,titleInk,g.width-(nameX-g.x),s.layout==='paper'&&!model.hasAvatar?'center':'left');
+  const bodyInk=readable(s.ink,s.paper);
+  for(const line of model.pages[page] ?? [])drawShareLine(ctx,line,g.x,line.y,s,family,s.size,s.align,g.width,bodyInk);
+  const footerY=height-(s.layout==='letter'?75:s.layout==='landscape'?64:45)-model.footerExtra;
+  const footerX=s.layout==='journal'?g.x:s.marginX;
+  const footerWidth=800-footerX-s.marginX-(s.showPage?82:0)-(s.layout==='landscape'?65:0);
+  if(s.layout==='notebook')ctx.save();
+  if(s.layout==='notebook'){ctx.translate(0,footerY);ctx.rotate(-.012);}
+  drawSmall(model.credit,footerX,s.layout==='notebook'?0:footerY,13,s.accent,footerWidth,s.layout==='letter'?'right':s.layout==='paper'?'center':'left');
+  if(s.layout==='notebook')ctx.restore();
+  if(s.showPage){ctx.font='13px system-ui';ctx.fillStyle=bodyInk;ctx.textAlign='right';ctx.fillText(`${page+1} / ${model.pages.length}`,800-s.marginX,s.layout==='notebook'?s.marginY+44:footerY);ctx.textAlign='left';}
+  return {width:canvas.width,height:canvas.height};
 }
