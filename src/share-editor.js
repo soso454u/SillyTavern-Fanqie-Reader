@@ -9,6 +9,16 @@ import { SHARE_LAYOUTS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSna
 import { sharePeople } from './share-privacy.js';
 import { SHARE_FONTS, prepareShare, renderShareImage } from './share.js';
 
+const THUMB_PALETTES = {
+  cinema: { paper: '#202928', ink: '#e5e2d5', accent: '#b8aa88' },
+  folio: { paper: '#f8f5ee', ink: '#2c2824', accent: '#8b6a4f' },
+  broadsheet: { paper: '#f4f1ea', ink: '#1f1f1d', accent: '#8f3d2e' },
+  gallery: { paper: '#f7f7f5', ink: '#1d2022', accent: '#3d5a6c' },
+  nocturne: { paper: '#15181e', ink: '#e8e2d5', accent: '#c9ae7e' },
+  letterpress: { paper: '#f8f5ee', ink: '#2c3531', accent: '#4f7a6c' },
+  songscroll: { paper: '#f6f0e2', ink: '#2e261f', accent: '#a63d2e' },
+};
+
 export function openShareEditor(annotations, useSelection = false) {
   const reader = annotations.reader, selected = annotations.selection ? { ...annotations.selection } : null;
   const messages = [...reader.chat.querySelectorAll(':scope > .mes[mesid]')];
@@ -37,14 +47,15 @@ export function openShareEditor(annotations, useSelection = false) {
   const panels = {}, controls = new Map();
   const canvas = make('canvas', { 'aria-label': '最终分享图片预览' });
   const preview = make('div', { class: 'fq-share-preview', tabindex: '0', 'aria-label': '图片预览，可上下滚动' }, [canvas]);
-  const status = make('p', { class: 'fq-share-note', role: 'status', 'aria-live': 'polite' });
+  const status = make('p', { class: 'fq-share-note fq-share-status', role: 'status', 'aria-live': 'polite' });
   const counter = make('span', { class: 'fq-share-counter' });
-  const lastOutput = make('a', { text: '打开 PNG · 手机可长按保存', hidden: '', target: '_blank', rel: 'noopener' });
+  const dims = make('span', { class: 'fq-share-dims' });
+  const lastOutput = make('a', { class: 'fq-share-open-link', text: '打开 PNG', hidden: '', target: '_blank', rel: 'noopener' });
   let previewZoom=false;
-  const zoom=btn('放大细看',()=>{previewZoom=!previewZoom;preview.dataset.fit=previewZoom?'width':'page';zoom.textContent=previewZoom?'查看整页':'放大细看';});
+  const zoom=btn('放大',()=>{previewZoom=!previewZoom;preview.dataset.fit=previewZoom?'width':'page';zoom.textContent=previewZoom?'整页':'放大';zoom.setAttribute('aria-pressed',String(previewZoom));},{class:'fq-share-zoom','aria-pressed':'false'});
   preview.dataset.fit='page';
   const previous = btn('‹', () => changePage(-1), { 'aria-label': '上一张' }), next = btn('›', () => changePage(1), { 'aria-label': '下一张' });
-  const source = make('select', { 'aria-label': '分享范围' }, [['chapter','整章 / 当前消息'], ...(selected ? [['selection','选中的文字']] : [])].map(([value,text]) => make('option',{value,text})));
+  const source = make('select', { 'aria-label': '分享范围' }, [['chapter','整章'], ...(selected ? [['selection','选中文字']] : [])].map(([value,text]) => make('option',{value,text})));
   source.value = useSelection && selected ? 'selection' : 'chapter';
   const chapter = make('select', { 'aria-label': '分享章节' }, messages.map(m => make('option', { value: m.getAttribute('mesid'), text: `第 ${m.getAttribute('mesid')} 章 · ${m.getAttribute('is_user') === 'true' ? 'User' : '角色'}` })));
   chapter.value = String(useSelection && selected ? selected.id : (reader.pager.active() ? reader.pager.current()?.node.getAttribute('mesid') : reader.anchor(.5)?.id) ?? messages.at(-1).getAttribute('mesid'));
@@ -62,12 +73,29 @@ export function openShareEditor(annotations, useSelection = false) {
     const list=[...tabs.children], at=list.indexOf(document.activeElement), target=list[(at+(event.key==='ArrowRight'?1:-1)+list.length)%list.length];target.click();target.focus();
   },{signal});
   const save = btn('保存图片', exportPNG, { class:'fq-share-primary' });
-  const saveTemplate = btn('存为模板', () => { activate('favorites'); templateName.focus(); });
-  const dialog = annotations.dialog = make('dialog', { id:'fq-share-dialog', tabindex:'-1', 'aria-label':'把故事带走 · 分享编辑器' }, [
-    make('header',{class:'fq-share-heading'},[make('div',{},[make('span',{class:'fq-share-eyebrow',text:'书籍模式 · 分享编辑器'}),make('strong',{text:'把故事带走'})]),btn('×',()=>dialog.close(),{class:'fq-share-close','aria-label':'关闭分享编辑器'})]),
-    make('div',{class:'fq-share-source'},[make('label',{},[make('span',{text:'分享范围'}),source]),make('label',{},[make('span',{text:'章节'}),chapter])]),
-    make('div',{class:'fq-share-workspace'},[make('div',{class:'fq-share-settings'},[tabs,editor]),make('div',{class:'fq-share-stage'},[make('div',{class:'fq-share-stage-heading'},[make('span',{text:'图片预览'}),zoom]),preview,make('div',{class:'fq-share-pagination'},[previous,counter,next]),status,lastOutput])]),
-    make('footer',{class:'fq-share-footer'},[saveTemplate,save]),
+  const saveTemplate = btn('存为模板', () => { activate('favorites'); templateName.focus(); }, { class:'fq-share-ghost' });
+  const dialog = annotations.dialog = make('dialog', { id:'fq-share-dialog', tabindex:'-1', 'aria-label':'分享图编辑器' }, [
+    make('header',{class:'fq-share-heading'},[
+      make('strong',{text:'分享图'}),
+      make('div',{class:'fq-share-source'},[source,chapter]),
+      btn('×',()=>dialog.close(),{class:'fq-share-close','aria-label':'关闭分享编辑器'}),
+    ]),
+    make('div',{class:'fq-share-workspace'},[
+      make('div',{class:'fq-share-settings'},[tabs,editor]),
+      make('div',{class:'fq-share-stage'},[
+        preview,
+        make('div',{class:'fq-share-stage-bar'},[
+          make('div',{class:'fq-share-pagination'},[previous,counter,next]),
+          dims,
+          zoom,
+        ]),
+        status,
+      ]),
+    ]),
+    make('footer',{class:'fq-share-footer'},[
+      make('div',{class:'fq-share-footer-left'},[saveTemplate,lastOutput]),
+      save,
+    ]),
   ]);
   function listen(node, type, fn) { node.addEventListener(type, fn, {signal}); }
   function field(parent, key, label, kind = 'text', choices) {
@@ -86,65 +114,69 @@ export function openShareEditor(annotations, useSelection = false) {
     });return input;
   }
   function advanced(parent, label) { const inner=make('div',{class:'fq-share-advanced-body'});parent.append(make('details',{class:'fq-share-disclosure'},[make('summary',{},[make('span',{text:label})]),inner]));return inner; }
-  function group(parent,title,description=''){const node=make('div',{class:'fq-share-group'},[make('h3',{text:title}),...(description?[note(description)]:[])]);parent.append(node);return node;}
+  function group(parent,title,description=''){const node=make('div',{class:'fq-share-group'},[...(title?[make('h3',{text:title})]:[]),...(description?[note(description)]:[])]);parent.append(node);return node;}
   function segments(parent,key,label,choices,figures=false){const row=make('div',{class:'fq-share-segment-field'},[make('span',{text:label})]);const list=make('div',{class:`fq-share-segments${figures?' fq-share-ratios':''}`,role:'radiogroup','aria-label':label});for(const [value,text,ratio] of choices){const choice=btn('',()=>{settings[key]=typeof SHARE_DEFAULTS[key]==='number'?Number(value):value;sync();schedule();},{role:'radio','aria-checked':String(String(settings[key])===String(value)),'data-segment-key':key,'data-segment-value':String(value)});if(figures)choice.append(make('i',{style:`--fq-ratio:${ratio}`,'aria-hidden':'true'}));choice.append(make('span',{text}));list.append(choice);}row.append(list);parent.append(row);return row;}
-  panels.layout.append(make('div',{class:'fq-share-intro'},[make('h3',{text:'挑选一页的气质'}),note('六种构图，留住同一段故事。')]));
+
+  // 版式：12 款模板缩略图网格 + 画幅与清晰度
   const thumbnailModels=new Map();
   const layoutGrid = make('div',{class:'fq-share-layout-grid'}); panels.layout.append(layoutGrid);
-  const sample = {text:'风从山谷来，穿过书页的留白。\n\n我们把平凡的一天写成故事，等岁月慢慢回信。',title:'把时光写成故事',chapter:'07',marks:[{start:0,end:7,style:'wavy'}],name:'',role:'char',time:''};
+  const sample = {text:'风从山谷来，穿过书页的留白。\n\n我们把平凡的一天写成故事，等岁月慢慢回信。',title:'山谷来信',chapter:'07',marks:[{start:0,end:7,style:'wavy'}],name:'',role:'char',time:''};
   for(const [key,label] of Object.entries(SHARE_LAYOUTS)) {
     const thumbnail=make('canvas',{'aria-hidden':'true'});
-    const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',size:30,...(key==='cinema'?{paper:'#202928',ink:'#e5e2d5',accent:'#b8aa88'}:{})});
+    const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',size:30,...(THUMB_PALETTES[key]||{})});
     const smallModel=prepareShare(thumbnail.getContext('2d'),sampleSettings,sample,[],SHARE_FONTS.song);
-    renderShareImage(thumbnail,smallModel,0,{},.2);thumbnailModels.set(key,{canvas:thumbnail,model:smallModel});
-    const card=btn('',()=>{settings.layout=key;schedule();sync();},{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});card.append(thumbnail,make('span',{text:label}),make('small',{text:({paper:'小说内页',letter:'私人信笺',journal:'独立杂志',cinema:'光影独白',landscape:'淡墨宣纸',notebook:'随手摘抄'})[key]}));layoutGrid.append(card);
+    renderShareImage(thumbnail,smallModel,0,{},.18);thumbnailModels.set(key,{canvas:thumbnail,model:smallModel});
+    const card=btn('',()=>{settings.layout=key;schedule();sync();},{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
+    card.append(make('span',{class:'fq-share-thumb-wrap'},[thumbnail]),make('span',{class:'fq-share-thumb-name',text:label}));
+    layoutGrid.append(card);
   }
-  const formatGroup=group(panels.layout,'画幅与清晰度');
-  segments(formatGroup,'ratio','图片比例',[['square','方图','1'],['portrait','3:4','3 / 4'],['poster','9:16','9 / 16'],['long','长图','1 / 2'],['pages','分页','3 / 4']],true);
-  segments(formatGroup,'quality','PNG 清晰度',[[1,'普通 · 800 px'],[2,'高清 · 1600 px']]);
-  panels.appearance.append(make('div',{class:'fq-share-intro'},[make('h3',{text:'颜色与纸感'}),note('为这页文字，选一层安静的底色。')]));
+  const formatGroup=group(panels.layout,'');
+  segments(formatGroup,'ratio','画幅',[['square','方图','1'],['portrait','3:4','3 / 4'],['poster','9:16','9 / 16'],['long','长图','1 / 2'],['pages','分页','3 / 4']],true);
+  segments(formatGroup,'quality','清晰度',[[1,'标准 800px'],[2,'高清 1600px']]);
+
+  // 外观：配色、自定义四色与背景
   const palettes=make('div',{class:'fq-share-palettes','aria-label':'配色'});panels.appearance.append(palettes);
   for(const [key,[label,paper,ink,accent]] of Object.entries(SHARE_PALETTES))palettes.append(btn(label,()=>{Object.assign(settings,{palette:key,paper,ink,accent,lineColor:accent,overlay:paper});sync();schedule();},{style:`--fq-share-swatch:${paper}`,'data-share-palette':key,'aria-pressed':String(settings.palette===key)}));
   const colorGrid=make('div',{class:'fq-share-color-grid'});panels.appearance.append(colorGrid);
-  for(const [key,label] of [['paper','背景色'],['ink','正文字色'],['accent','强调色'],['lineColor','划线颜色']])field(colorGrid,key,label,'color');
+  for(const [key,label] of [['paper','底色'],['ink','文字'],['accent','强调'],['lineColor','划线']])field(colorGrid,key,label,'color');
   const bgOptions=[['none','纯色背景'],['paper','原色纸张'],['bamboo','疏影竹墨'],['mountain','远山烟雨'],['linen','亚麻纸纹'],['night','墨色夜读']];
-  const background=field(panels.appearance,'background','背景图片','select',bgOptions);
+  const background=field(panels.appearance,'background','背景图','select',bgOptions);
   const upload=make('input',{type:'file',accept:'image/png,image/jpeg,image/webp',hidden:''});
   panels.appearance.append(make('div',{class:'fq-share-actions'},[btn('上传背景',()=>upload.click()),btn('酒馆图库',loadNativeGallery),upload]));
   const nativeGallery=make('div',{class:'fq-share-native-gallery',hidden:''});panels.appearance.append(nativeGallery);
   listen(upload,'change',async()=>{
     if(!upload.files?.[0])return;
-    try {status.textContent='正在处理并保存背景…';const file=upload.files[0],prepared=await prepareImage(file);if(closed)return;prepared.name=file.name;const id=await imageStore('put',prepared);if(closed)return;await loadLibraryImages();settings.background=id;sync();schedule();}catch(error){status.textContent=error.message;}finally{upload.value='';}
+    try {status.textContent='正在处理背景…';const file=upload.files[0],prepared=await prepareImage(file);if(closed)return;prepared.name=file.name;const id=await imageStore('put',prepared);if(closed)return;await loadLibraryImages();settings.background=id;sync();schedule();}catch(error){status.textContent=error.message;}finally{upload.value='';}
   });
-  field(panels.appearance,'fit','背景适配','select',[['cover','填充 · 保持比例'],['contain','适应 · 完整图片'],['tile','平铺纹理']]);
+  field(panels.appearance,'fit','适配方式','select',[['cover','填充 · 保持比例'],['contain','适应 · 完整图片'],['tile','平铺纹理']]);
   const bgAdvanced=advanced(panels.appearance,'背景位置与遮罩');
-  for(const [key,label,min,max,step] of [['posX','水平位置',0,100,1],['posY','垂直位置',0,100,1],['bgOpacity','背景不透明度',0,1,.01],['fade','背景淡化',0,1,.01],['blur','背景模糊',0,20,1],['overlayOpacity','遮罩不透明度',0,1,.01]])field(bgAdvanced,key,label,'range',{min,max,step});
-  field(bgAdvanced,'overlay','遮罩颜色','color');panels.appearance.append(note('图片、遮罩与文字分别绘制。颜色过浅时自动提升文字对比度。'));
-  panels.typography.append(make('div',{class:'fq-share-intro'},[make('h3',{text:'让文字舒展一点'}),note('只改变分享图片，保留阅读页的设置。')]));
-  const font=field(panels.typography,'font','分享字体','select',[['song','宋体'],['hei','黑体'],['kai','楷体'],['system','系统字体'],['reading','跟随当前阅读字体'],['uploaded','已上传自定义字体']]);
-  const fontSelect=field(panels.typography,'fontAsset','上传的字体','select',[]);
-  for(const [key,label,min,max,step] of [['size','字号',18,44,1],['leading','行距',1.3,2.6,.05],['paragraph','段落间距',0,2,.05]])field(panels.typography,key,label,'range',{min,max,step});
-  field(panels.typography,'lineStyle','划线样式','select',[['original','跟随原文'],['solid','直线'],['wavy','波浪线'],['highlight','荧光标记'],['none','不显示']]);
-  const typeAdvanced=advanced(panels.typography,'字距、缩进与页边距');
-  for(const [key,label,min,max,step] of [['letter','字距',0,6,.25],['indent','首行缩进（字符）',0,2,1],['marginX','左右页边距',36,140,2],['marginY','上下页边距',24,110,2]])field(typeAdvanced,key,label,'range',{min,max,step});
-  field(typeAdvanced,'align','正文对齐','select',[['left','左对齐'],['center','居中'],['justify','两端对齐']]);
+  for(const [key,label,min,max,step] of [['posX','水平位置',0,100,1],['posY','垂直位置',0,100,1],['bgOpacity','背景透明度',0,1,.01],['fade','背景淡化',0,1,.01],['blur','背景模糊',0,20,1],['overlayOpacity','遮罩透明度',0,1,.01]])field(bgAdvanced,key,label,'range',{min,max,step});
+  field(bgAdvanced,'overlay','遮罩颜色','color');
 
+  // 排版：字体、字号、间距与划线
+  const font=field(panels.typography,'font','字体','select',[['song','宋体'],['hei','黑体'],['kai','楷体'],['system','系统字体'],['reading','跟随阅读字体'],['uploaded','已上传字体']]);
+  const fontSelect=field(panels.typography,'fontAsset','已上传字体','select',[]);
+  for(const [key,label,min,max,step] of [['size','字号',18,44,1],['leading','行距',1.3,2.6,.05],['paragraph','段距',0,2,.05]])field(panels.typography,key,label,'range',{min,max,step});
+  field(panels.typography,'lineStyle','划线','select',[['original','跟随原文'],['solid','直线'],['wavy','波浪线'],['highlight','荧光标记'],['none','不显示']]);
+  const typeAdvanced=advanced(panels.typography,'字距、缩进与边距');
+  for(const [key,label,min,max,step] of [['letter','字距',0,6,.25],['indent','首行缩进',0,2,1],['marginX','左右边距',36,140,2],['marginY','上下边距',24,110,2]])field(typeAdvanced,key,label,'range',{min,max,step});
+  field(typeAdvanced,'align','对齐方式','select',[['left','左对齐'],['center','居中'],['justify','两端对齐']]);
+
+  // 内容：页上信息、落款与隐私
   const pageInfo=group(panels.content,'页上信息');
-  field(pageInfo,'title','标题','text',{maxlength:160,placeholder:'留空，跟随当前故事'});
+  field(pageInfo,'title','自定义标题','text',{maxlength:160,placeholder:'留空跟随当前故事'});
   const visible=make('div',{class:'fq-share-visibility'});pageInfo.append(visible);
-  for(const [key,label] of [['showTitle','显示标题'],['showChapter','章节号'],['showCharName','角色姓名'],['showUserName','我的姓名'],['showCharAvatar','角色头像'],['showUserAvatar','我的头像'],['showTime','消息时间'],['showPage','页码']])field(visible,key,label,'checkbox');
+  for(const [key,label] of [['showTitle','标题'],['showChapter','章节号'],['showCharName','角色名'],['showUserName','我的名'],['showCharAvatar','角色头像'],['showUserAvatar','我的头像'],['showTime','时间'],['showPage','页码']])field(visible,key,label,'checkbox');
   const signatureGroup=group(panels.content,'落款');
-  field(signatureGroup,'showCredit','留下署名','checkbox');
+  field(signatureGroup,'showCredit','显示署名','checkbox');
   field(signatureGroup,'signature','署名文字','text',{maxlength:160,placeholder:'留空使用默认署名'});
-  signatureGroup.append(note('关闭署名，即可导出无插件水印的图片。'));
   const privacyGroup=group(panels.content,'姓名与隐私');
-  field(privacyGroup,'bodyPrivacy','同时处理正文姓名','checkbox');
-  privacyGroup.append(note('默认保留原文。开启后，只在分享副本中替换。'));
+  field(privacyGroup,'bodyPrivacy','替换正文姓名','checkbox');
   const peopleArea=advanced(privacyGroup,'管理人物与称呼');
   const peopleCount=make('small',{class:'fq-share-count'});peopleArea.parentElement.querySelector('summary').append(peopleCount);
   peopleArea.append(make('div',{class:'fq-share-actions fq-share-person-actions'},[
-    btn('全部隐藏',()=>bulk('hidden')),btn('全部匿名',()=>bulk('anonymous')),btn('恢复原名',()=>bulk('original')),
-    btn('＋ 添加人物',()=>{if(people.length>=100){status.textContent='最多登记 100 位人物。';return;}people.push(cleanPerson({id:`npc:${crypto.randomUUID()}`,original:'',role:'npc',mode:'anonymous'}));renderPeople();schedule();}),
+    btn('全隐藏',()=>bulk('hidden')),btn('全匿名',()=>bulk('anonymous')),btn('复原',()=>bulk('original')),
+    btn('＋ 添加',()=>{if(people.length>=100){status.textContent='最多登记 100 位人物。';return;}people.push(cleanPerson({id:`npc:${crypto.randomUUID()}`,original:'',role:'npc',mode:'anonymous'}));renderPeople();schedule();}),
   ]));
   const peopleList=make('div',{class:'fq-share-people'});peopleArea.append(peopleList);
   const remember=make('input',{type:'checkbox'});remember.checked=keepPeople;remember.disabled=!privateKey;
@@ -152,28 +184,33 @@ export function openShareEditor(annotations, useSelection = false) {
   listen(remember,'change',()=>{keepPeople=remember.checked;try{if(!keepPeople)localStorage.removeItem(privateKey);else persistPeople();}catch{status.textContent='人物配置无法保存，请检查本地存储空间。';}});
   const mappingArea=advanced(peopleArea,'额外姓名映射');
   const rules=make('textarea',{'aria-label':'额外姓名替换规则',placeholder:'沈淮安 → 沈先生\n林清月 → 旅人',rows:3});
-  mappingArea.append(note('每行填写一条「原称呼 → 化名」。'),rules,btn('添加映射',()=>{
+  mappingArea.append(note('每行一条「原称呼 → 化名」。'),rules,btn('添加映射',()=>{
     for(const row of rules.value.split('\n')){const [original,custom]=row.split(/→|->/).map(v=>v.trim());if(original&&custom&&people.length<100)people.push(cleanPerson({original,custom,role:'npc',mode:'custom'}));}
     rules.value='';renderPeople();schedule();
   }));
-  const maskAdvanced=advanced(privacyGroup,'匿名遮挡的样式');
+  const maskAdvanced=advanced(privacyGroup,'匿名遮挡样式');
   field(maskAdvanced,'maskStyle','遮挡样式','select',[['blur','高斯模糊块'],['theme','主题色条'],['ink','墨迹遮挡'],['solid','实心遮挡']]);
-  field(maskAdvanced,'maskColorMode','遮挡配色','select',[['theme','跟随主题色'],['person','每位人物独立颜色'],['manual','手动指定颜色']]);
-  field(maskAdvanced,'maskColor','指定遮挡颜色','color');
-  for(const [key,label,min,max,step] of [['maskRadius','圆角',0,20,1],['maskBlur','模拟模糊程度',0,14,1],['maskWidth','统一宽度（字符）',2,7,.25]])field(maskAdvanced,key,label,'range',{min,max,step});
-  const templateName=make('input',{type:'text',maxlength:40,placeholder:'给这份样式起个名字','aria-label':'模板名称'}), templateList=make('div',{class:'fq-share-template-list'});
+  field(maskAdvanced,'maskColorMode','遮挡配色','select',[['theme','跟随主题色'],['person','人物独立色'],['manual','手动指定']]);
+  field(maskAdvanced,'maskColor','指定颜色','color');
+  for(const [key,label,min,max,step] of [['maskRadius','圆角',0,20,1],['maskBlur','模糊度',0,14,1],['maskWidth','宽度（字）',2,7,.25]])field(maskAdvanced,key,label,'range',{min,max,step});
+
+  // 收藏：个人模板
+  const templateName=make('input',{type:'text',maxlength:40,placeholder:'输入模板名称','aria-label':'模板名称'}), templateList=make('div',{class:'fq-share-template-list'});
   const importFile=make('input',{type:'file',accept:'application/json,.json',hidden:''});
-  panels.favorites.append(make('div',{class:'fq-share-intro'},[make('h3',{text:'收藏这一页的样式'}),note('存好排版，下次接着用。模板只留样式与策略，不留人物姓名和聊天内容。')]),
-    make('div',{class:'fq-share-actions'},[templateName,btn('保存当前样式',()=>{
-      if(templates.length>=50){status.textContent='最多保存 50 个模板，请删除不用的模板。';return;}
-      templates.push({name:templateName.value.trim()||`我的模板 ${templates.length+1}`,settings:shareSnapshot(settings),policies:safeSharePolicies(people)});templateName.value='';persist();renderTemplates();status.textContent='已保存样式与匿名策略；未保存人物姓名和聊天内容。';
-    })]),templateList,
-    make('div',{class:'fq-share-actions'},[btn('导入模板',()=>importFile.click()),btn('导出全部模板',()=>downloadJSON()),btn('恢复默认设置',()=>{settings=normalizeShare();sync();schedule();}),importFile]));
+  panels.favorites.append(
+    make('div',{class:'fq-share-actions fq-share-save-row'},[templateName,btn('保存样式',()=>{
+      if(templates.length>=50){status.textContent='最多保存 50 个模板，请先删除不用的模板。';return;}
+      templates.push({name:templateName.value.trim()||`我的模板 ${templates.length+1}`,settings:shareSnapshot(settings),policies:safeSharePolicies(people)});templateName.value='';persist();renderTemplates();status.textContent='已保存样式与策略（不含人物姓名与正文）。';
+    })]),
+    templateList,
+    make('div',{class:'fq-share-actions fq-share-fav-tools'},[btn('导入',()=>importFile.click()),btn('导出全部',()=>downloadJSON()),btn('恢复默认',()=>{settings=normalizeShare();sync();schedule();}),importFile]),
+    note('个人模板仅保存样式与匿名策略，不保存姓名与聊天正文。'),
+  );
   listen(importFile,'change',async()=>{
     try{const file=importFile.files?.[0];if(!file)return;if(file.size>512*1024)throw new Error('模板文件不能超过 512 KB。');
       const data=JSON.parse(await file.text());if(data?.format!=='selene-share-v2'||!Array.isArray(data.templates))throw new Error('不是支持的分享模板文件。');
       const incoming=data.templates.filter(t=>typeof t?.name==='string').slice(0,50-templates.length).map(t=>({name:t.name.slice(0,40),settings:shareSnapshot(t.settings),policies:safeSharePolicies(Array.isArray(t.policies)?t.policies:[])}));
-      templates.push(...incoming);persist();renderTemplates();status.textContent=`已导入 ${incoming.length} 个模板，原有模板保留。`;
+      templates.push(...incoming);persist();renderTemplates();status.textContent=`已导入 ${incoming.length} 个模板。`;
     }catch(error){status.textContent=error.message;}finally{importFile.value='';}
   });
   function sync() {
@@ -185,7 +222,7 @@ export function openShareEditor(annotations, useSelection = false) {
     for(const button of dialog.querySelectorAll('[data-segment-key]'))button.setAttribute('aria-checked',String(String(settings[button.dataset.segmentKey])===button.dataset.segmentValue));
   }
   function persistPeople(){if(keepPeople&&privateKey)localStorage.setItem(privateKey,JSON.stringify({people:people.map(cleanPerson),suppressed}));}
-  function persist(){try{localStorage.setItem(shareStorageKey,JSON.stringify({last:shareSnapshot(settings),templates}));persistPeople();}catch{status.textContent='本地存储已满，当前调整仍可预览导出，但未能记忆设置。';}}
+  function persist(){try{localStorage.setItem(shareStorageKey,JSON.stringify({last:shareSnapshot(settings),templates}));persistPeople();}catch{status.textContent='本地存储已满，当前调整仍可导出，但未能记忆。';}}
   function bulk(mode){for(const p of people)p.mode=mode;renderPeople();schedule();}
   function renderPeople(){
     peopleList.replaceChildren();peopleCount.textContent=String(people.length);
@@ -216,7 +253,7 @@ export function openShareEditor(annotations, useSelection = false) {
         btn('导出',()=>downloadJSON([template])),btn('删除',()=>{templates.splice(index,1);persist();renderTemplates();}),
       ])]));
     });
-    if(!templates.length)templateList.append(note('还没有收藏的样式。调整后可保存到这里。'));
+    if(!templates.length)templateList.append(note('暂无收藏模板。'));
   }
   function downloadJSON(items=templates){const safe=items.map(t=>({name:t.name,settings:shareSnapshot(t.settings),policies:safeSharePolicies(t.policies)}));downloadBlob(new Blob([JSON.stringify({format:'selene-share-v2',templates:safe},null,2)],{type:'application/json'}),'Selene-分享样式.json');}
   function downloadBlob(blob,filename){const url=URL.createObjectURL(blob);urls.add(url);const a=make('a',{href:url,download:filename});document.body.append(a);a.click();a.remove();setTimeout(()=>{if(urls.delete(url))URL.revokeObjectURL(url);},30000);return url;}
@@ -294,17 +331,20 @@ export function openShareEditor(annotations, useSelection = false) {
   function draw(){
     renderShareImage(canvas,model,page,resources,Math.min(1,Math.max(.5,preview.clientWidth*(window.devicePixelRatio||1)/800)));sync();
     dialog.dataset.shareLayout=settings.ratio;
-    counter.textContent=`${page+1} / ${model.pages.length} · ${800*model.s.quality} × ${Math.round(model.height*model.s.quality)}`;
+    counter.textContent=`${page+1} / ${model.pages.length}`;
+    dims.textContent=`${800*model.s.quality} × ${Math.round(model.height*model.s.quality)}`;
     previous.disabled=page===0;next.disabled=page>=model.pages.length-1;
-    status.textContent=(model.overflow?'整章超过当前清晰度的设备安全画布尺寸，已保留字号自动转为分页。 ':'')+(model.pages.length>1?`全部正文分为 ${model.pages.length} 张；可逐页预览和保存。`:'PNG 图片，与预览使用相同排版。');
+    status.textContent=model.overflow
+      ? '内容超长，已自动转为分页导出。'
+      : model.pages.length>1 ? `共 ${model.pages.length} 张，可翻页逐张保存。` : '';
   }
   function schedule(){clearTimeout(timer);job++;busy=true;save.disabled=true;dialog.querySelector('.fq-share-privacy-review')?.remove();lastOutput.hidden=true;timer=setTimeout(prepare,180);}
   function changePage(delta){if(!model||busy)return;page=Math.max(0,Math.min(model.pages.length-1,page+delta));draw();preview.scrollTop=0;}
   async function exportPNG(){
     if(busy||!model)return;
     if(model.findings.length){
-      const check=make('div',{class:'fq-share-privacy-review',role:'alert'},[make('strong',{text:'导出前姓名检查'}),note(`正文、标题或署名中仍有已登记姓名 / 别名：${model.findings.join('、')}。请确认这是你希望保留的内容。`),
-        btn('返回内容设置',()=>{check.remove();activate('content');}),btn('已确认，继续保存',()=>{check.remove();writePNG();},{class:'fq-share-primary'})]);
+      const check=make('div',{class:'fq-share-privacy-review',role:'alert'},[make('strong',{text:'导出前姓名检查'}),note(`正文、标题或署名中仍包含：${model.findings.join('、')}。`),
+        btn('返回内容设置',()=>{check.remove();activate('content');}),btn('确认保存',()=>{check.remove();writePNG();},{class:'fq-share-primary'})]);
       dialog.querySelector('.fq-share-privacy-review')?.remove();dialog.querySelector('.fq-share-footer').before(check);return;
     }
     await writePNG();
@@ -313,20 +353,22 @@ export function openShareEditor(annotations, useSelection = false) {
     if(busy||!model)return;const target=model,targetPage=page;save.disabled=true;const output=make('canvas');
     try{
       renderShareImage(output,target,targetPage,resources,target.s.quality);
-      const blob=await new Promise(resolve=>output.toBlob(resolve,'image/png'));if(closed)return;if(!blob)throw new Error('设备未能生成 PNG，请改用普通清晰度或分页图。');
+      const blob=await new Promise(resolve=>output.toBlob(resolve,'image/png'));if(closed)return;if(!blob)throw new Error('设备未能生成 PNG，请改用标准清晰度或分页图。');
       if(outputURL){urls.delete(outputURL);URL.revokeObjectURL(outputURL);}outputURL=URL.createObjectURL(blob);urls.add(outputURL);
       lastOutput.href=outputURL;lastOutput.hidden=false;
       // 文件名固定不使用故事、人物或自定义标题，避免在下载列表泄露姓名。
-      const link=make('a',{href:outputURL,download:`Selene-故事摘记-${targetPage+1}.png`});document.body.append(link);link.click();link.remove();status.textContent='PNG 已生成。手机可点「打开 PNG」后长按保存。';
+      const link=make('a',{href:outputURL,download:`Selene-故事摘记-${targetPage+1}.png`});document.body.append(link);link.click();link.remove();status.textContent='PNG 已生成，手机端可点「打开 PNG」长按保存。';
     }catch(error){if(!closed)status.textContent=error.message;}finally{output.width=output.height=1;if(!closed)save.disabled=busy||!model;}
   }
   const cleanup=()=>{
     if(closed)return;closed=true;controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
+    for(const item of thumbnailModels.values()){item.canvas.width=item.canvas.height=1;}
+    thumbnailModels.clear();
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const face of faces.values())document.fonts.delete(face);faces.clear();
     reader.abort?.signal.removeEventListener('abort',cleanup);annotations.signal.removeEventListener('abort',cleanup);if(annotations.closeShare===cleanup)annotations.closeShare=null;annotations.dialog=null;
   };
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter])listen(node,'change',()=>{page=0;schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
-  Promise.all([loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape']){const item=thumbnailModels.get(key);renderShareImage(item.canvas,item.model,0,{scene},.2);}}}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
+  Promise.all([loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape']){const item=thumbnailModels.get(key);renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
 }

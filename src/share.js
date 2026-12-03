@@ -13,6 +13,20 @@ const closingPunctuation = /^[，。！？；：、）》」』】…,.!?;:%]/;
 const openingPunctuation = /^[（《「『【(]$/;
 const shareWidth = 800;
 const shareCinemaColor = s => contrast(s.ink, '#ffffff') >= 4.5 ? s.ink : '#182220';
+const hexRgb = hex => {
+  const n = parseInt(String(hex || '#000000').slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const mixHex = (a, b, t) => {
+  const [ar, ag, ab] = hexRgb(a), [br, bg, bb] = hexRgb(b);
+  const c = (u, v) => Math.round(u + (v - u) * t).toString(16).padStart(2, '0');
+  return `#${c(ar, br)}${c(ag, bg)}${c(ab, bb)}`;
+};
+const isDarkSurface = hex => contrast(hex, '#ffffff') >= 4.5;
+const nocturneColors = s => isDarkSurface(s.paper)
+  ? { paper: s.paper, ink: readable(s.ink, s.paper), accent: s.accent }
+  : { paper: '#15181e', ink: '#e8e2d5', accent: '#c9ae7e' };
+const chapterInOrnament = layout => ['journal', 'folio', 'broadsheet', 'gallery', 'letterpress', 'songscroll'].includes(layout);
 
 export function shareGeometry(s) {
   const x = s.marginX, width = shareWidth - x * 2;
@@ -23,6 +37,12 @@ export function shareGeometry(s) {
     cinema: { x: x + 18, width: width - 36, titleX: x + 18, titleWidth: width - 36, titleY: s.marginY + 118, titleSize: 38, titleAlign: 'left', titleFont: SHARE_FONTS.system, gap: 66, footer: 88 },
     landscape: { x: x + 24, width: width - 48, titleX: x + 24, titleWidth: width - 48, titleY: s.marginY + 44, titleSize: 36, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 60, footer: 102 },
     notebook: { x: x + 18, width: width - 36, titleX: x + 18, titleWidth: width - 36, titleY: s.marginY + 36, titleSize: 33, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 50, footer: 90 },
+    folio: { x: x + 26, width: width - 52, titleX: 400, titleWidth: width - 72, titleY: s.marginY + 62, titleSize: 34, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 62, footer: 96 },
+    broadsheet: { x: x + 28, width: width - 36, titleX: x, titleWidth: width, titleY: s.marginY + 48, titleSize: 38, titleAlign: 'left', titleFont: SHARE_FONTS.song, gap: 56, footer: 86 },
+    gallery: { x: x + 150, width: width - 150, titleX: x + 150, titleWidth: width - 150, titleY: s.marginY + 34, titleSize: 34, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 54, footer: 82 },
+    nocturne: { x: x + 24, width: width - 48, titleX: 400, titleWidth: width - 64, titleY: s.marginY + 84, titleSize: 34, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 68, footer: 92 },
+    letterpress: { x: x + 42, width: width - 84, titleX: x + 56, titleWidth: width - 160, titleY: s.marginY + 56, titleSize: 33, titleAlign: 'left', titleFont: SHARE_FONTS.song, gap: 56, footer: 108 },
+    songscroll: { x: x + 28, width: width - 56, titleX: x + 28, titleWidth: width - 124, titleY: s.marginY + 54, titleSize: 35, titleAlign: 'left', titleFont: SHARE_FONTS.song, gap: 62, footer: 96 },
   };
   return variants[s.layout];
 }
@@ -64,8 +84,9 @@ export function prepareShare(ctx, s, content, people, family) {
   const labelKey=tokens=>tokens.map(t=>t.mask?`[anonymous:${t.mask.index}]`:t.value).join('');
   if(name.length && title.length && labelKey(name)===labelKey(title))name=[];
   const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
-  const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.45, letter: 1, paragraph: 0 }, g.titleFont, g.titleSize, 0) : [];
-  const metadata = [s.showChapter && s.layout!=='journal' ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
+  const titleLetter = s.layout === 'nocturne' ? 3 : s.layout === 'folio' ? 2 : 1;
+  const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.45, letter: titleLetter, paragraph: 0 }, g.titleFont, g.titleSize, 0) : [];
+  const metadata = [s.showChapter && !chapterInOrnament(s.layout) ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
   const metaTokens = privateTokens(metadata, metaPeople, true);
   const metaY = titleLines.length ? g.titleY + titleLines.length * g.titleSize * 1.45 + 14 : g.titleY;
   const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
@@ -79,9 +100,10 @@ export function prepareShare(ctx, s, content, people, family) {
   const safeHeight = Math.floor(Math.min(4096 / scale, 8_000_000 / (800 * scale * scale)));
   const total = lines.reduce((n, line) => n + line.advance, 0);
   const desired = s.ratio === 'square' ? 800 : s.ratio === 'poster' ? Math.round(800 * 16 / 9) : 1067;
-  const footerX=s.layout==='journal'?g.x:s.marginX;
-  const footerWidth=800-footerX-s.marginX-(s.showPage?82:0)-(s.layout==='landscape'?65:0);
-  const creditLines=credit.length?wrapShareTokens(ctx,credit,footerWidth,{...s,letter:0,paragraph:0},family,13,0).length:0;
+  const footerX = ['journal', 'gallery'].includes(s.layout) ? g.x : ['folio', 'nocturne', 'letterpress', 'songscroll'].includes(s.layout) ? g.x : s.marginX;
+  const footerRight = ['folio', 'nocturne', 'letterpress', 'songscroll'].includes(s.layout) ? (800 - g.x - g.width) : s.marginX;
+  const footerWidth=800-footerX-footerRight-(s.showPage&&s.layout!=='broadsheet'?82:0)-(s.layout==='landscape'?65:0);
+  const creditLines=credit.length?wrapShareTokens(ctx,credit,Math.max(120,footerWidth),{...s,letter:0,paragraph:0},family,13,0).length:0;
   const footerExtra=Math.max(0,creditLines-1)*19.5;
   const footerSpace = g.footer + s.marginY / 2 + footerExtra;
   const overflow = s.ratio === 'long' && top + total + footerSpace > safeHeight;
@@ -100,6 +122,9 @@ export function prepareShare(ctx, s, content, people, family) {
 function roundShareRect(ctx, x, y, w, h, r = 0) {
   ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill();
 }
+function strokeRoundRect(ctx, x, y, w, h, r = 0) {
+  ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.stroke();
+}
 function sharePhoto(ctx, image, x, y, width, height, fit, posX, posY) {
   const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, width, height); ctx.clip();
@@ -115,15 +140,18 @@ function sharePhoto(ctx, image, x, y, width, height, fit, posX, posY) {
   ctx.restore();
 }
 export function drawShareBackground(ctx, s, height, image) {
-  ctx.fillStyle = s.paper; ctx.fillRect(0, 0, 800, height);
-  if (image) {
+  const basePaper = s.layout === 'nocturne' ? nocturneColors(s).paper : s.paper;
+  ctx.fillStyle = basePaper; ctx.fillRect(0, 0, 800, height);
+  if (image && s.layout !== 'letterpress') {
     ctx.save(); ctx.globalAlpha = s.bgOpacity * (1 - s.fade); ctx.filter = `blur(${s.blur}px)`;
     sharePhoto(ctx, image, 0, 0, 800, height, s.fit, s.posX, s.posY); ctx.restore();
   }
-  ctx.save(); ctx.fillStyle = s.overlay; ctx.globalAlpha = image ? s.overlayOpacity : 0; ctx.fillRect(0,0,800,height); ctx.restore();
+  if (s.layout !== 'letterpress') {
+    ctx.save(); ctx.fillStyle = s.layout === 'nocturne' ? basePaper : s.overlay; ctx.globalAlpha = image ? s.overlayOpacity : 0; ctx.fillRect(0,0,800,height); ctx.restore();
+  }
 }
-function shareRule(ctx, x, y, width, color, alpha = .28) {
-  ctx.save(); ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+width,y); ctx.stroke(); ctx.restore();
+function shareRule(ctx, x, y, width, color, alpha = .28, lineWidth = 1) {
+  ctx.save(); ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lineWidth; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+width,y); ctx.stroke(); ctx.restore();
 }
 function shareMountains(ctx, y, color) {
   for (let layer = 0; layer < 3; layer++) {
@@ -133,9 +161,29 @@ function shareMountains(ctx, y, color) {
     ctx.lineTo(800,y+100); ctx.lineTo(0,y+100); ctx.fill(); ctx.restore();
   }
 }
+function drawDiamond(ctx, cx, cy, r, color, alpha = .75) {
+  ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawFishtail(ctx, cx, y, dir, color, alpha = .72) {
+  // 宋版书版心鱼尾：极简几何燕尾
+  ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.moveTo(cx - 14, y);
+  ctx.lineTo(cx + 14, y);
+  ctx.lineTo(cx + 14, y + dir * 10);
+  ctx.lineTo(cx, y + dir * 5);
+  ctx.lineTo(cx - 14, y + dir * 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
 function shareOrnaments(ctx, model, resources) {
   const { s, g, height, top } = model;
   const footerHeight=height-model.footerExtra;
+  const chapterPad = String(model.content.chapter).padStart(2, '0');
+  const pageIdx = (model.renderPage ?? 0) + 1;
   ctx.save();
   if (s.layout === 'paper') {
     ctx.fillStyle = s.ink; ctx.globalAlpha = .025;
@@ -149,12 +197,11 @@ function shareOrnaments(ctx, model, resources) {
     ctx.save();ctx.strokeStyle=s.ink;ctx.globalAlpha=.08;ctx.beginPath();ctx.moveTo(769,25);ctx.lineTo(769,height-25);ctx.stroke();ctx.restore();
     shareRule(ctx,g.x,s.marginY+18,92,s.accent,.45);
     shareRule(ctx,g.x,footerHeight-99,80,s.accent,.28);
-
   } else if (s.layout === 'journal') {
     ctx.fillStyle=s.accent; ctx.font='96px Georgia, serif';
-    const chapterLabel=String(model.content.chapter).padStart(2,'0'),chapterWidth=ctx.measureText(chapterLabel).width;
+    const chapterWidth=ctx.measureText(chapterPad).width;
     ctx.font=`${96*Math.min(1,120/Math.max(1,chapterWidth))}px Georgia,serif`;
-    if(s.showChapter) ctx.fillText(String(model.content.chapter).padStart(2,'0'),s.marginX,s.marginY+27);
+    if(s.showChapter) ctx.fillText(chapterPad,s.marginX,s.marginY+27);
     shareRule(ctx,s.marginX,s.marginY-4,800-2*s.marginX,s.ink,.6);
     ctx.save(); ctx.translate(s.marginX-14,top+8); ctx.rotate(-Math.PI/2); ctx.fillStyle=s.accent; ctx.font='12px system-ui'; if(s.showCredit)ctx.fillText('L I T E R A R Y   N O T E S',-206,0);ctx.restore();
     shareRule(ctx,g.x,footerHeight-70,g.width,s.ink,.5);
@@ -180,6 +227,169 @@ function shareOrnaments(ctx, model, resources) {
     ctx.save();ctx.translate(s.marginX+48,40);ctx.rotate(-.08);ctx.fillStyle=s.accent;ctx.globalAlpha=.12;ctx.fillRect(-32,0,108,18);ctx.restore();
     for(const line of model.pages[model.renderPage??0]??[]) shareRule(ctx,g.x-5,line.y+s.size+12,g.width+10,s.accent,.11);
     shareRule(ctx,g.x,footerHeight-72,35,s.accent,.28);
+  } else if (s.layout === 'folio') {
+    // 典藏扉页：精细双框、几何角饰、章节眉题与菱形花饰
+    ctx.strokeStyle = s.ink; ctx.globalAlpha = .24; ctx.lineWidth = 1.2;
+    ctx.strokeRect(28, 28, 744, height - 56);
+    ctx.strokeStyle = s.accent; ctx.globalAlpha = .32; ctx.lineWidth = .75;
+    ctx.strokeRect(36, 36, 728, height - 72);
+    // 四角细微交叉线刻痕
+    for (const [cx, cy] of [[36, 36], [764, 36], [36, height - 36], [764, height - 36]]) {
+      drawDiamond(ctx, cx, cy, 3, s.accent, .48);
+    }
+    if (s.showChapter) {
+      ctx.save(); ctx.fillStyle = s.accent; ctx.globalAlpha = .82;
+      ctx.font = '12px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText(`C H A P T E R   ${chapterPad.split('').join(' ')}`, 400, s.marginY + 26);
+      ctx.restore();
+    }
+    const divY = top - 30;
+    shareRule(ctx, 290, divY, 92, s.accent, .42, .85);
+    drawDiamond(ctx, 400, divY, 3.8, s.accent, .72);
+    shareRule(ctx, 418, divY, 92, s.accent, .42, .85);
+    shareRule(ctx, g.x, footerHeight - 84, g.width, s.ink, .16, .75);
+    shareRule(ctx, 360, footerHeight - 80, 80, s.accent, .38, .75);
+  } else if (s.layout === 'broadsheet') {
+    // 晨报副刊：双栏报头线、刊号眉栏、左侧竖线导读与浅水印引号
+    const rw = 800 - 2 * s.marginX;
+    shareRule(ctx, s.marginX, s.marginY, rw, s.ink, .72, 2.4);
+    shareRule(ctx, s.marginX, s.marginY + 5, rw, s.ink, .35, .8);
+    ctx.save(); ctx.fillStyle = s.ink; ctx.globalAlpha = .56; ctx.font = '11px system-ui, sans-serif';
+    const leftMeta = ['L I T E R A R Y   F E U I L L E T O N', s.showChapter ? `NO. ${chapterPad}` : ''].filter(Boolean).join('   ·   ');
+    ctx.fillText(leftMeta, s.marginX, s.marginY + 14);
+    if (s.showPage) {
+      ctx.textAlign = 'right';
+      ctx.fillText(`P. ${String(pageIdx).padStart(2, '0')} / ${String(model.pages.length).padStart(2, '0')}`, 800 - s.marginX, s.marginY + 14);
+    }
+    ctx.restore();
+    shareRule(ctx, s.marginX, top - 24, rw, s.ink, .22, .8);
+    const pageLines = model.pages[model.renderPage ?? 0] ?? [];
+    const lastLine = pageLines.at(-1);
+    const railEnd = lastLine ? lastLine.y + s.size * 1.15 : top + 80;
+    ctx.save(); ctx.fillStyle = s.accent; ctx.globalAlpha = .62;
+    ctx.fillRect(g.x - 18, top + 3, 2.2, Math.max(40, railEnd - top));
+    ctx.restore();
+    ctx.save(); ctx.fillStyle = s.accent; ctx.globalAlpha = .11;
+    ctx.font = '88px Georgia, serif';
+    ctx.fillText('“', g.x - 4, top - 18);
+    ctx.restore();
+    shareRule(ctx, s.marginX, footerHeight - 66, rw, s.ink, .26, .8);
+    shareRule(ctx, s.marginX, footerHeight - 62, rw, s.ink, .62, 2);
+  } else if (s.layout === 'gallery') {
+    // 美术馆标牌：瑞士网格非对称双栏、左侧巨型编号轨与冷静展签留白
+    ctx.save(); ctx.strokeStyle = s.ink; ctx.globalAlpha = .08; ctx.lineWidth = 1;
+    ctx.strokeRect(20, 20, 760, height - 40);
+    ctx.restore();
+    // 左侧纵轴细线
+    ctx.save(); ctx.strokeStyle = s.ink; ctx.globalAlpha = .14; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(g.x - 26, s.marginY + 18); ctx.lineTo(g.x - 26, footerHeight - 48); ctx.stroke();
+    ctx.restore();
+    if (s.showChapter) {
+      ctx.save(); ctx.fillStyle = s.accent; ctx.globalAlpha = .9;
+      ctx.font = `300 62px ${SHARE_FONTS.system}`;
+      const numW = ctx.measureText(chapterPad).width;
+      const scaleF = Math.min(1, 108 / Math.max(1, numW));
+      ctx.font = `300 ${Math.round(62 * scaleF)}px ${SHARE_FONTS.system}`;
+      ctx.fillText(chapterPad, s.marginX, g.titleY - 6);
+      ctx.fillRect(s.marginX, g.titleY + 66, 28, 2.5);
+      ctx.fillStyle = s.ink; ctx.globalAlpha = .45; ctx.font = '10px system-ui, sans-serif';
+      ctx.fillText('E X H I B I T', s.marginX, g.titleY + 80);
+      ctx.restore();
+    }
+    shareRule(ctx, g.x, top - 26, 42, s.accent, .65, 2);
+    shareRule(ctx, g.x, footerHeight - 64, g.width, s.ink, .16, .8);
+  } else if (s.layout === 'nocturne') {
+    // 暗夜诗集：月晕微光、鎏金拱门细线、中轴星点与诗集纵韵
+    const nc = nocturneColors(s);
+    const glow = ctx.createRadialGradient(400, s.marginY + 70, 12, 400, s.marginY + 70, 380);
+    glow.addColorStop(0, mixHex(nc.paper, nc.accent, .16));
+    glow.addColorStop(1, nc.paper);
+    ctx.save(); ctx.fillStyle = glow; ctx.globalAlpha = .72; ctx.fillRect(0, 0, 800, height); ctx.restore();
+    // 细金线拱框
+    ctx.save(); ctx.strokeStyle = nc.accent; ctx.globalAlpha = .28; ctx.lineWidth = .9;
+    const fx = 34, fy = 34, fw = 732, fh = height - 68, ar = 48;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy + ar);
+    ctx.quadraticCurveTo(fx, fy, fx + ar, fy);
+    ctx.lineTo(fx + fw - ar, fy);
+    ctx.quadraticCurveTo(fx + fw, fy, fx + fw, fy + ar);
+    ctx.lineTo(fx + fw, fy + fh);
+    ctx.lineTo(fx, fy + fh);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    // 顶部垂线与星芒菱形
+    ctx.save(); ctx.strokeStyle = nc.accent; ctx.globalAlpha = .45; ctx.lineWidth = .8;
+    ctx.beginPath(); ctx.moveTo(400, fy); ctx.lineTo(400, s.marginY + 46); ctx.stroke();
+    ctx.restore();
+    drawDiamond(ctx, 400, s.marginY + 54, 4.2, nc.accent, .78);
+    // 标题与正文之间的竖向细线
+    ctx.save(); ctx.strokeStyle = nc.accent; ctx.globalAlpha = .45; ctx.lineWidth = .9;
+    ctx.beginPath(); ctx.moveTo(400, top - 44); ctx.lineTo(400, top - 18); ctx.stroke();
+    ctx.restore();
+    shareRule(ctx, 355, footerHeight - 78, 90, nc.accent, .38, .8);
+  } else if (s.layout === 'letterpress') {
+    // 活版书签：外层质感裱衬 + 浮雕立体棉纸内卡 + 标题竖条与右上编号章
+    const matColor = mixHex(mixHex(s.paper, s.ink, isDarkSurface(s.paper) ? .25 : .14), s.accent, .18);
+    ctx.save(); ctx.fillStyle = matColor; ctx.fillRect(0, 0, 800, height); ctx.restore();
+    const cx = 36, cy = 30, cw = 728, ch = height - 60;
+    ctx.save();
+    ctx.shadowColor = isDarkSurface(s.paper) ? 'rgba(0,0,0,.42)' : 'rgba(30,24,16,.16)';
+    ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = s.paper; roundShareRect(ctx, cx, cy, cw, ch, 4);
+    ctx.restore();
+    if (resources.background) {
+      ctx.save(); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(cx, cy, cw, ch, 4); else ctx.rect(cx, cy, cw, ch); ctx.clip();
+      ctx.globalAlpha = s.bgOpacity * (1 - s.fade); ctx.filter = `blur(${s.blur}px)`;
+      sharePhoto(ctx, resources.background, cx, cy, cw, ch, s.fit, s.posX, s.posY);
+      ctx.filter = 'none'; ctx.fillStyle = s.overlay; ctx.globalAlpha = s.overlayOpacity; ctx.fillRect(cx, cy, cw, ch);
+      ctx.restore();
+    }
+    // 压凹细边
+    ctx.save(); ctx.strokeStyle = s.ink; ctx.globalAlpha = .09; ctx.lineWidth = .8;
+    strokeRoundRect(ctx, cx + 11, cy + 11, cw - 22, ch - 22, 2);
+    ctx.restore();
+    // 标题左侧厚重色条
+    const barH = Math.max(32, model.titleLines.length * g.titleSize * 1.38);
+    ctx.save(); ctx.fillStyle = s.accent; ctx.globalAlpha = .88;
+    roundShareRect(ctx, g.titleX - 15, g.titleY + 3, 4, barH, 2);
+    ctx.restore();
+    // 右上角线框编号章
+    if (s.showChapter) {
+      ctx.save();
+      const bx = cx + cw - 102, by = g.titleY + 3, bw = 72, bh = 24;
+      ctx.strokeStyle = s.accent; ctx.globalAlpha = .58; ctx.lineWidth = 1;
+      strokeRoundRect(ctx, bx, by, bw, bh, 2);
+      ctx.fillStyle = s.accent; ctx.globalAlpha = .9; ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText(`NO. ${chapterPad}`, bx + bw / 2, by + 6);
+      ctx.restore();
+    }
+    shareRule(ctx, g.x, top - 24, g.width, s.ink, .14, .8);
+    shareRule(ctx, g.x, footerHeight - 84, g.width, s.ink, .12, .8);
+  } else if (s.layout === 'songscroll') {
+    // 宋版书韵：四周双边、版心鱼尾、题栏分隔与右上卷次牌记
+    ctx.save();
+    ctx.strokeStyle = s.ink; ctx.globalAlpha = .52; ctx.lineWidth = 2.4;
+    ctx.strokeRect(32, 30, 736, height - 60);
+    ctx.strokeStyle = s.ink; ctx.globalAlpha = .34; ctx.lineWidth = .8;
+    ctx.strokeRect(38, 36, 724, height - 72);
+    ctx.restore();
+    drawFishtail(ctx, 400, 36, 1, s.accent, .72);
+    drawFishtail(ctx, 400, height - 36, -1, s.accent, .72);
+    // 右上角精致卷次牌记
+    if (s.showChapter) {
+      ctx.save();
+      const rx = 762 - 96, ry = g.titleY - 2, rw = 66, rh = 30;
+      ctx.strokeStyle = s.accent; ctx.globalAlpha = .58; ctx.lineWidth = .9;
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.strokeRect(rx + 2.5, ry + 2.5, rw - 5, rh - 5);
+      ctx.fillStyle = s.accent; ctx.globalAlpha = .9;
+      ctx.font = `13px ${SHARE_FONTS.song}`; ctx.textAlign = 'center';
+      ctx.fillText(`第${chapterPad}章`, rx + rw / 2, ry + 8);
+      ctx.restore();
+    }
+    shareRule(ctx, 38, top - 28, 724, s.ink, .22, .8);
+    shareRule(ctx, 38, footerHeight - 82, 724, s.ink, .2, .8);
   }
   ctx.restore();
 }
@@ -220,30 +430,44 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   if(800*height*scale*scale>8_000_000 || height*scale>4096)throw new Error('图片超过设备安全尺寸，请使用分页图。');
   canvas.width=Math.round(800*scale);canvas.height=Math.round(height*scale);
   const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.textBaseline='top';
+  const nc = s.layout === 'nocturne' ? nocturneColors(s) : null;
+  const effectivePaper = nc ? nc.paper : s.paper;
+  const effectiveAccent = nc ? nc.accent : s.accent;
+  const effectiveS = nc ? { ...s, paper: nc.paper, ink: nc.ink, accent: nc.accent, lineColor: s.lineColor === s.accent ? nc.accent : s.lineColor } : s;
   drawShareBackground(ctx,s,height,resources.background);shareOrnaments(ctx,{...model,renderPage:page},resources);
-  const titleInk=s.layout==='cinema'?readable(s.paper,shareCinemaColor(s)):readable(s.ink,s.paper);
+  const titleInk = s.layout==='cinema' ? readable(s.paper,shareCinemaColor(s)) : nc ? nc.ink : readable(s.ink,effectivePaper);
+  const centeredMeta = ['paper', 'folio', 'nocturne'].includes(s.layout);
   for(let i=0;i<model.titleLines.length;i++){
     const line=model.titleLines[i], x=g.titleAlign==='center'?g.titleX-g.titleWidth/2:g.titleX;
-    drawShareLine(ctx,line,x,g.titleY+i*g.titleSize*1.45,{...s,lineStyle:'none',ink:titleInk},g.titleFont,g.titleSize,g.titleAlign,g.titleWidth,titleInk);
+    drawShareLine(ctx,line,x,g.titleY+i*g.titleSize*1.45,{...effectiveS,lineStyle:'none',ink:titleInk},g.titleFont,g.titleSize,g.titleAlign,g.titleWidth,titleInk);
   }
-  const drawSmall=(tokens,x,y,size=17,color=s.ink,width=g.width,align='left')=>{
-    const lines=wrapShareTokens(ctx,tokens,width,{...s,letter:0,paragraph:0},family,size,0);
-    for(let i=0;i<lines.length;i++)drawShareLine(ctx,lines[i],x,y+i*size*1.5,{...s,lineStyle:'none'},family,size,align,width,color);
+  const drawSmall=(tokens,x,y,size=17,color=titleInk,width=g.width,align='left')=>{
+    const lines=wrapShareTokens(ctx,tokens,width,{...effectiveS,letter:0,paragraph:0},family,size,0);
+    for(let i=0;i<lines.length;i++)drawShareLine(ctx,lines[i],x,y+i*size*1.5,{...effectiveS,lineStyle:'none'},family,size,align,width,color);
   };
-  const metaX=s.layout==='journal'?g.titleX:g.x;
-  drawSmall(model.metaTokens,metaX,model.metaY,14,titleInk,s.layout==='journal'?g.titleWidth:g.width,s.layout==='paper'?'center':'left');
-  let nameX=g.x;
-  if(model.hasAvatar && resources.avatar){ctx.save();ctx.beginPath();ctx.arc(g.x+14,model.nameY+14,14,0,Math.PI*2);ctx.clip();ctx.drawImage(resources.avatar,g.x,model.nameY,28,28);ctx.restore();nameX+=40;}
-  drawSmall(model.name,nameX,model.nameY+4,16,titleInk,g.width-(nameX-g.x),s.layout==='paper'&&!model.hasAvatar?'center':'left');
-  const bodyInk=readable(s.ink,s.paper);
-  for(const line of model.pages[page] ?? [])drawShareLine(ctx,line,g.x,line.y,s,family,s.size,s.align,g.width,bodyInk);
-  const footerY=height-(s.layout==='letter'?75:s.layout==='landscape'?64:45)-model.footerExtra;
-  const footerX=s.layout==='journal'?g.x:s.marginX;
-  const footerWidth=800-footerX-s.marginX-(s.showPage?82:0)-(s.layout==='landscape'?65:0);
-  if(s.layout==='notebook')ctx.save();
-  if(s.layout==='notebook'){ctx.translate(0,footerY);ctx.rotate(-.012);}
-  drawSmall(model.credit,footerX,s.layout==='notebook'?0:footerY,13,s.accent,footerWidth,s.layout==='letter'?'right':s.layout==='paper'?'center':'left');
+  const metaX = ['journal', 'gallery', 'broadsheet', 'letterpress', 'songscroll'].includes(s.layout) ? g.titleX : g.x;
+  const metaW = ['journal', 'gallery', 'broadsheet', 'letterpress', 'songscroll'].includes(s.layout) ? g.titleWidth : g.width;
+  drawSmall(model.metaTokens,metaX,model.metaY,14,titleInk,metaW,centeredMeta?'center':'left');
+  let nameX = ['broadsheet', 'letterpress', 'songscroll'].includes(s.layout) ? g.titleX : g.x;
+  if(model.hasAvatar && resources.avatar){ctx.save();ctx.beginPath();ctx.arc(nameX+14,model.nameY+14,14,0,Math.PI*2);ctx.clip();ctx.drawImage(resources.avatar,nameX,model.nameY,28,28);ctx.restore();nameX+=40;}
+  drawSmall(model.name,nameX,model.nameY+4,16,titleInk,g.width-(nameX-g.x),centeredMeta&&!model.hasAvatar?'center':'left');
+  const bodyInk = nc ? nc.ink : readable(s.ink,effectivePaper);
+  for(const line of model.pages[page] ?? [])drawShareLine(ctx,line,g.x,line.y,effectiveS,family,s.size,s.align,g.width,bodyInk);
+  const footerOffset = s.layout==='letter' ? 75 : s.layout==='landscape' ? 64 : s.layout==='letterpress' ? 64 : s.layout==='songscroll' ? 64 : s.layout==='folio' ? 62 : s.layout==='nocturne' ? 62 : 45;
+  const footerY=height-footerOffset-model.footerExtra;
+  const footerX=['journal','gallery','folio','nocturne','letterpress','songscroll'].includes(s.layout)?g.x:s.marginX;
+  const footerRight=['folio','nocturne','letterpress','songscroll'].includes(s.layout)?(800-g.x-g.width):s.marginX;
+  const footerWidth=800-footerX-footerRight-(s.showPage&&s.layout!=='broadsheet'?82:0)-(s.layout==='landscape'?65:0);
+  const creditAlign = s.layout==='letter' ? 'right' : ['paper','folio','nocturne'].includes(s.layout) ? 'center' : 'left';
+  if(s.layout==='notebook'){ctx.save();ctx.translate(0,footerY);ctx.rotate(-.012);}
+  drawSmall(model.credit,footerX,s.layout==='notebook'?0:footerY,13,effectiveAccent,Math.max(120,footerWidth),creditAlign);
   if(s.layout==='notebook')ctx.restore();
-  if(s.showPage){ctx.font='13px system-ui';ctx.fillStyle=bodyInk;ctx.textAlign='right';ctx.fillText(`${page+1} / ${model.pages.length}`,800-s.marginX,s.layout==='notebook'?s.marginY+44:footerY);ctx.textAlign='left';}
+  if(s.showPage && s.layout!=='broadsheet'){
+    ctx.font='13px system-ui';ctx.fillStyle=bodyInk;ctx.textAlign='right';
+    const pageRightX = ['folio','nocturne','letterpress','songscroll'].includes(s.layout) ? g.x + g.width : 800 - s.marginX;
+    const pageLabel = ['folio','nocturne'].includes(s.layout) ? `· ${page+1} / ${model.pages.length} ·` : `${page+1} / ${model.pages.length}`;
+    ctx.fillText(pageLabel,pageRightX,s.layout==='notebook'?s.marginY+44:footerY);
+    ctx.textAlign='left';
+  }
   return {width:canvas.width,height:canvas.height};
 }
