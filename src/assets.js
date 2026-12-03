@@ -133,6 +133,7 @@ export async function prepareImage(file) {
   } finally { bitmap.close(); }
 }
 export function assetURL(name, thumb = false) { return new URL(`assets/${name}${thumb ? '-thumb' : ''}.jpg`, import.meta.url).href; }
+export function stickerURL(name) { return new URL(`assets/${name}.png`, import.meta.url).href; }
 
 // 字体独立存放，不把二进制塞进酒馆设置；只在用户选择时解码。
 export async function fontStore(action, value, id) {

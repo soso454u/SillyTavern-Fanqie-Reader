@@ -4,7 +4,7 @@
  */
 
 import { element } from './ui.js';
-import { assetURL, imageStore, prepareImage, fontStore } from './assets.js';
+import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
 import { SHARE_LAYOUTS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { SHARE_FONTS, prepareShare, renderShareImage } from './share.js';
@@ -278,7 +278,7 @@ export function openShareEditor(annotations, useSelection = false) {
     const promise=(async()=>{
       let url,owned=false;
       if(key.startsWith('img-')||key==='custom'){const data=await imageStore('get',null,key);if(!data?.blob)throw new Error('背景引用在本设备不存在，请重新选择图库图片。');url=URL.createObjectURL(data.blob);urls.add(url);owned=true;}
-      else if(key.startsWith('native:'))url=key.slice(7);else if(key.startsWith('avatar:'))url=key.slice(7);else url=assetURL(key);
+      else if(key.startsWith('native:'))url=key.slice(7);else if(key.startsWith('avatar:'))url=key.slice(7);else if(key.startsWith('sticker:'))url=stickerURL(key.slice(8));else url=assetURL(key);
       const resolved=new URL(url,location.href);if(!owned&&resolved.origin!==location.origin)throw new Error('分享图片仅加载酒馆同源资源，请将背景上传至图库。');
       const image=new Image();image.decoding='async';
       try { await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('图片加载失败，请检查图库引用。'));image.src=url;});return image; }
@@ -325,8 +325,11 @@ export function openShareEditor(annotations, useSelection = false) {
       let avatar=null,scene=null;
       if(result.hasAvatar)avatar=await loadImage(`avatar:${data.avatar}`);
       if(snapshot.layout==='landscape'||snapshot.layout==='cinema'&&!backgroundImage)scene=await loadImage('mountain');
+      let stickers=null;
+      if(snapshot.layout==='chiikawa'){const [topImg,midImg,bottomImg,cupidImg]=await Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid'].map(k=>loadImage(`sticker:${k}`).catch(()=>null)));stickers={top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg};}
+      else if(snapshot.layout==='christmas'){stickers={hero:await loadImage('sticker:christmas-chiikawa').catch(()=>null)};}
       if(closed||token!==job)return;
-      resources={background:backgroundImage,avatar,scene};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
+      resources={background:backgroundImage,avatar,scene,stickers};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
     }catch(error){if(!closed&&token===job){model=null;canvas.width=canvas.height=1;status.textContent=error.message;}}
     finally{if(!closed&&token===job){busy=false;save.disabled=!model;}}
   }
@@ -372,5 +375,5 @@ export function openShareEditor(annotations, useSelection = false) {
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter])listen(node,'change',()=>{page=0;schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
-  Promise.all([loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape']){const item=thumbnailModels.get(key);renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
+  Promise.all([loadImage('mountain').then(scene=>{if(!closed){for(const key of ['cinema','landscape']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}}}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
 }

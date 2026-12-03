@@ -24,7 +24,7 @@ const mixHex = (a, b, t) => {
 };
 const isDarkSurface = hex => contrast(hex, '#ffffff') >= 4.5;
 const chapterInOrnament = layout => ['journal', 'archive', 'cat', 'diary', 'dunhuang', 'starlight', 'chiikawa', 'christmas'].includes(layout);
-const midInterludeHeight = layout => layout === 'chiikawa' ? 148 : layout === 'christmas' ? 156 : 0;
+const midInterludeHeight = layout => layout === 'chiikawa' ? 164 : layout === 'christmas' ? 186 : 0;
 
 export function shareGeometry(s) {
   const x = s.marginX, width = shareWidth - x * 2;
@@ -42,7 +42,7 @@ export function shareGeometry(s) {
     // 蓝梦兔影：顶部星尘兔影视觉区 + 中部居中白字正文 + 底部书名落款（参考梦幻深蓝书签）
     starlight: { x: x + 16, width: width - 32, titleX: 400, titleWidth: width - 48, titleY: s.marginY + 40, titleSize: 24, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 44, footer: 162 },
     // 吉伊小可爱：顶部小可爱挥手 + 上半正文 + 中段吉伊伙伴插画带 + 下半正文
-    chiikawa: { x: x + 16, width: width - 32, titleX: x + 128, titleWidth: width - 160, titleY: s.marginY + 46, titleSize: 34, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 52, footer: 84 },
+    chiikawa: { x: x + 16, width: width - 32, titleX: x + 136, titleWidth: width - 250, titleY: s.marginY + 52, titleSize: 34, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 58, footer: 164 },
     // 圣诞童话：顶部松林星灯雪夜 + 上半正文 + 中段圣诞老人/圣诞树/小麋鹿雪坡插画带 + 下半正文
     christmas: { x: x + 16, width: width - 32, titleX: 400, titleWidth: width - 64, titleY: s.marginY + 44, titleSize: 34, titleAlign: 'center', titleFont: SHARE_FONTS.kai, gap: 64, footer: 88 },
   };
@@ -383,229 +383,28 @@ function drawStarlightBunny(ctx, cx, cy, scale) {
   ctx.restore();
   ctx.restore();
 }
-function drawChiikawaBuddy(ctx, cx, cy, scale, kind) {
-  // 还原经典吉伊卡哇手绘风格：粗圆黑线、宽糯米团子身形、高光大眼+下月牙、粉腮红+斜黑线、动态小短线
-  ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const ink = '#1b1614', blush = '#f8b9c6', blue = '#76a4be';
-  const bodyColor = kind === 'usagi' ? '#fff3cf' : '#ffffff';
-  const lw = 3.1;
-
-  // 角色小尾巴（在身体后层）
-  ctx.strokeStyle = ink; ctx.lineWidth = lw;
-  if (kind === 'hachiware') {
-    ctx.fillStyle = blue;
-    ctx.beginPath(); ctx.ellipse(32, 26, 11, 5.2, -.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  } else if (kind === 'chiikawa') {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(28, 25, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  }
-
-  // 长兔耳（乌萨奇）
-  if (kind === 'usagi') {
-    for (const [ex, rot] of [[-8, .12], [8, .22]]) {
-      ctx.save(); ctx.translate(ex, -34); ctx.rotate(rot);
-      ctx.fillStyle = bodyColor; ctx.strokeStyle = ink; ctx.lineWidth = lw;
-      ctx.beginPath(); ctx.ellipse(0, -14, 7.5, 20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#f8c3ce';
-      ctx.beginPath(); ctx.ellipse(0, -13, 3.6, 13, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  // 宽圆糯米团子整体轮廓（含吉伊一体小圆耳）
-  ctx.fillStyle = bodyColor; ctx.strokeStyle = ink; ctx.lineWidth = lw;
-  ctx.beginPath();
-  if (kind === 'chiikawa') {
-    ctx.moveTo(-36, 4);
-    ctx.bezierCurveTo(-40, -18, -30, -32, -22, -35);
-    // 左小圆耳
-    ctx.bezierCurveTo(-25, -45, -13, -46, -11, -36);
-    ctx.quadraticCurveTo(0, -39, 11, -36);
-    // 右小圆耳
-    ctx.bezierCurveTo(13, -46, 25, -45, 22, -35);
-    ctx.bezierCurveTo(30, -32, 40, -18, 36, 4);
-  } else {
-    ctx.moveTo(-36, 4);
-    ctx.bezierCurveTo(-40, -22, -24, -37, 0, -37);
-    ctx.bezierCurveTo(24, -37, 40, -22, 36, 4);
-  }
-  ctx.bezierCurveTo(36, 22, 22, 34, 0, 34);
-  ctx.bezierCurveTo(-22, 34, -36, 22, -36, 4);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-
-  // 小八标志性雾蓝猫耳帽与弧形八字刘海
-  if (kind === 'hachiware') {
-    ctx.fillStyle = blue; ctx.strokeStyle = ink; ctx.lineWidth = lw;
-    ctx.beginPath();
-    ctx.moveTo(-31, -18);
-    ctx.quadraticCurveTo(-28, -38, -20, -47);
-    ctx.quadraticCurveTo(-15, -51, -8, -42);
-    ctx.quadraticCurveTo(0, -39, 8, -42);
-    ctx.quadraticCurveTo(15, -51, 20, -47);
-    ctx.quadraticCurveTo(28, -38, 31, -18);
-    ctx.quadraticCurveTo(14, -18, 0, -28);
-    ctx.quadraticCurveTo(-14, -18, -31, -18);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-
-  // 两只圆润小短脚 + 活泼小短手
-  ctx.fillStyle = bodyColor; ctx.strokeStyle = ink; ctx.lineWidth = lw;
-  for (const fx of [-12, 10]) {
-    ctx.beginPath(); ctx.ellipse(fx, 35, 6.2, 7.2, fx < 0 ? .18 : -.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  }
-  // 左手外伸、右手贴身小弯钩（经典蹦跳姿势）
-  ctx.beginPath(); ctx.arc(-33, 14, 6.2, .35 * Math.PI, 1.75 * Math.PI); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(16, 15, 6, 1.1 * Math.PI, .4 * Math.PI); ctx.fill(); ctx.stroke();
-
-  // 经典粉红腮红 + 三道粗黑斜线 (///)
-  ctx.fillStyle = blush; ctx.globalAlpha = .88;
-  ctx.beginPath(); ctx.ellipse(-22, 1, 9.2, 5.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(22, 1, 9.2, 5.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 1; ctx.strokeStyle = ink; ctx.lineWidth = 1.7;
-  for (const bx of [-22, 22]) {
-    for (const dx of [-4, 0, 4]) {
-      ctx.beginPath(); ctx.moveTo(bx + dx + 1.5, -1.8); ctx.lineTo(bx + dx - 1.5, 3.4); ctx.stroke();
-    }
-  }
-
-  // 灵魂大眼睛：纯黑圆瞳 + 上方大白高光点 + 下方细白月牙反光
-  for (const ex of [-11.5, 11.5]) {
-    ctx.fillStyle = ink;
-    ctx.beginPath(); ctx.arc(ex, -6, 5.4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(ex - .6, -7.8, 2.3, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.arc(ex, -5.6, 3.2, .2 * Math.PI, .8 * Math.PI); ctx.stroke();
-  }
-
-  // 角色专属眉毛
-  ctx.strokeStyle = ink;
-  if (kind === 'usagi') {
-    // 乌萨奇招牌大弧形长眉
-    ctx.lineWidth = 2.1;
-    ctx.beginPath(); ctx.arc(-15, -6, 16, Math.PI * 1.05, Math.PI * 1.48); ctx.stroke();
-    ctx.beginPath(); ctx.arc(15, -6, 16, Math.PI * 1.52, Math.PI * 1.95); ctx.stroke();
-  } else if (kind === 'chiikawa') {
-    ctx.lineWidth = 2.1;
-    ctx.beginPath(); ctx.moveTo(-15, -17); ctx.lineTo(-9, -17.5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(9, -17.5); ctx.lineTo(15, -17); ctx.stroke();
-  } else {
-    ctx.fillStyle = ink;
-    ctx.beginPath(); ctx.arc(-11.5, -17, 1.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(11.5, -17, 1.5, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // 经典 ω 开心小嘴 + 小粉舌 + 下巴小短线
-  ctx.strokeStyle = ink; ctx.lineWidth = 2.1;
-  ctx.beginPath(); ctx.arc(-3, 0.5, 3, 0, Math.PI * .95); ctx.stroke();
-  ctx.beginPath(); ctx.arc(3, 0.5, 3, Math.PI * .05, Math.PI); ctx.stroke();
-  if (kind !== 'usagi') {
-    ctx.fillStyle = '#f48fa4';
-    ctx.beginPath(); ctx.moveTo(-3.6, 3); ctx.quadraticCurveTo(0, 11.5, 3.6, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
-  } else {
-    ctx.beginPath(); ctx.arc(0, 4.2, 2.6, .1 * Math.PI, .95 * Math.PI); ctx.stroke();
-  }
-  ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.moveTo(-2, 12.5); ctx.lineTo(2, 12.5); ctx.stroke();
-
-  // 招牌手绘动态小短线（蹦跳抖动感！）
-  ctx.strokeStyle = ink; ctx.lineWidth = 1.9;
-  ctx.beginPath(); ctx.moveTo(41, -18); ctx.quadraticCurveTo(45, -13, 44, -8); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(46, -19); ctx.quadraticCurveTo(50, -14, 49, -9); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-35, 31); ctx.quadraticCurveTo(-32, 36, -27, 38); ctx.stroke();
-  if (kind === 'usagi') {
-    for (const [ax, ay, bx, by] of [[32, 25, 38, 22], [33, 31, 40, 32], [29, 36, 34, 41]]) {
-      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-    }
-  }
+function drawStickerFit(ctx, img, cx, cy, maxW, maxH, angle = 0) {
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const scale = Math.min(maxW / iw, maxH / ih);
+  const w = iw * scale, h = ih * scale;
+  ctx.save(); ctx.translate(cx, cy); if (angle) ctx.rotate(angle);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
   ctx.restore();
 }
-function drawChristmasScene(ctx, cx, bandY) {
-  // 中段圣诞童话插画带：雪坡 + Q版可爱圣诞老人 + 柔和北欧圣诞树 + 红鼻子小麋鹿
-  ctx.save();
-  const baseY = bandY + 126;
-  // 柔和雪白山坡
-  ctx.fillStyle = '#eef4f1'; ctx.globalAlpha = .92;
-  ctx.beginPath();
-  ctx.moveTo(64, baseY); ctx.quadraticCurveTo(240, baseY - 26, 400, baseY - 12);
-  ctx.quadraticCurveTo(580, baseY - 28, 736, baseY);
-  ctx.lineTo(736, baseY + 12); ctx.lineTo(64, baseY + 12); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#c9dbd3'; ctx.lineWidth = 1.2; ctx.stroke();
-  const ink = '#3b332d';
-  // 1. 中央：可爱圆润三层北欧圣诞树
-  ctx.save(); ctx.translate(cx, baseY - 12);
-  ctx.fillStyle = '#8b634b'; roundShareRect(ctx, -8, -14, 16, 18, 3);
-  for (const [ty, w, h, col] of [[-12, 54, 40, '#4d7c6b'], [-36, 44, 36, '#5c8f7c'], [-58, 32, 32, '#6fa38e']]) {
-    ctx.fillStyle = col; ctx.strokeStyle = '#385e50'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(0, ty - h); ctx.quadraticCurveTo(w * .75, ty - h * .25, w, ty);
-    ctx.quadraticCurveTo(0, ty + 8, -w, ty); ctx.quadraticCurveTo(-w * .75, ty - h * .25, 0, ty - h);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+function drawNordicPineBranch(ctx, cx, cy, dir, color) {
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(dir, 1);
+  ctx.strokeStyle = color; ctx.globalAlpha = .58; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(42, -10, 84, -2); ctx.stroke();
+  for (let i = 1; i <= 7; i++) {
+    const px = i * 11, py = -Math.sin(i / 7 * Math.PI) * 6;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 9, py - 11); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 8, py + 10); ctx.stroke();
   }
-  // 树顶金色小星星 + 彩球
-  drawStar4(ctx, 0, -96, 10, '#e8b954', 1);
-  for (const [bx, by, bc] of [[-18, -22, '#d96b5c'], [16, -18, '#f0c46c'], [10, -44, '#f4b6bc'], [-12, -52, '#f0c46c'], [2, -68, '#d96b5c']]) {
-    ctx.fillStyle = bc; ctx.beginPath(); ctx.arc(bx, by, 4.2, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-  // 2. 左侧：Q版圆滚滚可爱圣诞老人
-  ctx.save(); ctx.translate(cx - 156, baseY - 14);
-  ctx.fillStyle = '#c85245'; ctx.strokeStyle = ink; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(0, -14, 28, 22, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // 暖杏小圆脸
-  ctx.fillStyle = '#ffe6d4'; ctx.beginPath(); ctx.arc(0, -44, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // 蓬松白云大胡子
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(-12, -32, 11, 0, Math.PI * 2); ctx.arc(0, -28, 13, 0, Math.PI * 2); ctx.arc(12, -32, 11, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-  // 弯帽 + 白色毛球
-  ctx.fillStyle = '#c85245';
-  ctx.beginPath(); ctx.moveTo(-22, -54); ctx.quadraticCurveTo(-4, -88, 24, -72); ctx.quadraticCurveTo(16, -56, 22, -54); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ffffff'; roundShareRect(ctx, -24, -58, 48, 10, 5); strokeRoundRect(ctx, -24, -58, 48, 10, 5);
-  ctx.beginPath(); ctx.arc(26, -70, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // 小眼睛、红脸蛋与红鼻子
-  ctx.fillStyle = ink;
-  ctx.beginPath(); ctx.arc(-8, -45, 2.5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(8, -45, 2.5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f4a4a0'; ctx.globalAlpha = .72;
-  ctx.beginPath(); ctx.ellipse(-14, -40, 4.5, 2.8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(14, -40, 4.5, 2.8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 1; ctx.fillStyle = '#d9584a';
-  ctx.beginPath(); ctx.arc(0, -40, 3.6, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  // 3. 右侧：软萌红鼻子小麋鹿
-  ctx.save(); ctx.translate(cx + 156, baseY - 14);
-  const fur = '#c9976c', darkFur = '#7a5438';
-  // 小鹿角
-  ctx.strokeStyle = darkFur; ctx.lineWidth = 2.8;
-  for (const dir of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(dir * 10, -60); ctx.lineTo(dir * 18, -82); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(dir * 15, -72); ctx.lineTo(dir * 25, -75); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(dir * 14, -69); ctx.lineTo(dir * 8, -78); ctx.stroke();
-  }
-  // 小身体 + 红围巾
-  ctx.fillStyle = fur; ctx.strokeStyle = ink; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(0, -14, 24, 20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#c85245'; roundShareRect(ctx, -18, -28, 36, 9, 4); strokeRoundRect(ctx, -18, -28, 36, 9, 4);
-  // 小耳朵 + 圆脑袋
-  ctx.fillStyle = fur;
-  ctx.beginPath(); ctx.ellipse(-22, -52, 9, 5, -.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(22, -52, 9, 5, .4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, -44, 21, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // 浅奶白口鼻区 + 发光小红鼻
-  ctx.fillStyle = '#faecd8'; ctx.beginPath(); ctx.ellipse(0, -37, 11, 8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = ink;
-  ctx.beginPath(); ctx.arc(-8, -47, 2.6, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(8, -47, 2.6, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#e0483e';
-  ctx.beginPath(); ctx.arc(0, -39, 4.6, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-1.4, -40.5, 1.4, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  // 散落雪花与小礼物点缀
-  for (const [sx, sy, sr] of [[112, bandY + 26, 5], [312, bandY + 18, 4.5], [488, bandY + 24, 5.5], [684, bandY + 32, 4]]) {
-    drawStar4(ctx, sx, sy, sr, '#e8b954', .78);
-  }
+  ctx.fillStyle = '#c95043'; ctx.globalAlpha = .85;
+  ctx.beginPath(); ctx.arc(28, -4, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(54, -5, 2.8, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 function shareOrnaments(ctx, model, resources) {
@@ -823,60 +622,42 @@ function shareOrnaments(ctx, model, resources) {
     }
     ctx.restore();
   } else if (s.layout === 'chiikawa') {
-    // 吉伊小可爱：软萌糖果条纹顶栏 + 顶部挥手小吉伊 + 正文中段插入「小八猫 + 乌萨奇 + 讨伐棒 + 小布丁 + 草芽星星」大彩带！
-    // 顶部粉黄蓝梦幻云朵色带
-    ctx.save(); ctx.fillStyle = '#ffeaf0'; ctx.fillRect(0, 0, 800, s.marginY + 104);
-    ctx.fillStyle = '#fff9f5';
-    for (let cx = 20; cx <= 820; cx += 64) { ctx.beginPath(); ctx.arc(cx, s.marginY + 106, 36, 0, Math.PI * 2); ctx.fill(); }
+    // 吉伊小可爱：真实原画透明贴纸（顶部捧咖啡乌萨奇 + 丘比特乌萨奇 + 中段三小只蹦跳 + 底部三小只趴趴）
+    const st = resources.stickers || {};
+    ctx.save(); ctx.fillStyle = '#ffeaf1'; ctx.fillRect(0, 0, 800, s.marginY + 114);
+    ctx.fillStyle = s.paper;
+    for (let cx = 20; cx <= 820; cx += 64) { ctx.beginPath(); ctx.arc(cx, s.marginY + 116, 36, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
-    // 顶部左侧挥手吉伊（手持粉色讨伐棒）
-    drawChiikawaBuddy(ctx, g.x + 48, s.marginY + 64, .95, 'chiikawa');
-    // 右上角糖果小星星 + 嫩芽 + 篇次徽章
-    ctx.save(); ctx.translate(690, s.marginY + 46); ctx.rotate(.1);
-    ctx.fillStyle = '#8ec5eb'; roundShareRect(ctx, -44, -18, 88, 34, 17);
-    ctx.fillStyle = '#ffffff'; ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(`★ NO.${chapterPad}`, 0, -6); ctx.restore();
-    // 正文中段插画带（上半正文 → 中间吉伊伙伴们 + 甜点星星 → 下半正文！）
+    // 顶部左侧：冬日毛线帽咖啡乌萨奇；顶部右侧：丘比特小天使乌萨奇
+    drawStickerFit(ctx, st.top, g.x + 56, s.marginY + 62, 120, 124, -.04);
+    drawStickerFit(ctx, st.cupid, 800 - g.x - 42, s.marginY + 62, 110, 114, .08);
+    // 正文中段插画带：三小只蹦跳原画贴纸！
     if (interludeY !== null) {
       ctx.save();
-      // 柔和鹅黄波点条带背景
-      ctx.fillStyle = '#fff5da'; ctx.globalAlpha = .88;
-      roundShareRect(ctx, g.x - 10, interludeY + 8, g.width + 20, 118, 22);
-      ctx.strokeStyle = '#f4b2c2'; ctx.globalAlpha = .6; ctx.lineWidth = 1.6;
+      ctx.fillStyle = '#fff5da'; ctx.globalAlpha = .86;
+      roundShareRect(ctx, g.x - 8, interludeY + 8, g.width + 16, 136, 24);
+      ctx.strokeStyle = '#f4b0c2'; ctx.globalAlpha = .62; ctx.lineWidth = 1.6;
       if (ctx.setLineDash) ctx.setLineDash([5, 5]);
-      strokeRoundRect(ctx, g.x - 4, interludeY + 14, g.width + 8, 106, 17);
+      strokeRoundRect(ctx, g.x - 2, interludeY + 14, g.width + 4, 124, 18);
       ctx.setLineDash?.([]);
       ctx.restore();
-      // 中段两位小可爱：左小八猫、右乌萨奇兔兔 + 中间小布丁与嫩芽音符！
-      drawChiikawaBuddy(ctx, 212, interludeY + 70, .92, 'hachiware');
-      drawChiikawaBuddy(ctx, 588, interludeY + 74, .88, 'usagi');
-      // 中间可爱焦糖布丁 + 嫩芽 + 音符爱心
-      ctx.save(); ctx.translate(400, interludeY + 80);
-      ctx.fillStyle = '#ffe599'; ctx.strokeStyle = '#4e3c36'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-24, 16); ctx.lineTo(-16, -12); ctx.lineTo(16, -12); ctx.lineTo(24, 16); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#b96d40';
-      ctx.beginPath(); ctx.moveTo(-16, -12); ctx.lineTo(16, -12); ctx.lineTo(18, -3); ctx.quadraticCurveTo(8, 3, 0, -3); ctx.quadraticCurveTo(-8, 3, -18, -3); ctx.closePath(); ctx.fill();
-      // 嫩芽小草
-      ctx.strokeStyle = '#73b369'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(-88, 20); ctx.lineTo(-88, 2); ctx.stroke();
-      ctx.fillStyle = '#8fd17f';
-      ctx.beginPath(); ctx.ellipse(-95, 2, 7, 4, -.5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(-81, 2, 7, 4, .5, 0, Math.PI * 2); ctx.fill();
-      // 可爱音符与小星星
-      drawStar4(ctx, 84, -20, 8, '#f48ca4', .9);
-      drawStar4(ctx, -64, -26, 6.5, '#8ec5eb', .9);
-      drawStar4(ctx, 0, -34, 6, '#f6b94c', .95);
-      ctx.restore();
+      drawStickerFit(ctx, st.mid, 400, interludeY + 76, 320, 120, 0);
+      drawStar4(ctx, g.x + 36, interludeY + 40, 8, '#f48ca4', .85);
+      drawStar4(ctx, g.x + g.width - 36, interludeY + 42, 7.5, '#8ec5eb', .88);
+      drawStar4(ctx, g.x + 54, interludeY + 112, 5.5, '#f6b94c', .88);
+      drawStar4(ctx, g.x + g.width - 52, interludeY + 110, 6, '#f48ca4', .8);
     }
-    // 底部柔和彩带波点
+    // 底部右下角：三小只软乎乎趴趴贴纸！
+    drawStickerFit(ctx, st.bottom, 616, footerHeight - 102, 224, 128, 0);
     ctx.save();
-    for (let dx = g.x; dx <= g.x + g.width; dx += 24) {
-      ctx.fillStyle = dx % 48 === 0 ? '#f4a6b8' : '#9ed0f0'; ctx.globalAlpha = .45;
+    for (let dx = g.x; dx <= 470; dx += 22) {
+      ctx.fillStyle = dx % 44 === 0 ? '#f4a6b8' : '#9ed0f0'; ctx.globalAlpha = .5;
       ctx.beginPath(); ctx.arc(dx, footerHeight - 66, 2.5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   } else if (s.layout === 'christmas') {
-    // 圣诞童话（温柔北欧绘本风，不土气！）：顶部深松绿雪夜星灯 + 上半正文 + 中段圣诞老人/圣诞树/红鼻子麋鹿雪坡 + 下半正文
+    // 圣诞童话：北欧松绿星灯雪夜顶栏 + 中段圣诞吉伊雪球徽章与松枝红果 + 冬青底饰
+    const st = resources.stickers || {};
     const headerH = s.marginY + 116;
     ctx.save();
     ctx.fillStyle = '#243d37';
@@ -884,23 +665,43 @@ function shareOrnaments(ctx, model, resources) {
     ctx.quadraticCurveTo(600, headerH + 14, 400, headerH - 4);
     ctx.quadraticCurveTo(200, headerH + 14, 0, headerH - 14);
     ctx.closePath(); ctx.fill();
-    // 顶部暖金色圣诞串灯曲线
-    ctx.strokeStyle = '#d9b566'; ctx.globalAlpha = .65; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(0, 26); ctx.quadraticCurveTo(200, 68, 400, 28); ctx.quadraticCurveTo(600, 68, 800, 26); ctx.stroke();
+    // 暖金圣诞串灯
+    ctx.strokeStyle = '#d9b566'; ctx.globalAlpha = .68; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, 26); ctx.quadraticCurveTo(200, 66, 400, 28); ctx.quadraticCurveTo(600, 66, 800, 26); ctx.stroke();
     for (const [lx, ly, lc] of [[86, 42, '#f4d078'], [196, 48, '#e88b7a'], [304, 41, '#f4d078'], [496, 41, '#a9d6be'], [604, 48, '#f4d078'], [714, 42, '#e88b7a']]) {
       ctx.fillStyle = lc; ctx.globalAlpha = .95; ctx.beginPath(); ctx.arc(lx, ly, 4.8, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = .22; ctx.beginPath(); ctx.arc(lx, ly, 11, 0, Math.PI * 2); ctx.fill();
     }
-    // 飘雪小圆点
     ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 26; i++) {
       ctx.globalAlpha = .25 + (i % 3) * .22;
       ctx.beginPath(); ctx.arc(((i * 97 + 25) % 760) + 20, ((i * 53 + 12) % (headerH - 24)) + 10, i % 4 === 0 ? 2.4 : 1.4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
-    // 正文中段圣诞绘本插画带（圣诞老人 + 圣诞树 + 红鼻子小麋鹿！）
-    if (interludeY !== null) drawChristmasScene(ctx, 400, interludeY);
-    // 底部冬青红果装饰线
+    // 正文中段：精致圆形雪球圣诞挂件（内嵌圣诞帽吉伊与雪球小熊原画！）+ 两侧北欧松枝红果与金星
+    if (interludeY !== null) {
+      const cy = interludeY + 86, r = 68;
+      drawNordicPineBranch(ctx, 400 - r - 10, cy + 4, -1, '#3b6656');
+      drawNordicPineBranch(ctx, 400 + r + 10, cy + 4, 1, '#3b6656');
+      drawStar4(ctx, 400 - r - 64, cy - 30, 6.5, '#d9b566', .88);
+      drawStar4(ctx, 400 + r + 64, cy - 28, 6.5, '#d9b566', .88);
+      // 挂件顶部金色吊环
+      ctx.save(); ctx.strokeStyle = '#d9b566'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(400, cy - r - 7, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#c85245'; roundShareRect(ctx, 391, cy - r - 4, 18, 9, 3);
+      // 圆形雪球相框投影与裁切绘原画
+      ctx.shadowColor = 'rgba(36,61,55,.16)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 5;
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(400, cy, r + 5, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      if (st.hero) {
+        ctx.save(); ctx.beginPath(); ctx.arc(400, cy, r, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(st.hero, 400 - r, cy - r, r * 2, r * 2);
+        ctx.restore();
+      }
+      ctx.strokeStyle = '#d9b566'; ctx.globalAlpha = .85; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(400, cy, r + 1, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     shareRule(ctx, g.x, footerHeight - 68, g.width, '#3b6656', .35, 1.2);
     ctx.save(); ctx.translate(400, footerHeight - 68);
     ctx.fillStyle = '#4d7c6b';
