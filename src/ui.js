@@ -34,7 +34,7 @@ const schema = {
   reading: [
     ['mode', '阅读模式', options('standard:标准模式|light:轻阅读模式|immersive:沉浸模式')],
     ['method', '阅读方式', options('scroll:上下滑动|pages:左右翻页')],
-    ['animation', '翻页效果', options('none:无动画|slide:轻量平移')],
+    ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
     ['remember', '记忆阅读位置', 'check'],
   ],
   interface: [
@@ -200,7 +200,7 @@ export function buildReadingSheet(signal, onSetting, onAction) {
     row('颜色', [element('div', { class: 'fq-sheet-colors' }, Object.entries(PALETTES).map(([value, palette]) => element('button', { type: 'button', 'data-sheet-choice': 'theme', 'data-value': value, 'aria-label': palette[0], title: palette[0], 'aria-pressed': 'false', style: `--fq-swatch:${palette[1]}` })))]),
     row('背景', [element('div', { class: 'fq-sheet-backgrounds' }, BACKGROUNDS.filter(([key]) => !['native', 'custom'].includes(key)).map(([value, title]) => element('button', { type: 'button', 'data-sheet-choice': 'background', 'data-value': value, 'aria-label': title, title, 'aria-pressed': 'false' }, value === 'none' ? [element('span', { text: '无' })] : [element('img', { src: assetURL(value, true), alt: '', loading: 'lazy' })])))]),
     row('行距', [element('input', { type: 'range', min: '1.3', max: '3', step: '.05', 'data-sheet-setting': 'leading', 'aria-label': '行间距' }), element('output', { 'data-sheet-output': 'leading' })]),
-    row('翻页', [choices('method', [['pages', '左右'], ['scroll', '上下']]), choices('animation', [['none', '无动画'], ['slide', '平移']])]),
+    row('翻页', [choices('method', [['pages', '左右'], ['scroll', '上下']]), choices('animation', [['none', '无动画'], ['slide', '平移'], ['paper', '纸张']])]),
     element('div', { class: 'fq-sheet-footer' }, [btn('directory', '目录'), btn('night', '夜间'), btn('advanced', '更多设置')]),
   ]);
   sheet.addEventListener('input', event => {

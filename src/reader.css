@@ -340,9 +340,9 @@ body[data-fq-enabled][data-fq-prompt="hide"] #chat > .mes > .mes_block > .ch_nam
 body[data-fq-enabled][data-fq-modelIcon="show"] #chat > .mes > .mes_block > .ch_name .icon-svg { display: inline-block !important; }
 body[data-fq-enabled][data-fq-mode="immersive"] #fq-composer-head { font-size: 11px; }
 body[data-fq-enabled][data-fq-mode="immersive"] #fq-composer-head button { min-height: 25px; padding: 2px 6px; }
-body[data-fq-enabled][data-fq-mode="immersive"] #qr--bar { max-height: 30px; margin-bottom: 4px; }
+body[data-fq-enabled][data-fq-mode="immersive"] #qr--bar { max-height: var(--fq-qr-open-height, 112px); margin-bottom: 4px; }
 body[data-fq-enabled][data-fq-mode="immersive"] #send_form #qr--bar { max-height: 0; margin-bottom: 0; }
-body[data-fq-enabled][data-fq-mode="immersive"] #send_form:focus-within #qr--bar { max-height: 30px; margin-bottom: 4px; }
+body[data-fq-enabled][data-fq-mode="immersive"] #send_form:focus-within #qr--bar { max-height: var(--fq-qr-open-height, 112px); margin-bottom: 4px; }
 body[data-fq-enabled][data-fq-mode="immersive"] #send_form #nonQRFormItems { grid-template-columns: auto minmax(0, 1fr) auto !important; grid-template-rows: auto; }
 body[data-fq-enabled] #fq-composer-head select { padding-block: 2px; }
 body[data-fq-enabled] #fq-reading-background::after { opacity: calc(var(--fq-mask, .55) * var(--fq-paper-opacity, 1)); }
@@ -868,3 +868,17 @@ body[data-fq-enabled][data-fq-mode="immersive"] #fq-message-tools:not([hidden]) 
 /* WebKit 的 Highlight 装饰支持不完整，阅读划线使用原生 inline 文本装饰。 */
 body[data-fq-enabled] #chat span[data-fq-underline] { -webkit-text-decoration-line: underline; -webkit-text-decoration-color: var(--fq-accent); text-decoration-skip-ink: none; }
 body[data-fq-enabled] #chat span[data-fq-underline="wavy"] { -webkit-text-decoration-style: wavy; text-decoration-style: wavy; }
+
+/* 原生“更多”沿用原按钮与点击事件，紧凑模式不再把所有操作挤进章节行。 */
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .mes_buttons { flex-wrap: nowrap; overflow: visible; }
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .mes_buttons > .extraMesButtonsHint { display: inline-flex !important; align-items: center; justify-content: center; min-width: 28px; height: 28px; box-sizing: border-box; opacity: .8 !important; }
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .mes_buttons > .extraMesButtons { display: none !important; }
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .mes_buttons > .extraMesButtons[data-fq-menu-open] { display: flex !important; position: fixed; left: var(--fq-message-menu-x,10px); top: var(--fq-message-menu-y,50px); right: auto; bottom: auto; z-index: 42; flex-flow: column nowrap; justify-content: flex-start; gap: 2px; box-sizing: border-box; width: var(--fq-message-menu-width,180px); max-width: calc(100vw - 20px); max-height: var(--fq-message-menu-height,340px); overflow: auto; padding: 5px; border: 1px solid var(--fq-line); border-radius: 9px; background: var(--fq-panel); color: var(--fq-ui-ink); box-shadow: 0 5px 20px rgb(0 0 0 / .08); opacity: 1 !important; filter: none; text-shadow: none; scrollbar-width: thin; transition: none; }
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .extraMesButtons[data-fq-menu-open] > .mes_button { flex: 0 0 auto; box-sizing: border-box; width: 100%; min-width: 0; min-height: 33px; margin: 0; padding: 8px; border: 0; border-radius: 5px; background: transparent; font-size: 12px; line-height: 17px; text-align: left; opacity: 1; filter: none; text-shadow: none; }
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .extraMesButtons[data-fq-menu-open] > .mes_button::after { content: attr(title); margin-left: 10px; white-space: normal; font: 11px/1.5 var(--fq-font); }
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .extraMesButtons[data-fq-menu-open] > .mes_prompt::after { content: '提示词拆分'; }
+body[data-fq-enabled][data-fq-compact-message-actions] #chat > .mes > .mes_block > .ch_name .extraMesButtons[data-fq-menu-open] > .mes_button:hover { background: var(--fq-soft); }
+
+/* 纸张动画只创建临时纸背与阴影，不克隆消息、卡片或其事件。 */
+.fq-paper-turn-layer { position: fixed; z-index: 30; pointer-events: none; overflow: hidden; perspective: 1500px; contain: strict; }
+.fq-paper-turn-leaf { position: absolute; inset: 0; transform-style: preserve-3d; background: linear-gradient(90deg, color-mix(in srgb,var(--fq-paper) 93%,var(--fq-ink)), var(--fq-paper) 8%, var(--fq-paper) 82%, color-mix(in srgb,var(--fq-paper) 89%,var(--fq-ink))); box-shadow: 8px 0 24px rgb(0 0 0 / .12); }

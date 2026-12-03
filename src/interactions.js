@@ -86,3 +86,41 @@ export function installReadingInteractions(reader, signal) {
   }, { signal });
   signal.addEventListener('abort', () => { reader.finishEditing?.(); }, { once: true });
 }
+
+// 移动端及轻阅读将原生扩展操作收为弹出菜单，不改动按钮节点或原生设置。
+export function installMessageActionMenus(reader, signal) {
+  const chat=reader.chat, narrow=matchMedia('(max-width: 600px)');let open, hint;
+  const close=()=>{
+    if(open)reader.attribute(open,'data-fq-menu-open',null);
+    if(hint)reader.attribute(hint,'aria-expanded','false');
+    open=hint=null;
+  };
+  const sync=()=>{
+    const compact=narrow.matches||reader.state.mode!=='standard';
+    reader.attribute(document.body,'data-fq-compact-message-actions',compact?'':null);close();
+  };
+  const position=()=>{
+    if(!open?.isConnected||!hint?.isConnected){close();return;}
+    const view=window.visualViewport,left=view?.offsetLeft??0,top=view?.offsetTop??0,width=view?.width??innerWidth,height=view?.height??innerHeight;
+    const rect=hint.closest('.mes_buttons').getBoundingClientRect(),w=Math.min(180,width-20),max=Math.max(60,Math.min(340,height-24));
+    reader.style(open,'--fq-message-menu-width',`${w}px`);reader.style(open,'--fq-message-menu-height',`${max}px`);
+    const h=Math.min(open.scrollHeight,max),below=rect.bottom+7;
+    reader.style(open,'--fq-message-menu-x',`${Math.max(left+10,Math.min(rect.right-w,left+width-w-10))}px`);
+    reader.style(open,'--fq-message-menu-y',`${Math.max(top+10,Math.min(below+h<=top+height-10?below:rect.top-h-7,top+height-h-10))}px`);
+  };
+  chat.addEventListener('click',event=>{
+    const target=event.target.closest('#chat > .mes > .mes_block > .ch_name .mes_buttons > .extraMesButtonsHint');
+    if(!target||!document.body.hasAttribute('data-fq-compact-message-actions'))return;
+    const menu=target.parentElement.querySelector(':scope > .extraMesButtons');if(!menu)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(open===menu){close();return;}close();open=menu;hint=target;
+    reader.attribute(menu,'data-fq-menu-open','');reader.attribute(target,'aria-expanded','true');position();
+  },{signal,capture:true});
+  document.addEventListener('click',event=>{if(open&&!event.target.closest('.extraMesButtonsHint')&&(!open.contains(event.target)||event.target.closest('.mes_button')))close();},{signal,capture:true});
+  document.addEventListener('keydown',event=>{if(open&&event.key==='Escape'){close();event.preventDefault();}},{signal});
+  chat.addEventListener('scroll',close,{signal,passive:true});
+  window.addEventListener('resize',position,{signal,passive:true});
+  window.visualViewport?.addEventListener('resize',position,{signal,passive:true});
+  narrow.addEventListener('change',sync,{signal});reader.syncMessageMenus=sync;sync();
+  signal.addEventListener('abort',()=>{close();reader.syncMessageMenus=null;},{once:true});
+}

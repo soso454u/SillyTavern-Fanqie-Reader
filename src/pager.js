@@ -50,16 +50,21 @@ export class ViewportPager {
       start = null;
     }, { signal, passive: false });
     chat.addEventListener('touchcancel', () => { start = null; }, { signal, passive: true });
-    let wheelX = 0, wheelAt = 0, lastTurn = -Infinity;
+    let wheelX = 0, wheelAt = -Infinity, wheelTurned = false;
     chat.addEventListener('wheel', event => {
       if (!this.active() || !this.safe(event.target) || event.ctrlKey) return;
       event.preventDefault(); // 左右模式不让滚轮把书页变成纵向滚动。
-      const x = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
-      if (Math.abs(x) <= Math.abs(event.shiftKey ? 0 : event.deltaY) || !x) return;
       const now = performance.now();
-      if (now - wheelAt > 160 || Math.sign(x) !== Math.sign(wheelX)) wheelX = 0;
-      wheelAt = now; wheelX += x * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? chat.clientWidth : 1);
-      if (now - lastTurn > 380 && Math.abs(wheelX) >= 45) { this.turn(wheelX > 0 ? 1 : -1); wheelX = 0; lastTurn = now; }
+      // 触控板抬手后仍会连续产生惯性事件；整段手势只允许翻一页。
+      if (now - wheelAt > 260) { wheelX = 0; wheelTurned = false; }
+      wheelAt = now;
+      if (wheelTurned) return;
+      const x = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
+      const y = event.shiftKey ? 0 : event.deltaY;
+      if (!x || Math.abs(x) < Math.abs(y) * 1.35) { wheelX = 0; return; }
+      if (Math.sign(x) !== Math.sign(wheelX)) wheelX = 0;
+      wheelX += x * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? chat.clientWidth : 1);
+      if (Math.abs(wheelX) >= 90) { wheelTurned = true; this.turn(wheelX > 0 ? 1 : -1); }
     }, { signal, passive: false });
     window.addEventListener('keydown', event => {
       if (this.getState().mode !== 'immersive' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp'].includes(event.key)) return;
@@ -72,7 +77,7 @@ export class ViewportPager {
   }
   active() { return this.getState().mode === 'immersive' && this.getState().method === 'pages' && !this.generation && !this.editing && !this.fallback; }
   invalidate() { this.dirty = true; }
-  reset() { this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0; this.expectedTop = this.chat.scrollTop; this.fallback = false; this.dirty = true; this.chat.style.removeProperty('--fq-page-clip'); this.syncPause(); }
+  reset() { this.clearTurnAnimation(); this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0; this.expectedTop = this.chat.scrollTop; this.fallback = false; this.dirty = true; this.chat.style.removeProperty('--fq-page-clip'); this.syncPause(); }
   syncPause() { this.chat.toggleAttribute('data-fq-page-fallback', this.generation || this.editing || this.fallback); }
   pauseGeneration(value) { this.generation = value; this.reset(); }
   setEditing(value) { this.editing = value; this.reset(); }
@@ -87,7 +92,7 @@ export class ViewportPager {
     const top = this.chat.getBoundingClientRect().top, scroll = this.chat.scrollTop;
     let count = 0;
     this.messages = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')].map(node => {
-      const r = node.getBoundingClientRect(), pages = Math.max(1, Math.ceil((r.height - 2) / Math.max(1, height - 3)));
+      const r = node.getBoundingClientRect(), pages = Math.max(1, Math.ceil((r.height - 2) / Math.max(1, height)));
       const result = { node, top: r.top - top + scroll, bottom: r.bottom - top + scroll, first: count, pages }; count += pages; return result;
     });
     this.count = count; this.contentEnd = this.messages.at(-1)?.bottom ?? 0;
@@ -139,7 +144,7 @@ export class ViewportPager {
   }
   turn(direction) {
     if (!this.active()) return;
-    this.layout(); const chat = this.chat; let next;
+    this.clearTurnAnimation(); this.layout(); const chat = this.chat; let next;
     if (direction > 0) {
       if (this.end >= this.contentEnd - 2) { this.announce('已到当前加载内容末尾。'); return; }
       next = this.end; this.starts.splice(this.index + 1); this.starts.push(next); this.index++;
@@ -149,10 +154,30 @@ export class ViewportPager {
       next = current && chat.scrollTop > current.top + 3 ? Math.max(current.top, chat.scrollTop - chat.clientHeight + 24) : Math.max(0, (this.messages[index - 1]?.bottom ?? 0) - chat.clientHeight);
     }
     chat.scrollTo({ top: next, behavior: 'instant' }); this.expectedTop = chat.scrollTop;
-    if (this.getState().animation === 'slide' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.animation?.cancel(); this.animation = chat.animate([{ transform: `translateX(${direction * 8}px)` }, { transform: 'translateX(0)' }], { duration: 110, easing: 'ease-out' });
-    }
+    this.animateTurn(direction);
     this.layout(); chat.dispatchEvent(new Event('fq-page-turn'));
+  }
+  clearTurnAnimation() { this.animation?.cancel(); this.animation=null; this.paperLayer?.remove(); this.paperLayer=null; }
+  animateTurn(direction) {
+    const kind=this.getState().animation;
+    if(kind==='none'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(kind==='slide'){
+      this.animation=this.chat.animate([{transform:`translateX(${direction*8}px)`},{transform:'translateX(0)'}],{duration:110,easing:'ease-out'});return;
+    }
+    if(kind!=='paper')return;
+    const rect=this.chat.getBoundingClientRect(),layer=document.createElement('div'),leaf=document.createElement('div');
+    layer.className='fq-paper-turn-layer';layer.setAttribute('aria-hidden','true');leaf.className='fq-paper-turn-leaf';
+    Object.assign(layer.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`});
+    leaf.style.transformOrigin=direction>0?'left center':'right center';layer.append(leaf);document.body.append(layer);this.paperLayer=layer;
+    const angle=direction>0?-1:1;
+    const animation=this.animation=leaf.animate([
+      {transform:'rotateY(0deg)',opacity:1,offset:0},
+      {transform:`rotateY(${angle*48}deg)`,opacity:1,offset:.44},
+      {transform:`rotateY(${angle*104}deg)`,opacity:.8,offset:.74},
+      {transform:`rotateY(${angle*168}deg)`,opacity:0,offset:1},
+    ],{duration:410,easing:'cubic-bezier(.2,.55,.25,1)'});
+    const cleanup=()=>{layer.remove();if(this.paperLayer===layer)this.paperLayer=null;if(this.animation===animation)this.animation=null;};
+    animation.finished.then(cleanup,cleanup);
   }
   label() {
     if (this.generation) return '生成中'; if (this.editing) return '编辑中';
@@ -161,5 +186,5 @@ export class ViewportPager {
     return `${page} / ${Math.max(1, this.count)}`;
   }
   onScroll() { if (Math.abs(this.chat.scrollTop - (this.expectedTop ?? this.chat.scrollTop)) > 2) { this.starts = [this.chat.scrollTop]; this.index = 0; this.expectedTop = this.chat.scrollTop; } this.layout(); }
-  destroy() { this.animation?.cancel(); this.tail.remove(); this.chat.removeAttribute('data-fq-page-fallback'); for (const key of ['--fq-page-clip', '--fq-page-height']) this.chat.style.removeProperty(key); }
+  destroy() { this.clearTurnAnimation(); this.tail.remove(); this.chat.removeAttribute('data-fq-page-fallback'); for (const key of ['--fq-page-clip', '--fq-page-height']) this.chat.style.removeProperty(key); }
 }

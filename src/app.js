@@ -8,7 +8,7 @@ import { assetURL, imageStore, prepareImage } from './assets.js';
 import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element } from './ui.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
-import { installReadingInteractions } from './interactions.js';
+import { installReadingInteractions, installMessageActionMenus } from './interactions.js';
 import { ReaderCustomization } from './customization.js';
 import { ReaderAnnotations } from './annotations.js';
 import { NativeUIColorBridge } from './native-ui.js';
@@ -175,6 +175,7 @@ export class Reader {
       if (e.altKey && e.code === 'KeyR') { e.preventDefault(); this.reveal(!document.body.hasAttribute('data-fq-revealed')); }
     }, { signal });
     installReadingInteractions(this, signal);
+    installMessageActionMenus(this, signal);
     const viewport = window.visualViewport;
     if (viewport) {
       const resizeComposer = () => {
@@ -294,7 +295,7 @@ export class Reader {
     for (const key of ['mode', 'method', 'separator']) this.attribute(body, `data-fq-${key}`, s[key]);
     this.attribute(body, 'data-fq-user-style', s.userStyle);
     for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']) {
-      const value = s[key] === 'auto' ? (s.mode === 'standard' || key === 'chapter' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
+      const value = s[key] === 'auto' ? (s.mode === 'standard' || key === 'chapter' || key === 'prompt' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
       this.attribute(body, `data-fq-${key}`, value);
     }
     if (s.mode !== 'immersive' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }
@@ -302,6 +303,7 @@ export class Reader {
     if (!changed || ['background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
     this.customization.applyFont().catch(e => this.notice(e.message));
     if (!s.selectionTools) this.annotations.toolbar.hidden = true;
+    this.syncMessageMenus?.();
     syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s); this.updateControls(); this.queueLayout();
     if (changed === 'customImage') this.showCustomThumbnail().catch(e => this.notice(e.message));
   }
@@ -430,7 +432,7 @@ export class Reader {
     this.editMessageButton.title = `编辑第 ${id || '—'} 章`;
     this.messageSelect.hidden = this.state.actions === 'hide'; this.messageSelect.disabled = !message;
     this.nativeActionTargets = permitted && message ? [...message.querySelectorAll('.mes_buttons .mes_button')].filter(node => !node.matches('.mes_edit,.extraMesButtonsHint') && available(node) && (node.title || node.getAttribute('aria-label') || node.textContent.trim())) : [];
-    const buttons = this.nativeActionTargets.map((node, index) => element('button', { type: 'button', 'data-reader-action': 'native-message-action', 'data-native-index': index, text: node.title || node.getAttribute('aria-label') || node.textContent.trim() }));
+    const buttons = this.nativeActionTargets.map((node, index) => element('button', { type: 'button', 'data-reader-action': 'native-message-action', 'data-native-index': index, text: node.matches('.mes_prompt') ? '提示词拆分' : node.title || node.getAttribute('aria-label') || node.textContent.trim() }));
     this.messageTools.replaceChildren(...buttons, ...[['directory', '章节目录'], ['settings', '阅读设置']].map(([action, text]) => element('button', { type: 'button', 'data-reader-action': action, text })));
   }
   invokeMessageAction(target) {
