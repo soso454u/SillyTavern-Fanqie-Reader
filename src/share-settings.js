@@ -5,6 +5,7 @@
 
 export const SHARE_LAYOUTS = {
   vogue: '时尚画刊', kinfolk: '慢生活志', brutalist: '先锋特集', broadsheet: '文艺副刊',
+  filmstrip: '双格胶片', lookbook: '双图画册',
   editorial: '瑞士画报', director: '银幕金句', bauhaus: '艺术馆签', moonlit: '月影诗签',
   polaroid: '胶片画报', cinnabar: '宣纸朱砂', ticket: '黑金票根', auroraglass: '暮色流光', botanical: '植物标本',
   forestquote: '森间油画', inkletter: '手稿批注', berlin: '柏林红笺', bookspread: '杂志跨页',
@@ -14,10 +15,10 @@ export const SHARE_LAYOUTS = {
 };
 export const SHARE_LAYOUT_GROUPS = Object.freeze([
   ['all', '全部', null],
-  ['featured', '精选', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
-  ['magazine', '杂志', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'editorial', 'bookspread', 'journal']],
+  ['featured', '精选', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
+  ['magazine', '杂志', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'lookbook', 'editorial', 'bookspread', 'journal']],
   ['literary', '书卷', ['broadsheet', 'kinfolk', 'editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread']],
-  ['cinema', '光影', ['vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight']],
+  ['cinema', '光影', ['filmstrip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight']],
   ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat']],
 ]);
 // 合并同题材重复模板与旧版移除键，确保用户已保存模板自动无缝映射。
@@ -31,6 +32,8 @@ export const SHARE_LAYOUT_PRESETS = Object.freeze({
   kinfolk: { palette: 'white', paper: '#f6f3ec', ink: '#262522', accent: '#7d7463', lineColor: '#7d7463', overlay: '#f6f3ec', size: 25, letter: .35, leading: 1.84, paragraph: .64, marginX: 76, marginY: 52, align: 'justify' },
   brutalist: { palette: 'white', paper: '#f2f1ec', ink: '#141514', accent: '#1f4e8c', lineColor: '#1f4e8c', overlay: '#f2f1ec', size: 25, letter: .2, leading: 1.72, paragraph: .56, marginX: 60, marginY: 44, align: 'left' },
   broadsheet: { palette: 'apricot', paper: '#f3ede0', ink: '#211e1a', accent: '#8c3b2b', lineColor: '#8c3b2b', overlay: '#f3ede0', size: 26, letter: .25, leading: 1.78, paragraph: .58, marginX: 64, marginY: 48, align: 'justify' },
+  filmstrip: { palette: 'white', paper: '#f7f4ec', ink: '#1e1f1d', accent: '#9e6240', lineColor: '#9e6240', overlay: '#f7f4ec', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 64, marginY: 46, align: 'justify' },
+  lookbook: { palette: 'white', paper: '#f8f6f1', ink: '#1b1a18', accent: '#8c3b2f', lineColor: '#8c3b2f', overlay: '#f8f6f1', size: 25, letter: .25, leading: 1.78, paragraph: .58, marginX: 66, marginY: 46, align: 'justify' },
   editorial: { palette: 'white', paper: '#eff0ef', ink: '#191a19', accent: '#4a4d4a', lineColor: '#191a19', overlay: '#eff0ef', size: 25, letter: .25, leading: 1.72, paragraph: .6, marginX: 68, marginY: 46, align: 'left' },
   director: { palette: 'apricot', paper: '#faf7ef', ink: '#141413', accent: '#c81e17', lineColor: '#c81e17', overlay: '#faf7ef', size: 32, letter: .2, leading: 1.5, paragraph: .52, marginX: 68, marginY: 46, align: 'left' },
   bauhaus: { palette: 'white', paper: '#f7f4ec', ink: '#1d1e1c', accent: '#c84b31', lineColor: '#264e86', overlay: '#f7f4ec', size: 26, letter: .3, leading: 1.78, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
@@ -58,9 +61,26 @@ export const SHARE_LAYOUT_PRESETS = Object.freeze({
   cat: { palette: 'blush', paper: '#fdf9f4', ink: '#3d302a', accent: '#c47882', lineColor: '#c47882', overlay: '#fdf9f4', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
 });
 export const SHARE_ART_PRESETS = SHARE_LAYOUT_PRESETS;
-export const SHARE_ART_ASSETS = Object.freeze({ editorial: 'share-pages', director: 'share-architect', vogue: 'share-magazine', kinfolk: 'share-magazine', brutalist: 'share-architect', broadsheet: 'share-pages', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages', cat: 'share-kitten', butterfly: 'share-butterfly' });
-export const SHARE_SCENE_ASSETS = Object.freeze({ director: 'share-cinema', polaroid: 'share-cinema', cinema: 'share-cinema', landscape: 'mountain', cinnabar: 'paper' });
-export const SHARE_DECORATIONS = Object.freeze({ waxseal: '火漆蜡印', postmark: '复古邮戳', tape: '和纸胶带', paperclip: '回形别针', ribbon: '芭蕾丝带', viewfinder: '取景框码', barcode: '刊号条码', sparkles: '星芒微光' });
+export const SHARE_ART_ASSETS = Object.freeze({ editorial: 'share-pages', director: 'share-architect', filmstrip: 'share-architect', lookbook: 'share-architect', vogue: 'share-magazine', kinfolk: 'share-magazine', brutalist: 'share-architect', broadsheet: 'share-pages', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages', cat: 'share-kitten', butterfly: 'share-butterfly' });
+export const SHARE_SCENE_ASSETS = Object.freeze({ director: 'share-cinema', filmstrip: 'share-cinema', lookbook: 'share-magazine', polaroid: 'share-cinema', cinema: 'share-cinema', landscape: 'mountain', cinnabar: 'paper' });
+export const SHARE_DUAL_PHOTO_LAYOUTS = Object.freeze(['director', 'filmstrip', 'lookbook']);
+export const SHARE_SINGLE_PHOTO_LAYOUTS = Object.freeze(['vogue', 'kinfolk', 'brutalist', 'editorial', 'polaroid', 'cinema', 'bookspread', 'berlin', 'cat', 'butterfly', 'landscape']);
+export const SHARE_BUILTIN_PHOTOS = Object.freeze([
+  ['auto', '跟随版式默认'], ['none', '无配图（纯色渐层）'],
+  ['share-cinema', '落日列车 · 胶片'], ['share-magazine', '玉兰陶器 · 静物'],
+  ['share-architect', '巴黎拱廊 · 光影'], ['share-butterfly', '晨光书页 · 蝶影'],
+  ['share-kitten', '奶油小猫 · 插画'], ['share-pages', '卷页书影 · 黑白'],
+  ['share-forest', '暮色森林 · 油画'], ['share-crumpled', '微皱白纸 · 肌理'],
+  ['mountain', '远山烟雨 · 水墨'], ['bamboo', '疏影竹墨 · 东方'],
+  ['linen', '亚麻织纹 · 纸感'], ['night', '墨色夜读 · 深色'],
+]);
+export const SHARE_DECORATION_GROUPS = Object.freeze([
+  ['印章徽记', [['waxseal', '火漆蜡印', '⚜'], ['cinnabarseal', '朱文藏印', '印'], ['postmark', '复古邮戳', '◎'], ['exlibris', '藏书票章', '◈'], ['approved', '珍藏方戳', '▣']]],
+  ['手帐装帧', [['bookmarkhole', '穿孔丝带', '◉'], ['tape', '和纸胶带', '▤'], ['paperclip', '回形别针', '📎'], ['ribbon', '芭蕾丝带', '⋈'], ['foldedcorner', '书页折角', '◢']]],
+  ['光影肌理', [['dappledlight', '树影窗光', '◐'], ['filmleak', '胶片漏光', '☀'], ['coffeering', '咖啡杯印', '◯'], ['sparkles', '星芒微光', '✦'], ['golddust', '微尘金粉', '✧']]],
+  ['出版符号', [['giantquote', '悬挂引号', '❝'], ['musicbar', '音乐播条', '♫'], ['viewfinder', '取景框码', '⌜'], ['barcode', '刊号条码', '▮'], ['cropmarks', '裁切十字', '✛']]],
+]);
+export const SHARE_DECORATIONS = Object.freeze(Object.fromEntries(SHARE_DECORATION_GROUPS.flatMap(([, items]) => items.map(([k, label]) => [k, label]))));
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],
   pink: ['柔粉', '#f8eeef', '#514146', '#ad7b83'], blue: ['雾蓝', '#ecf1f4', '#384b55', '#6d899b'],
@@ -71,15 +91,17 @@ export const SHARE_PALETTES = {
 export const SHARE_DEFAULTS = Object.freeze({
   layout: 'paper', palette: 'apricot', paper: '#f5efdf', ink: '#3f3b33', accent: '#a0644b', lineColor: '#a0644b',
   background: 'none', fit: 'cover', posX: 50, posY: 50, bgOpacity: .35, fade: .25, blur: 0, overlay: '#f5efdf', overlayOpacity: .55,
+  photo1: 'auto', photo2: 'auto', photo1Filter: 'auto', photo2Filter: 'auto', cardFrame: 'none', paperTexture: 'auto',
   font: 'song', fontAsset: '', size: 30, letter: 0, leading: 1.85, paragraph: .75, indent: 2, marginX: 70, marginY: 64, align: 'justify',
   ratio: 'long', quality: 1, lineStyle: 'original', showTitle: true, showChapter: true, showCharName: true, showUserName: true,
   showCharAvatar: false, showUserAvatar: false, showTime: false, showPage: true, showCredit: true, title: '', signature: '',
-  decorations: '', decorOpacity: .85, stickerLayers: [],
+  comment: '', moodTag: '', decorations: '', decorOpacity: .85, stickerLayers: [],
   bodyPrivacy: false, maskStyle: 'blur', maskColorMode: 'theme', maskColor: '#707769', maskRadius: 5, maskBlur: 7, maskWidth: 3.5,
 });
 const shareRanges = { posX: [0,100], posY: [0,100], bgOpacity: [0,1], fade: [0,1], blur: [0,20], overlayOpacity: [0,1], size: [18,44], letter: [0,6], leading: [1.3,2.6], paragraph: [0,2], indent: [0,2], marginX: [36,140], marginY: [24,110], quality: [1,2], decorOpacity: [.15,1], maskRadius: [0,20], maskBlur: [0,14], maskWidth: [2,7] };
-const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','pages','tall','long','compact'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
+const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], photo1Filter: ['auto','original','bw','warm','cool'], photo2Filter: ['auto','original','bw','warm','cool'], cardFrame: ['none','mat','doubleline','shadow'], paperTexture: ['auto','cotton','linen','grid','ruled','vintage'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','pages','tall','long','compact'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
 const clampNum = (value, min, max, fallback) => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+const photoPattern = /^(auto|none|paper|bamboo|mountain|linen|night|share-[a-z]+|img-[\w-]+|custom|native:\/[^\s]{1,2048})$/;
 export function normalizeShare(input = {}) {
   const out = { ...SHARE_DEFAULTS, stickerLayers: [] };
   const rawLayout = typeof input?.layout === 'string' && Object.hasOwn(SHARE_LAYOUT_ALIASES, input.layout) ? SHARE_LAYOUT_ALIASES[input.layout] : input?.layout;
@@ -90,10 +112,13 @@ export function normalizeShare(input = {}) {
     else if (typeof out[key] === 'boolean' && typeof value === 'boolean') out[key] = value;
     else if (['paper','ink','accent','lineColor','overlay','maskColor'].includes(key) && /^#[\da-f]{6}$/i.test(value)) out[key] = value;
     else if (['title','signature'].includes(key) && typeof value === 'string') out[key] = value.slice(0,160);
+    else if (key === 'comment' && typeof value === 'string') out[key] = value.slice(0,400);
+    else if (key === 'moodTag' && typeof value === 'string') out[key] = value.slice(0,60);
     else if (key === 'fontAsset' && typeof value === 'string' && /^[\w-]{0,100}$/.test(value)) out[key] = value;
     else if (key === 'background' && typeof value === 'string' && /^(none|paper|bamboo|mountain|linen|night|img-[\w-]+|custom|native:\/[^\s]{1,2048})$/.test(value)) out[key] = value;
+    else if (['photo1', 'photo2'].includes(key) && typeof value === 'string' && photoPattern.test(value)) out[key] = value;
     else if (key === 'decorations' && typeof value === 'string') {
-      const valid = [...new Set(value.split(',').map(v => v.trim()).filter(v => Object.hasOwn(SHARE_DECORATIONS, v)))].slice(0, 8);
+      const valid = [...new Set(value.split(',').map(v => v.trim()).filter(v => Object.hasOwn(SHARE_DECORATIONS, v)))].slice(0, 20);
       out[key] = valid.join(',');
     } else if (key === 'stickerLayers' && Array.isArray(value)) {
       out.stickerLayers = value.slice(0, 4).filter(item => item && typeof item === 'object' && typeof item.asset === 'string' && /^(img-[\w-]+|custom)$/.test(item.asset)).map(item => ({
@@ -113,8 +138,10 @@ export function normalizeShare(input = {}) {
 }
 // 白名单快照不收录正文、标题、署名、人物身份、原名、别名或化名。
 export function shareSnapshot(settings) {
-  const copy = normalizeShare(settings); copy.title = ''; copy.signature = '';
+  const copy = normalizeShare(settings); copy.title = ''; copy.signature = ''; copy.comment = ''; copy.moodTag = '';
   if (copy.background.startsWith('native:')) copy.background = 'none';
+  if (copy.photo1.startsWith('native:')) copy.photo1 = 'auto';
+  if (copy.photo2.startsWith('native:')) copy.photo2 = 'auto';
   return copy;
 }
 export const shareStorageKey = 'fanqie_reader_share_v2';
