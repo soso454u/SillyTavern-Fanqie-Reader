@@ -32,7 +32,7 @@ const mixHex = (a, b, t) => {
   return `#${c(ar, br)}${c(ag, bg)}${c(ab, bb)}`;
 };
 const isDarkSurface = hex => contrast(hex, '#ffffff') >= 4.5;
-const chapterInOrnament = layout => ['editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(layout);
+const chapterInOrnament = layout => ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(layout);
 const midInterludeHeight = layout => layout === 'chiikawa' ? 164 : layout === 'christmas' ? 186 : 0;
 
 export function shareGeometry(s) {
@@ -44,7 +44,15 @@ export function shareGeometry(s) {
   const px = Math.max(88, x + 20), cx = Math.max(96, x + 26), tx = Math.max(102, x + 32), ax = Math.max(96, x + 26), bx = Math.max(102, x + 32);
   const catX = Math.max(68, x + 16), catW = shareWidth - catX * 2;
   const bfX = Math.max(72, x + 18), bfW = shareWidth - bfX * 2;
+  const vgX = Math.max(66, x + 12), vgW = shareWidth - vgX * 2;
+  const kfX = Math.max(78, x + 20), kfW = shareWidth - kfX * 2;
+  const brX = Math.max(62, x + 12), brW = shareWidth - brX * 2;
+  const bsX = Math.max(66, x + 14), bsW = shareWidth - bsX * 2;
   const variants = {
+    vogue: { x: vgX, width: vgW, titleX: vgX, titleWidth: vgW - 12, titleY: s.ratio === 'landscape' ? Math.max(206, s.marginY + 158) : Math.max(338, s.marginY + 282), titleSize: s.ratio === 'landscape' ? 28 : 36, titleAlign: 'left', titleFont: SHARE_FONTS.song, gap: s.ratio === 'landscape' ? 30 : 44, footer: 102 },
+    kinfolk: { x: kfX, width: kfW, titleX: 400, titleWidth: kfW - 36, titleY: s.ratio === 'landscape' ? Math.max(196, s.marginY + 148) : Math.max(296, s.marginY + 240), titleSize: s.ratio === 'landscape' ? 27 : 33, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: s.ratio === 'landscape' ? 30 : 44, footer: 98 },
+    brutalist: { x: brX, width: brW, titleX: brX, titleWidth: brW - 16, titleY: s.ratio === 'landscape' ? Math.max(176, s.marginY + 128) : Math.max(232, s.marginY + 180), titleSize: s.ratio === 'landscape' ? 28 : 35, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: s.ratio === 'landscape' ? 28 : 38, footer: 94 },
+    broadsheet: { x: bsX, width: bsW, titleX: 400, titleWidth: bsW - 44, titleY: Math.max(114, s.marginY + 66), titleSize: s.ratio === 'landscape' ? 28 : 35, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 40, footer: 96 },
     editorial: { x: ex, width: ew, titleX: ex, titleWidth: ew - 14, titleY: Math.max(46, s.marginY - 4), titleSize: s.ratio === 'landscape' ? 32 : 38, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: s.ratio === 'landscape' ? 46 : 70, footer: 84 },
     director: { x: dx, width: dw, titleX: dx, titleWidth: dw, titleY: 0, titleSize: 20, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 28, footer: s.ratio === 'landscape' ? 184 : s.ratio === 'square' ? 248 : 300 },
     bauhaus: { x: bhx, width: shareWidth - bhx * 2, titleX: bhx, titleWidth: shareWidth - bhx * 2 - 48, titleY: s.ratio === 'landscape' ? Math.max(146, s.marginY + 98) : Math.max(194, s.marginY + 138), titleSize: 33, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 42, footer: 108 },
@@ -148,18 +156,22 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   if(name.length && title.length && labelKey(name)===labelKey(title))name=[];
   const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
   if (artLayouts.has(s.layout)) return prepareArtShare(ctx, s, content, people, family, { body, title, name, credit, metaPeople });
-  const titleLetter = ['cinnabar', 'ticket', 'butterfly', 'starlight', 'moonlit'].includes(s.layout) ? 2 : 1;
+  const titleLetter = ['vogue', 'kinfolk', 'broadsheet', 'cinnabar', 'ticket', 'butterfly', 'starlight', 'moonlit'].includes(s.layout) ? 2 : 1;
   const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.42, letter: titleLetter, paragraph: 0, align: g.titleAlign }, g.titleFont, g.titleSize, 0) : [];
   const metadata = [s.showChapter && !chapterInOrnament(s.layout) ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
   const metaTokens = privateTokens(metadata, metaPeople, true);
   const metaY = titleLines.length ? g.titleY + titleLines.length * g.titleSize * 1.42 + 12 : g.titleY;
   const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
-  const metaW = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
+  const metaW = ['vogue', 'brutalist', 'editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
   const metaLines = metaTokens.length ? wrapShareTokens(ctx,metaTokens,metaW,{...s,letter:0,paragraph:0,align:'left'},family,14,0) : [];
   const nameY = metaY + metaLines.length * 21 + (metaLines.length ? 6 : 0);
   const nameLines = name.length ? wrapShareTokens(ctx,name,g.width-(hasAvatar?40:0),{...s,letter:0,paragraph:0,align:'left'},family,16,0) : [];
   const headerEnd = nameY + Math.max(nameLines.length*24,hasAvatar?32:0) + (name.length||hasAvatar?10:0);
-  const minTop = s.layout === 'editorial' ? (s.ratio === 'landscape' ? Math.max(162, s.marginY + 102) : Math.max(204, s.marginY + 144))
+  const minTop = s.layout === 'vogue' ? (s.ratio === 'landscape' ? Math.max(222, s.marginY + 174) : Math.max(354, s.marginY + 298))
+    : s.layout === 'kinfolk' ? (s.ratio === 'landscape' ? Math.max(212, s.marginY + 164) : Math.max(312, s.marginY + 256))
+    : s.layout === 'brutalist' ? (s.ratio === 'landscape' ? Math.max(194, s.marginY + 146) : Math.max(250, s.marginY + 196))
+    : s.layout === 'broadsheet' ? Math.max(128, s.marginY + 80)
+    : s.layout === 'editorial' ? (s.ratio === 'landscape' ? Math.max(162, s.marginY + 102) : Math.max(204, s.marginY + 144))
     : s.layout === 'director' ? s.marginY + 26
     : s.layout === 'bauhaus' ? (s.ratio === 'landscape' ? Math.max(160, s.marginY + 112) : Math.max(206, s.marginY + 148))
     : s.layout === 'moonlit' ? (s.ratio === 'landscape' ? Math.max(152, s.marginY + 104) : Math.max(186, s.marginY + 128))
@@ -186,7 +198,7 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   const safeHeight = isCompact ? MAX_CANVAS_SIDE : Math.floor(Math.min(MAX_CANVAS_SIDE / scale, MAX_CANVAS_PIXELS / (800 * scale * scale)));
   const total = lines.reduce((n, line) => n + line.advance, 0) + interludeH;
   const desired = desiredHeightFor(s.ratio);
-  const useG = ['editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
+  const useG = ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
   const footerX = s.layout === 'director' ? 56 : useG ? g.x : s.marginX;
   const footerRight = useG ? (800 - g.x - g.width) : s.marginX;
   const footerWidth = s.layout === 'director' ? Math.max(120, g.x - 72) : 800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0);
@@ -370,6 +382,7 @@ function renderArtShare(canvas, model, page, resources, scale) {
     shareRule(ctx, g.x, height - model.creditH - 48, g.width, ink, .2, .9);
   }
   const align = oil || manuscript ? 'center' : 'left';
+  drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'under');
   text(model.titleLines, g.x, titleY, g.titleSize, g.titleFont, align, g.width, oil ? '#faf5ea' : ink, 1.24);
   let metaY = titleY + model.titleH + 6;
   text(model.metaLines, g.x, metaY, 12, model.family, align, g.width, oil ? '#d6ccb4' : ink); metaY += model.metaLines.length * 18;
@@ -387,6 +400,8 @@ function renderArtShare(canvas, model, page, resources, scale) {
     ctx.font = '11px system-ui'; ctx.fillStyle = oil ? '#cfc4a8' : ink; ctx.textAlign = 'right';
     ctx.fillText(`${page + 1} / ${model.pages.length}`, g.x + g.width, footerY); ctx.textAlign = 'left';
   }
+  drawShareDecorations(ctx, { ...model, renderPage: page });
+  drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'over');
   return { width: canvas.width, height: canvas.height };
 }
 
@@ -612,7 +627,190 @@ function shareOrnaments(ctx, model, resources) {
   const pageIdx = (model.renderPage ?? 0) + 1;
   const interludeY = model.interludeYs?.[model.renderPage ?? 0] ?? null;
   ctx.save();
-  if (s.layout === 'editorial') {
+  if (s.layout === 'vogue') {
+    // 时尚画刊：高反差衬线刊头 + 精裁静物摄影画窗 + 右侧竖排图注 + 刊期条码
+    const bg = s.paper || '#f9f6f0';
+    const ink = readable(s.ink, bg);
+    const accent = readable(s.accent, bg);
+    ctx.fillStyle = ink; ctx.globalAlpha = .016;
+    for (let yy = 8; yy < height; yy += 9) for (let xx = 8 + (yy * 5 % 19); xx < 800; xx += 29) ctx.fillRect(xx, yy, 1, 1);
+    ctx.globalAlpha = 1;
+    const isLand = s.ratio === 'landscape';
+    const topY = Math.max(22, s.marginY - 16);
+    ctx.save();
+    ctx.fillStyle = ink; ctx.globalAlpha = .68; ctx.font = `600 9.5px ${SHARE_FONTS.hei}`;
+    ctx.fillText('SEASONAL  ISSUE   ·   LITERARY  SUPPLEMENT', g.x, topY);
+    ctx.textAlign = 'right';
+    ctx.fillText(s.showChapter ? `VOL. XXIV  ·  N° ${chapterPad}` : 'VOL. XXIV  ·  EDITION', g.x + g.width, topY);
+    ctx.textAlign = 'left';
+    const mastY = topY + 14;
+    ctx.fillStyle = ink; ctx.globalAlpha = .94;
+    ctx.font = `700 ${isLand ? 30 : 40}px Georgia, "Times New Roman", serif`;
+    ctx.fillText('F O L I O', g.x, mastY);
+    ctx.fillStyle = accent; ctx.globalAlpha = .78; ctx.font = 'italic 12px Georgia, serif'; ctx.textAlign = 'right';
+    ctx.fillText('Collection Privée', g.x + g.width, mastY + (isLand ? 12 : 18));
+    ctx.textAlign = 'left';
+    const lineY = mastY + (isLand ? 36 : 46);
+    shareRule(ctx, g.x, lineY, g.width, ink, .78, 1.5);
+    shareRule(ctx, g.x, lineY + 4, g.width, ink, .24, .75);
+    // 精裁静物摄影画窗
+    const fy = lineY + 12, fw = g.width - 26, fh = isLand ? 84 : 182;
+    const img = resources.background || resources.art || resources.scene;
+    ctx.fillStyle = mixHex(bg, ink, .08); ctx.fillRect(g.x, fy, fw, fh);
+    if (img) {
+      sharePhoto(ctx, img, g.x, fy, fw, fh, 'cover', s.posX, s.posY);
+    } else {
+      const vg = ctx.createLinearGradient(g.x, fy, g.x + fw, fy + fh);
+      vg.addColorStop(0, mixHex(bg, accent, .18)); vg.addColorStop(1, mixHex(bg, ink, .24));
+      ctx.fillStyle = vg; ctx.fillRect(g.x, fy, fw, fh);
+    }
+    ctx.strokeStyle = ink; ctx.globalAlpha = .16; ctx.lineWidth = 1; ctx.strokeRect(g.x, fy, fw, fh);
+    // 左下角杂志折页角标
+    ctx.globalAlpha = .92; ctx.fillStyle = bg; ctx.fillRect(g.x + 12, fy + fh - 30, 126, 20);
+    ctx.fillStyle = accent; ctx.globalAlpha = .9; ctx.font = 'italic 10px Georgia, serif';
+    ctx.fillText(s.showChapter ? `Feature  ·  Ch.${chapterPad}` : 'Feature  ·  Story', g.x + 20, fy + fh - 25);
+    // 右侧 90° 竖排图注
+    ctx.save();
+    ctx.translate(g.x + g.width - 6, fy + 4); ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = ink; ctx.globalAlpha = .52; ctx.font = '600 8.5px system-ui, sans-serif';
+    ctx.fillText(isLand ? 'EDITORIAL  STILL' : 'PHOTOGRAPH  ·  EDITORIAL  ARCHIVE', 0, 0);
+    ctx.restore();
+    ctx.restore();
+    shareRule(ctx, g.x, top - 18, 44, accent, .72, 2);
+    shareRule(ctx, g.x, footerHeight - 76, g.width, ink, .32, 1);
+    // 右下杂志条码微标
+    ctx.save(); ctx.fillStyle = ink; ctx.globalAlpha = .42;
+    const bars = [2, 1, 2, 2, 1, 3, 1, 2, 1, 2, 3, 1, 2];
+    let bx0 = g.x + g.width - 54;
+    for (let i = 0; i < bars.length; i++) {
+      if (i % 2 === 0) ctx.fillRect(bx0, footerHeight - 100, bars[i] * 1.4, 14);
+      bx0 += bars[i] * 1.6 + 1;
+    }
+    ctx.restore();
+  } else if (s.layout === 'kinfolk') {
+    // 慢生活志：静奢画廊大留白 + 居中微字距眉标 + 非对称静物图框与斜体编号图注
+    const bg = s.paper || '#f6f3ec';
+    const ink = readable(s.ink, bg);
+    const accent = readable(s.accent, bg);
+    const isLand = s.ratio === 'landscape';
+    ctx.fillStyle = ink; ctx.globalAlpha = .016;
+    for (let yy = 8; yy < height; yy += 9) for (let xx = 8 + (yy * 7 % 23); xx < 800; xx += 29) ctx.fillRect(xx, yy, .9, .9);
+    ctx.globalAlpha = 1;
+    const topY = Math.max(24, s.marginY - 12);
+    ctx.save();
+    ctx.fillStyle = accent; ctx.globalAlpha = .78; ctx.font = '600 9.5px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText('E S S A Y   &   S T I L L   L I F E', 400, topY);
+    ctx.textAlign = 'left';
+    shareRule(ctx, 372, topY + 18, 56, accent, .38, .9);
+    const fy = topY + 30;
+    const fw = isLand ? 196 : Math.round(g.width * .42), fh = isLand ? 104 : 158;
+    const img = resources.background || resources.art || resources.scene;
+    ctx.fillStyle = mixHex(bg, accent, .1); ctx.fillRect(g.x, fy, fw, fh);
+    if (img) sharePhoto(ctx, img, g.x, fy, fw, fh, 'cover', s.posX, s.posY);
+    ctx.strokeStyle = ink; ctx.globalAlpha = .1; ctx.lineWidth = 1; ctx.strokeRect(g.x, fy, fw, fh);
+    // 右侧画廊留白区铅线与图注
+    const cx = g.x + fw + 26, cw = g.x + g.width - cx;
+    if (cw > 110) {
+      shareRule(ctx, cx, fy + 16, Math.min(84, cw), accent, .35, .8);
+      ctx.fillStyle = ink; ctx.globalAlpha = .74; ctx.font = 'italic 12px Georgia, serif';
+      ctx.fillText(s.showChapter ? `Fig. ${chapterPad} — Quiet Hours` : 'Fig. 01 — Quiet Hours', cx, fy + 32);
+      ctx.globalAlpha = .48; ctx.font = '10.5px Georgia, serif';
+      ctx.fillText('Notes on Paper & Light', cx, fy + 52);
+      ctx.globalAlpha = .56; ctx.font = `500 9.5px ${SHARE_FONTS.hei}`;
+      ctx.fillText(isLand ? 'ISSUE  STILL' : 'THE  SLOW  ISSUE', cx, fy + fh - 16);
+    }
+    ctx.restore();
+    shareRule(ctx, 290, top - 20, 220, accent, .26, .9);
+    shareRule(ctx, 280, footerHeight - 76, 240, accent, .26, .9);
+  } else if (s.layout === 'brutalist') {
+    // 先锋特集：东京 POPEYE / 瑞士网格 1px 线框表头 + 裁切十字线 + 黑白建筑影框
+    const bg = s.paper || '#f2f1ec';
+    const ink = readable(s.ink, bg);
+    const accent = readable(s.accent, bg);
+    const isLand = s.ratio === 'landscape';
+    ctx.save();
+    // 四角印刷裁切标记
+    ctx.strokeStyle = ink; ctx.globalAlpha = .28; ctx.lineWidth = 1;
+    for (const [mx, my] of [[24, 24], [776, 24], [24, height - 24], [776, height - 24]]) {
+      ctx.beginPath(); ctx.moveTo(mx - 8, my); ctx.lineTo(mx + 8, my); ctx.moveTo(mx, my - 8); ctx.lineTo(mx, my + 8); ctx.stroke();
+    }
+    const bx = g.x, by = Math.max(22, s.marginY - 12), bw = g.width, bh = isLand ? 104 : 148;
+    const c1 = Math.round(bw * .39), c2 = Math.round(bw * .25), c3 = bw - c1 - c2;
+    ctx.globalAlpha = .82; ctx.lineWidth = 1.2;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.beginPath();
+    ctx.moveTo(bx + c1, by); ctx.lineTo(bx + c1, by + bh);
+    ctx.moveTo(bx + c1 + c2, by); ctx.lineTo(bx + c1 + c2, by + bh);
+    ctx.stroke();
+    // 第一格：高饱和胶囊签 + 粗黑 ISSUE 编号
+    ctx.fillStyle = accent; ctx.globalAlpha = .92; roundShareRect(ctx, bx + 12, by + 12, 74, 20, 10);
+    ctx.fillStyle = readable('#ffffff', accent); ctx.font = '700 9.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('FEATURE', bx + 49, by + 17); ctx.textAlign = 'left';
+    ctx.fillStyle = ink; ctx.globalAlpha = .9; ctx.font = `800 ${isLand ? 20 : 24}px ${SHARE_FONTS.hei}`;
+    ctx.fillText(s.showChapter ? `ISSUE // ${chapterPad}` : 'ISSUE // 01', bx + 12, by + (isLand ? 44 : 52));
+    ctx.globalAlpha = .58; ctx.font = '600 9px system-ui, sans-serif';
+    ctx.fillText('PRINTED  MATTER  ·  TOKYO  EDITION', bx + 12, by + bh - 20);
+    // 第二格：网格规格索引
+    ctx.fillStyle = ink; ctx.globalAlpha = .72; ctx.font = '700 9.5px system-ui, sans-serif';
+    ctx.fillText('ARCHIVE', bx + c1 + 12, by + 14);
+    ctx.globalAlpha = .55; ctx.font = '10px system-ui, sans-serif';
+    ctx.fillText(`FOLIO ${String(pageIdx).padStart(2, '0')}/${String(model.pages.length).padStart(2, '0')}`, bx + c1 + 12, by + 34);
+    if (!isLand) ctx.fillText('MONO / GRID', bx + c1 + 12, by + 54);
+    ctx.fillText('EXCERPT  NOTE', bx + c1 + 12, by + bh - 20);
+    // 第三格：黑白建筑光影图
+    const img = resources.background || resources.art || resources.scene;
+    const px = bx + c1 + c2 + 1, py = by + 1, pw = c3 - 2, ph = bh - 2;
+    ctx.fillStyle = mixHex(bg, ink, .12); ctx.fillRect(px, py, pw, ph);
+    if (img) {
+      ctx.save(); ctx.filter = 'grayscale(1) contrast(1.12) brightness(1.04)';
+      sharePhoto(ctx, img, px, py, pw, ph, 'cover', s.posX, s.posY);
+      ctx.restore();
+    }
+    ctx.fillStyle = ink; ctx.globalAlpha = .86; ctx.fillRect(px + pw - 34, py + ph - 20, 34, 20);
+    ctx.fillStyle = bg; ctx.globalAlpha = .95; ctx.font = '700 9px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`0${Math.min(9, pageIdx)}`, px + pw - 17, py + ph - 14); ctx.textAlign = 'left';
+    ctx.restore();
+    shareRule(ctx, g.x, top - 16, g.width, ink, .72, 1.4);
+    shareRule(ctx, g.x, footerHeight - 70, g.width, ink, .75, 1.2);
+  } else if (s.layout === 'broadsheet') {
+    // 文艺副刊：经典报刊双线报头与报耳框 + 分栏细竖线 + 古典菱星分隔
+    const bg = s.paper || '#f3ede0';
+    const ink = readable(s.ink, bg);
+    const accent = readable(s.accent, bg);
+    ctx.save();
+    ctx.fillStyle = ink; ctx.globalAlpha = .022;
+    for (let yy = 5; yy < height; yy += 4) for (let xx = 5 + (yy * 3 % 17); xx < 800; xx += 19) ctx.fillRect(xx, yy, .8, .8);
+    const hy = Math.max(20, s.marginY - 18);
+    // 左右小报耳
+    ctx.strokeStyle = ink; ctx.globalAlpha = .42; ctx.lineWidth = .9;
+    ctx.strokeRect(g.x, hy, 88, 28); ctx.strokeRect(g.x + g.width - 98, hy, 98, 28);
+    ctx.fillStyle = ink; ctx.globalAlpha = .78; ctx.font = '700 9.5px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText(s.showChapter ? `NO. ${chapterPad}` : 'EDITION', g.x + 44, hy + 9);
+    ctx.fillText('SUPPLEMENT', g.x + g.width - 49, hy + 9);
+    // 中央报头名
+    ctx.fillStyle = ink; ctx.globalAlpha = .92; ctx.font = '700 20px Georgia, "Times New Roman", serif';
+    ctx.fillText('THE LITERARY GAZETTE', 400, hy + 3);
+    ctx.textAlign = 'left';
+    shareRule(ctx, g.x, hy + 36, g.width, ink, .82, 2.2);
+    shareRule(ctx, g.x, hy + 40, g.width, ink, .48, .8);
+    ctx.fillStyle = accent; ctx.globalAlpha = .82; ctx.font = '600 9.5px Georgia, serif';
+    ctx.fillText('FEUILLETON  ·  ART & LETTERS', g.x, hy + 46);
+    ctx.textAlign = 'right';
+    ctx.fillText(`PAGE ${String(pageIdx).padStart(2, '0')} OF ${String(model.pages.length).padStart(2, '0')}`, g.x + g.width, hy + 46);
+    ctx.textAlign = 'left';
+    shareRule(ctx, g.x, hy + 62, g.width, ink, .28, .8);
+    // 标题下方报刊菱星横线与正文左分栏竖线
+    const ruleY = top - 20;
+    shareRule(ctx, 260, ruleY, 122, ink, .32, .9);
+    shareRule(ctx, 418, ruleY, 122, ink, .32, .9);
+    ctx.fillStyle = accent; ctx.globalAlpha = .82; ctx.font = '700 12px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText('§', 400, ruleY - 7); ctx.textAlign = 'left';
+    ctx.strokeStyle = ink; ctx.globalAlpha = .12; ctx.lineWidth = .9;
+    ctx.beginPath(); ctx.moveTo(g.x - 16, top); ctx.lineTo(g.x - 16, footerHeight - 76); ctx.stroke();
+    ctx.restore();
+    shareRule(ctx, g.x, footerHeight - 72, g.width, ink, .72, 1.8);
+    shareRule(ctx, g.x, footerHeight - 68, g.width, ink, .35, .8);
+  } else if (s.layout === 'editorial') {
     // 瑞士画报：冷灰白画廊纸 + 左栏高反差黑白摄影与 (01)-(04) INSIGHTS 索引 + 右栏大标题与空心描边副标
     const bg = s.paper || '#eff0ef';
     const ink = readable(s.ink, bg);
@@ -728,8 +926,8 @@ function shareOrnaments(ctx, model, resources) {
       ctx.save();
       ctx.fillStyle = '#252625'; ctx.fillRect(smallX, photoTop, smallW, smallH);
       if (detailPhoto) {
-        ctx.filter = 'grayscale(1) contrast(1.22)';
-        sharePhoto(ctx, detailPhoto, smallX, photoTop, smallW, smallH, 'cover', 62, 42);
+        ctx.filter = 'grayscale(1) contrast(1.12) brightness(1.06)';
+        sharePhoto(ctx, detailPhoto, smallX, photoTop, smallW, smallH, 'cover', 54, 48);
         ctx.filter = 'none';
       } else {
         const dg = ctx.createLinearGradient(smallX, photoTop, smallX + smallW, photoTop + smallH);
@@ -1485,6 +1683,135 @@ export function drawShareLine(ctx,line,x,y,s,family,size=s.size,align=s.align,wi
     xx+=token.width+justify;
   }
 }
+function drawShareDecorations(ctx, model) {
+  const { s, g, height } = model;
+  const list = String(s.decorations || '').split(',').map(v => v.trim()).filter(Boolean);
+  if (!list.length) return;
+  const alpha = s.decorOpacity ?? .85;
+  const dark = isDarkSurface(s.paper);
+  const ink = readable(s.ink, s.paper);
+  const accent = readable(s.accent, s.paper);
+  const chapterPad = String(model.content.chapter).padStart(2, '0');
+  const set = new Set(list);
+  ctx.save();
+  if (set.has('viewfinder')) {
+    ctx.save();
+    ctx.strokeStyle = ink; ctx.globalAlpha = .42 * alpha; ctx.lineWidth = 1.6;
+    const inset = 22, len = 18;
+    for (const [cx, cy, dx, dy] of [[inset, inset, 1, 1], [800 - inset, inset, -1, 1], [inset, height - inset, 1, -1], [800 - inset, height - inset, -1, -1]]) {
+      ctx.beginPath(); ctx.moveTo(cx + dx * len, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * len); ctx.stroke();
+    }
+    ctx.globalAlpha = .82 * alpha; ctx.fillStyle = '#d14338';
+    ctx.beginPath(); ctx.arc(38, 36, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ink; ctx.globalAlpha = .58 * alpha; ctx.font = '600 9.5px system-ui, sans-serif';
+    ctx.fillText(`REC  ·  CH.${chapterPad}  ·  ISO 400`, 48, 31);
+    ctx.restore();
+  }
+  if (set.has('tape')) {
+    drawWashiTape(ctx, 56, 42, 92, 20, -.46, accent, .36 * alpha);
+    drawWashiTape(ctx, 742, height - 44, 88, 19, -.42, accent, .34 * alpha);
+  }
+  if (set.has('paperclip')) {
+    ctx.save();
+    ctx.translate(716, 14); ctx.rotate(.08);
+    ctx.strokeStyle = dark ? '#d4d8dd' : '#585c62';
+    ctx.globalAlpha = .78 * alpha; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-10, -4); ctx.lineTo(-10, 44); ctx.arc(0, 44, 10, Math.PI, 0, true);
+    ctx.lineTo(10, 6); ctx.arc(2, 6, 8, 0, Math.PI, true);
+    ctx.lineTo(-6, 36); ctx.arc(0, 36, 6, Math.PI, 0, true);
+    ctx.lineTo(6, 12);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (set.has('ribbon')) {
+    drawRibbonBow(ctx, 730, 56, 1.15, accent, .86 * alpha);
+    drawStar4(ctx, 704, 48, 4.2, accent, .65 * alpha);
+  }
+  if (set.has('postmark')) {
+    ctx.save();
+    const px = Math.min(718, Math.max(648, 800 - g.x - 16)), py = Math.max(96, model.top - 58);
+    ctx.translate(px, py); ctx.rotate(-.22);
+    ctx.strokeStyle = accent; ctx.fillStyle = accent; ctx.globalAlpha = .55 * alpha; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = '700 8px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('ARCHIVE · MAIL', 0, -14);
+    ctx.font = '700 10px Georgia, serif'; ctx.fillText(`CH.${chapterPad}`, 0, -2);
+    ctx.font = '700 7.5px system-ui, sans-serif'; ctx.fillText('EDITION', 0, 13);
+    ctx.lineWidth = 1;
+    for (let row = 0; row < 4; row++) {
+      ctx.beginPath();
+      for (let xx = 28; xx <= 72; xx += 4) {
+        const yy = -12 + row * 8 + Math.sin(xx / 4.5) * 2.2;
+        if (xx === 28) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (set.has('waxseal')) {
+    ctx.save();
+    const sx = 800 - Math.max(76, g.x) - 18, sy = height - 116;
+    ctx.translate(sx, sy);
+    ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = mixHex(accent, '#7a201c', .35); ctx.globalAlpha = .92 * alpha;
+    ctx.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r = 27 + Math.sin(i * 3.1) * 2.4 + Math.cos(i * 5) * 1.4;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,245,232,.48)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,245,232,.86)'; ctx.font = 'italic 700 18px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText('S', 0, -10);
+    ctx.restore();
+  }
+  if (set.has('barcode')) {
+    ctx.save();
+    const bx = Math.max(46, g.x), by = height - 92;
+    ctx.fillStyle = ink; ctx.globalAlpha = .58 * alpha;
+    const widths = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1];
+    let cx = bx;
+    for (let i = 0; i < widths.length; i++) {
+      if (i % 2 === 0) ctx.fillRect(cx, by, widths[i] * 1.4, 20);
+      cx += widths[i] * 1.5 + 1.2;
+    }
+    ctx.font = '600 8.5px system-ui, sans-serif'; ctx.fillText(`ISSN 2049-${chapterPad}08`, bx, by + 23);
+    ctx.restore();
+  }
+  if (set.has('sparkles')) {
+    for (const [sx, sy, sr] of [[38, 92, 6.5], [762, 128, 7.5], [44, height - 134, 5.5], [754, height - 148, 6]]) {
+      drawStar4(ctx, sx, sy, sr, accent, .68 * alpha);
+    }
+  }
+  ctx.restore();
+}
+function drawUserStickers(ctx, s, height, page, totalPages, userStickers, targetLayer) {
+  if (!userStickers?.size || !Array.isArray(s.stickerLayers) || !s.stickerLayers.length) return;
+  for (const item of s.stickerLayers) {
+    if (item.layer !== targetLayer) continue;
+    if (item.scope === 'first' && page !== 0) continue;
+    if (item.scope === 'last' && page !== totalPages - 1) continue;
+    const img = userStickers.get(item.asset);
+    if (!img) continue;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (!iw || !ih) continue;
+    const maxSide = (item.size / 100) * shareWidth;
+    const ratio = Math.min(maxSide / iw, maxSide / ih);
+    const w = iw * ratio, h = ih * ratio;
+    const cx = (item.x / 100) * shareWidth, cy = (item.y / 100) * height;
+    ctx.save();
+    ctx.globalAlpha = item.opacity;
+    ctx.translate(cx, cy);
+    if (item.rotate) ctx.rotate(item.rotate * Math.PI / 180);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+}
 export function renderShareImage(canvas, model, page = 0, resources = {}, scale = 1) {
   if (artLayouts.has(model.s.layout)) return renderArtShare(canvas, model, page, resources, scale);
   const {s,g,height,family}=model;
@@ -1492,6 +1819,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   canvas.width=Math.round(800*scale);canvas.height=Math.round(height*scale);
   const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.textBaseline='top';
   drawShareBackground(ctx,s,height,resources.background);shareOrnaments(ctx,{...model,renderPage:page},resources);
+  drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'under');
   const isStar = s.layout === 'starlight';
   const isBerlin = s.layout === 'berlin';
   const isEditorial = s.layout === 'editorial';
@@ -1501,7 +1829,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   const isCrimsonBerlin = isBerlin && (s.paper || '').toLowerCase() === '#be110b';
   const isBottomTitle = isStar || isBerlin || isDirector;
   const titleInk = s.layout==='cinema' ? readable(s.paper,shareCinemaColor(s)) : s.layout==='christmas' ? '#f9edd3' : isStar ? '#d6e9ff' : isMoonlit ? '#f5ebd6' : isCrimsonBerlin ? '#100c0c' : s.layout==='ticket' ? s.accent : readable(s.ink,s.paper);
-  const centeredMeta = ['moonlit', 'cinnabar', 'ticket', 'botanical', 'butterfly', 'paper', 'starlight', 'christmas', 'berlin'].includes(s.layout);
+  const centeredMeta = ['kinfolk', 'broadsheet', 'moonlit', 'cinnabar', 'ticket', 'botanical', 'butterfly', 'paper', 'starlight', 'christmas', 'berlin'].includes(s.layout);
   const pageLines = model.pages[page] ?? [];
   const bodySize = s.size;
   const bodyLead = s.leading;
@@ -1521,11 +1849,11 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
     const lines=wrapShareTokens(ctx,tokens,width,{...s,letter:0,paragraph:0,align},family,size,0);
     for(let i=0;i<lines.length;i++)drawShareLine(ctx,lines[i],x,y+i*size*1.5,{...s,lineStyle:'none'},family,size,align,width,color);
   };
-  const metaX = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
-  const metaW = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
+  const metaX = ['vogue', 'brutalist', 'editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
+  const metaW = ['vogue', 'brutalist', 'editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
   const actualMetaY = isBottomTitle ? titleBaseY + model.titleLines.length * g.titleSize * 1.42 + 6 : model.metaY;
   drawSmall(model.metaTokens,metaX,actualMetaY,14,titleInk,metaW,centeredMeta?'center':'left');
-  let nameX = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
+  let nameX = ['vogue', 'brutalist', 'editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
   const actualNameY = isBottomTitle ? actualMetaY + (model.metaTokens.length ? 22 : 4) : model.nameY;
   if(model.hasAvatar && resources.avatar){ctx.save();ctx.beginPath();ctx.arc(nameX+14,actualNameY+14,14,0,Math.PI*2);ctx.clip();ctx.drawImage(resources.avatar,nameX,actualNameY,28,28);ctx.restore();nameX+=40;}
   drawSmall(model.name,nameX,actualNameY+4,16,titleInk,g.width-(nameX-g.x),centeredMeta&&!model.hasAvatar?'center':'left');
@@ -1548,14 +1876,14 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
       ctx.fillText('”', g.x + (line.indent || 0) + line.width + 2, line.y);
     }
   }
-  const useG = ['editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
-  const footerOffset = isMoonlit ? 60 : isBauhaus ? 58 : isEditorial ? 46 : isDirector ? (s.ratio === 'landscape' ? 32 : 42) : s.layout==='botanical' ? 66 : ['cat','butterfly'].includes(s.layout) ? 64 : ['landscape','cinnabar'].includes(s.layout) ? 64 : ['polaroid','ticket','auroraglass','archive','diary'].includes(s.layout) ? 54 : isStar ? 46 : ['chiikawa','christmas'].includes(s.layout) ? 48 : isBerlin ? 50 : 45;
+  const useG = ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
+  const footerOffset = isMoonlit ? 60 : isBauhaus ? 58 : isEditorial ? 46 : isDirector ? (s.ratio === 'landscape' ? 32 : 42) : ['vogue','kinfolk','broadsheet'].includes(s.layout) ? 58 : s.layout==='brutalist' ? 52 : s.layout==='botanical' ? 66 : ['cat','butterfly'].includes(s.layout) ? 64 : ['landscape','cinnabar'].includes(s.layout) ? 64 : ['polaroid','ticket','auroraglass','archive','diary'].includes(s.layout) ? 54 : isStar ? 46 : ['chiikawa','christmas'].includes(s.layout) ? 48 : isBerlin ? 50 : 45;
   const footerY=height-footerOffset-model.footerExtra;
   const footerX = isDirector ? 56 : useG ? g.x : s.marginX;
   const footerRight = useG ? (800-g.x-g.width) : s.marginX;
-  const footerWidth = isDirector ? Math.max(120, g.x - 72) : 800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0);
+  const footerWidth = isDirector ? Math.max(120, g.x - 72) : 800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0)-(s.layout==='vogue'?64:0);
   const creditColor = isStar ? '#8fb7e8' : isMoonlit ? '#d8ba7e' : isBerlin ? bodyInk : isDirector ? mixHex(bodyInk, s.paper, .22) : s.accent;
-  const creditAlign = ['botanical','paper','starlight','christmas','moonlit'].includes(s.layout) ? 'center' : 'left';
+  const creditAlign = ['kinfolk','broadsheet','botanical','paper','starlight','christmas','moonlit'].includes(s.layout) ? 'center' : 'left';
   if(s.layout==='notebook'){ctx.save();ctx.translate(0,footerY);ctx.rotate(-.012);}
   drawSmall(model.credit,footerX,s.layout==='notebook'?0:footerY,13,creditColor,Math.max(120,footerWidth),creditAlign);
   if(s.layout==='notebook')ctx.restore();
@@ -1566,5 +1894,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
     ctx.fillText(`${page+1} / ${model.pages.length}`,pageRightX,pageY);
     ctx.textAlign='left';
   }
+  drawShareDecorations(ctx, { ...model, renderPage: page });
+  drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'over');
   return {width:canvas.width,height:canvas.height};
 }

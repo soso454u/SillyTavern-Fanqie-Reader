@@ -533,7 +533,7 @@ body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 }
 #fq-share-dialog .fq-share-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   flex: 0 0 auto;
   gap: 2px;
   padding: 3px;
@@ -792,6 +792,44 @@ body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 #fq-share-dialog .fq-share-delete { font-size: 10px; background: transparent; padding-inline: 0; color: var(--fq-muted); }
 #fq-share-dialog .fq-share-remember { margin-top: 8px; font-size: 10px; color: var(--fq-muted); }
 #fq-share-dialog .fq-share-template { border-bottom: 1px solid color-mix(in srgb, var(--fq-line) 65%, transparent); padding: 8px 0 2px; }
+#fq-share-dialog .fq-share-decor-grid,
+#fq-share-dialog .fq-share-pos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+#fq-share-dialog .fq-share-pos-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#fq-share-dialog .fq-share-decor-grid button,
+#fq-share-dialog .fq-share-pos-grid button,
+#fq-share-dialog .fq-share-sticker-bar button {
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--fq-line) 70%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--fq-soft) 55%, var(--fq-panel));
+  color: var(--fq-muted);
+  font-size: 11px;
+}
+#fq-share-dialog .fq-share-decor-grid [aria-pressed="true"],
+#fq-share-dialog .fq-share-sticker-bar [aria-pressed="true"] {
+  border-color: var(--fq-ui-accent);
+  background: color-mix(in srgb, var(--fq-ui-accent) 12%, var(--fq-panel));
+  color: var(--fq-ui-accent);
+  font-weight: 600;
+}
+#fq-share-dialog .fq-share-sticker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 8px;
+}
+#fq-share-dialog .fq-share-sticker-bar .fq-share-delete {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+}
 
 /* 右侧画布舞台：主视觉突出、底栏合一 */
 #fq-share-dialog .fq-share-stage {
@@ -921,3 +959,307 @@ body[data-fq-enabled] .fq-paper-turn-leaf { position: absolute; inset: 0; transf
 /* 可选的全局字体只覆盖 font-family；图标、代码区域、卡片及第三方扩展设置保持自己的字体声明。 */
 body[data-fq-enabled][data-fq-global-font],
 body[data-fq-enabled][data-fq-global-font] *:not(:where(.fa, .fas, .far, .fab, .fal, .fad, .fat, [class*="fa-"], svg, pre, code, kbd, samp, .hljs, .CodeMirror, .CodeMirror-hints, .cm-editor, .cm-tooltip, .ace_editor, .ace_tooltip, .monaco-editor, .code-editor, .code_editor, .monospace, #customCSS, [data-fq-preserve-font], #chat .mes_text :is(div, section, article, aside, details:not(.mes_reasoning_details), form, table, style, iframe), #extensions_settings > :not(#fq-extension-switch), #extensions_settings2 > :not(#fq-extension-switch))):not(:where(.fa, .fas, .far, .fab, .fal, .fad, .fat, [class*="fa-"], svg, pre, code, kbd, samp, .hljs, .CodeMirror, .CodeMirror-hints, .cm-editor, .cm-tooltip, .ace_editor, .ace_tooltip, .monaco-editor, .code-editor, .code_editor, .monospace, #customCSS, [data-fq-preserve-font], #chat .mes_text :is(div, section, article, aside, details:not(.mes_reasoning_details), form, table, style, iframe), #extensions_settings > :not(#fq-extension-switch), #extensions_settings2 > :not(#fq-extension-switch)) *) { font-family: var(--fq-global-font) !important; }
+
+/* 外部自定义美化（含高优先级 !important 主题）隔离与阅读区适配：严格限定在插件启用状态。 */
+html[data-fq-enabled] body[data-fq-enabled] :is(#fq-reader-panel, #fq-reading-sheet, #fq-directory-sheet, #fq-share-dialog, #fq-native-backgrounds, #fq-reading-options, #fq-selection-tools) {
+  color: var(--fq-ui-ink) !important;
+  background: var(--fq-floating-surface, var(--fq-panel)) !important;
+  background-image: none !important;
+  border-color: var(--fq-line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+  animation: none !important;
+  opacity: 1 !important;
+  filter: none !important;
+  text-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] :is(#fq-reader-panel, #fq-reading-sheet, #fq-directory-sheet, #fq-share-dialog, #fq-native-backgrounds, #fq-reading-options)::before,
+html[data-fq-enabled] body[data-fq-enabled] :is(#fq-reader-panel, #fq-reading-sheet, #fq-directory-sheet, #fq-share-dialog, #fq-native-backgrounds, #fq-reading-options)::after {
+  content: none !important;
+  display: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel.closedDrawer:not(.openDrawer) {
+  display: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel h4,
+html[data-fq-enabled] body[data-fq-enabled] #fq-share-dialog h3 {
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 0 7px !important;
+  background: transparent !important;
+  color: var(--fq-muted) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel h3 {
+  margin: 2px 0 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  color: var(--fq-ui-ink) !important;
+  background: transparent !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel button:not(.fq-choices > button, .fq-reset, .fq-tabs button, .fq-backgrounds button) {
+  color: var(--fq-ui-ink) !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-actions button,
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-tabs,
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-choices:not(.fq-choices-mode, .fq-choices-theme) {
+  background-color: var(--fq-soft) !important;
+  border-color: transparent !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-tabs button,
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-choices > button,
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-backgrounds button {
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--fq-muted) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-choices-mode > button {
+  border: 1px solid color-mix(in srgb, var(--fq-line) 60%, transparent) !important;
+  color: var(--fq-ui-ink) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-tabs button[aria-selected="true"],
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-choices > button[aria-checked="true"] {
+  background: var(--fq-floating-surface, var(--fq-panel)) !important;
+  color: var(--fq-ui-accent) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-choices-mode > button[aria-checked="true"],
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-choices-theme > button[aria-checked="true"],
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-backgrounds button[aria-pressed="true"] {
+  background: var(--fq-soft) !important;
+  border-color: color-mix(in srgb, var(--fq-ui-accent) 65%, var(--fq-line)) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel .fq-reset {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--fq-muted) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] :is(#fq-reader-panel, #fq-share-dialog, #fq-directory-sheet, #fq-reading-sheet) :is(input[type="checkbox"]) {
+  border: 0 !important;
+  background-color: var(--fq-line) !important;
+  box-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] :is(#fq-reader-panel, #fq-share-dialog, #fq-directory-sheet, #fq-reading-sheet) input[type="checkbox"]:checked {
+  background-color: var(--fq-ui-accent) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] :is(#fq-reader-panel, #fq-share-dialog, #fq-directory-sheet, #fq-reading-sheet) input[type="checkbox"]::before {
+  box-shadow: none !important;
+  background: var(--fq-floating-surface, var(--fq-panel)) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] :is(#fq-reader-panel, #fq-share-dialog, #fq-directory-sheet) :is(input[type="text"], input[type="search"], input[type="url"], select, textarea) {
+  color: var(--fq-ui-ink) !important;
+  background-color: var(--fq-panel) !important;
+  background-image: none !important;
+  border-color: color-mix(in srgb, var(--fq-line) 75%, transparent) !important;
+  box-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-reader-panel input[type="range"],
+html[data-fq-enabled] body[data-fq-enabled] #fq-reading-sheet input[type="range"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  accent-color: var(--fq-ui-accent) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #fq-share-dialog .fq-share-primary {
+  color: var(--fq-on-accent) !important;
+  background: var(--fq-ui-accent) !important;
+  border-color: transparent !important;
+}
+@media (max-width: 1000px) {
+  html[data-fq-enabled] body[data-fq-enabled]:not([data-fq-mode="immersive"]) #fq-reader-panel.openDrawer {
+    position: fixed !important;
+    top: var(--topBarBlockSize, 42px) !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100dvw !important;
+    max-width: 100dvw !important;
+    max-height: calc(100dvh - var(--topBarBlockSize, 42px) - 8px) !important;
+    margin: 0 !important;
+    transform: none !important;
+    z-index: 38 !important;
+  }
+}
+
+/* 阅读画布与消息流：覆盖高优先级外部气泡主题并确保第三方 HTML 卡片原样保留。 */
+html[data-fq-enabled] body[data-fq-enabled] #sheld {
+  color: var(--fq-ink) !important;
+  background: var(--fq-paper-surface, var(--fq-paper)) !important;
+  background-image: none !important;
+  border-inline-color: var(--fq-line) !important;
+  box-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-bg-scope="global"] #sheld,
+html[data-fq-enabled] body[data-fq-enabled][data-fq-background="native"] #sheld {
+  background: transparent !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"]:not([data-fq-revealed]) #sheld {
+  top: var(--fq-viewport-offset, 0px) !important;
+  height: var(--fq-visible-height, 100dvh) !important;
+  max-height: var(--fq-visible-height, 100dvh) !important;
+  border-inline: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"][data-fq-revealed] #sheld {
+  top: calc(var(--fq-viewport-offset, 0px) + var(--topBarBlockSize, 40px)) !important;
+  height: calc(var(--fq-visible-height, 100dvh) - var(--topBarBlockSize, 40px)) !important;
+  max-height: calc(var(--fq-visible-height, 100dvh) - var(--topBarBlockSize, 40px)) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat {
+  gap: 0 !important;
+  background: transparent !important;
+  padding: 12px var(--fq-gutter) 28px !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-background="native"] #chat {
+  background: color-mix(in srgb, var(--fq-paper) calc(var(--fq-mask) * 100%), transparent) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"] #chat {
+  padding-top: 14px !important;
+  padding-bottom: 8px !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"][data-fq-method="pages"] #chat:not([data-fq-page-fallback]) {
+  padding-block: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes:not(:has(.welcomePanel)) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  max-width: var(--fq-text-width, 100%) !important;
+  margin-inline: auto !important;
+  margin-block: var(--fq-floor-gap, 0px) !important;
+  padding: 26px 0 !important;
+  gap: 12px !important;
+  color: var(--fq-ink) !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--fq-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="standard"][data-fq-user-style="line"] #chat > .mes[is_user="true"]:not(:has(.welcomePanel)) {
+  border-left: 2px solid var(--fq-accent) !important;
+  padding-left: 16px !important;
+  margin-block: 12px !important;
+}
+html[data-fq-enabled] body[data-fq-enabled]:is([data-fq-mode="light"], [data-fq-mode="immersive"]) #chat > .mes:not(:has(.welcomePanel)) {
+  padding-block: 20px 10px !important;
+  border-bottom: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"] #chat > .mes:not(:has(.welcomePanel)) {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="show"] #chat > .mes:not(:has(.welcomePanel)) {
+  display: block !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="light"] #chat > .mes:not(:has(.welcomePanel)) {
+  flex-wrap: wrap !important;
+  row-gap: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled]:is([data-fq-separator="none"], [data-fq-separator="chapter"], [data-fq-separator="ornament"]) #chat > .mes:not(:has(.welcomePanel)) {
+  border-bottom: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes:not(:has(.welcomePanel))::before,
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes:not(:has(.welcomePanel))::after {
+  background: none !important;
+  width: auto !important;
+  height: auto !important;
+  right: auto !important;
+  opacity: 1 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled]:not([data-fq-mode="light"]):not([data-fq-mode="immersive"][data-fq-chapter="show"]) #chat > .mes[mesid]:not([mesid=""]):not(.smallSysMes):not(:has(.welcomePanel))::before {
+  content: "第" attr(mesid) "章" !important;
+  top: 3px !important;
+  left: var(--fq-chapter-inset, 0px) !important;
+  color: var(--fq-muted) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled]:not([data-fq-separator="ornament"]) #chat > .mes:not(:has(.welcomePanel))::after {
+  content: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-chapter="hide"] #chat > .mes:not(:has(.welcomePanel))::before,
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="auto"] #chat > .mes:not(:has(.welcomePanel))::before {
+  content: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mesAvatarWrapper {
+  display: contents !important;
+  margin: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mesAvatarWrapper > .avatar {
+  position: absolute !important;
+  top: var(--fq-message-top) !important;
+  inset-inline-start: var(--fq-chapter-inset, 0px) !important;
+  width: var(--fq-message-avatar) !important;
+  height: var(--fq-message-avatar) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mesAvatarWrapper > .avatar img {
+  border-radius: 50% !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mes_block {
+  flex: 1 1 0% !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mes_block > .ch_name {
+  justify-content: flex-start !important;
+  margin: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border: 0 !important;
+  border-image: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mes_block > .ch_name .name_text {
+  color: var(--fq-ink) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes,
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mes_block > .mes_text {
+  content-visibility: visible !important;
+  contain-intrinsic-block-size: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat .mes_text {
+  color: var(--fq-ink) !important;
+  padding: 12px 0 4px !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat .mes_text > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote):not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, audio, canvas, form, details, button, input, select, textarea, svg, [role="button"], [role="tab"], [role="dialog"], [onclick], [data-action])) {
+  color: var(--fq-ink) !important;
+  font-family: var(--fq-reading-font) !important;
+  font-size: var(--fq-reading-size) !important;
+  line-height: var(--fq-leading) !important;
+  letter-spacing: var(--fq-letter) !important;
+  text-align: var(--fq-align) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes .mes_text > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote):not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, audio, canvas, form, details, button, input, select, textarea, svg, [role="button"], [role="tab"], [role="dialog"], [onclick], [data-action])) :is(strong, b) {
+  color: var(--fq-ink) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #chat > .mes .mes_text > :is(p, blockquote, ul, ol):not([class], [id], [style], [role], [onclick]) :is(q, q *) {
+  color: var(--fq-quote) !important;
+  background: transparent !important;
+}
+html[data-fq-enabled] body[data-fq-enabled]:not([data-fq-mode="immersive"]) #form_sheld {
+  background: var(--fq-paper-surface, var(--fq-paper)) !important;
+  border-top: 1px solid var(--fq-line) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"]:not([data-fq-composing]) #form_sheld:not(.isExecutingCommandsFromChatInput, .script_paused) {
+  display: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #send_form::before,
+html[data-fq-enabled] body[data-fq-enabled] #send_form::after {
+  content: none !important;
+  display: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #send_textarea {
+  color: var(--fq-ink) !important;
+  background: transparent !important;
+  border-color: var(--fq-line) !important;
+}

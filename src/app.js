@@ -396,6 +396,7 @@ export class Reader {
     this.panel.fqResolvedColors = colors;
     this.style(document.documentElement, '--fq-paper-surface', `color-mix(in srgb, ${colors.paper} ${Math.round(this.state.paperOpacity * 100)}%, transparent)`);
     this.style(document.documentElement, '--fq-panel-surface', `color-mix(in srgb, ${colors.panel} ${Math.round(this.state.panelOpacity * 100)}%, transparent)`);
+    this.style(document.documentElement, '--fq-floating-surface', `color-mix(in srgb, ${colors.panel} ${Math.max(96, Math.round(this.state.panelOpacity * 100))}%, transparent)`);
     this.style(document.documentElement, '--fq-paper-opacity', String(this.state.paperOpacity));
     for (const [key, color] of Object.entries(colors)) {
       const name = key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());

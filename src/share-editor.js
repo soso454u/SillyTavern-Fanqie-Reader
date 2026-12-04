@@ -5,7 +5,7 @@
 
 import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
-import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
+import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
@@ -52,7 +52,7 @@ export function openShareEditor(annotations, useSelection = false) {
   chapter.value = String(useSelection && selected ? selected.id : (reader.pager.active() ? reader.pager.current()?.node.getAttribute('mesid') : reader.anchor(.5)?.id) ?? messages.at(-1).getAttribute('mesid'));
   const tabs = make('div', { class: 'fq-share-tabs', role: 'tablist', 'aria-label': '分享设置' });
   const editor = make('div', { class: 'fq-share-controls' });
-  const tabLabels = { layout:'版式', appearance:'外观', typography:'排版', content:'内容', favorites:'收藏' };
+  const tabLabels = { layout:'版式', appearance:'外观', typography:'排版', elements:'元素', content:'内容', favorites:'收藏' };
   for(const [id,label] of Object.entries(tabLabels)) {
     const tab = btn(label, () => activate(id), { role:'tab', id:`fq-share-tab-${id}`, 'aria-controls':`fq-share-panel-${id}`, 'aria-selected':String(id==='layout') });
     const panel = panels[id] = make('section', { id:`fq-share-panel-${id}`, role:'tabpanel', 'aria-labelledby':tab.id });
@@ -165,6 +165,111 @@ export function openShareEditor(annotations, useSelection = false) {
   for(const [key,label,min,max,step] of [['letter','字距',0,6,.25],['indent','首行缩进',0,2,1],['marginX','左右边距',36,140,2],['marginY','上下边距',24,110,2]])field(typeAdvanced,key,label,'range',{min,max,step});
   field(typeAdvanced,'align','对齐方式','select',[['left','左对齐'],['center','居中'],['justify','两端对齐']]);
 
+  // 元素：内置装饰元素与自定义透明贴图
+  const decorGroup = group(panels.elements, '装饰元素', '点选即可叠加在任意版式边缘，不遮挡阅读正文。');
+  const decorGrid = make('div', { class: 'fq-share-decor-grid', role: 'group', 'aria-label': '装饰元素' });
+  const getDecorSet = () => new Set(String(settings.decorations || '').split(',').map(v => v.trim()).filter(Boolean));
+  for (const [key, label] of Object.entries(SHARE_DECORATIONS)) {
+    decorGrid.append(btn(label, () => {
+      const set = getDecorSet();
+      if (set.has(key)) set.delete(key); else set.add(key);
+      settings.decorations = [...set].join(',');
+      settings = normalizeShare(settings);
+      sync(); schedule();
+    }, { 'data-share-decor': key, 'aria-pressed': String(getDecorSet().has(key)) }));
+  }
+  decorGroup.append(decorGrid);
+  field(decorGroup, 'decorOpacity', '元素浓度', 'range', { min: .15, max: 1, step: .05 });
+  decorGroup.append(make('div', { class: 'fq-share-actions' }, [btn('清空元素', () => { settings.decorations = ''; settings = normalizeShare(settings); sync(); schedule(); })]));
+
+  const stickerGroup = group(panels.elements, '自定义透明贴图', '支持上传透明底 PNG / WebP 贴纸、印章或插画（最多叠放 4 张）。');
+  let activeSticker = 0;
+  const stickerUpload = make('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', hidden: '' });
+  const stickerSelect = make('select', { 'aria-label': '选择已上传贴图' }, [make('option', { value: '', text: '从图库选贴图…' })]);
+  const addStickerFromAsset = asset => {
+    if (!asset || !/^(img-[\w-]+|custom)$/.test(asset)) return;
+    const layers = [...(settings.stickerLayers || [])];
+    const preset = [
+      { x: 84, y: 14, size: 22, rotate: -6 },
+      { x: 18, y: 84, size: 20, rotate: 5 },
+      { x: 82, y: 86, size: 18, rotate: 0 },
+      { x: 50, y: 50, size: 26, rotate: 0 },
+    ][layers.length] || { x: 82, y: 16, size: 20, rotate: 0 };
+    const entry = { asset, ...preset, opacity: 1, layer: 'over', scope: 'all' };
+    if (layers.length >= 4) {
+      layers[Math.min(activeSticker, layers.length - 1)] = entry;
+    } else {
+      layers.push(entry);
+      activeSticker = layers.length - 1;
+    }
+    settings = normalizeShare({ ...settings, stickerLayers: layers });
+    sync(); schedule();
+  };
+  stickerGroup.append(
+    make('div', { class: 'fq-share-actions' }, [btn('＋ 上传透明贴图', () => stickerUpload.click()), btn('加入画布', () => addStickerFromAsset(stickerSelect.value)), stickerUpload]),
+    make('label', { class: 'fq-share-field' }, [make('span', { text: '已存图库' }), stickerSelect]),
+  );
+  listen(stickerUpload, 'change', async () => {
+    const file = stickerUpload.files?.[0];
+    if (!file) return;
+    try {
+      status.textContent = '正在处理透明贴图…';
+      const prepared = await prepareImage(file);
+      if (closed) return;
+      prepared.name = file.name;
+      const id = await imageStore('put', prepared);
+      if (closed) return;
+      await loadLibraryImages();
+      stickerSelect.value = id;
+      addStickerFromAsset(id);
+    } catch (error) { status.textContent = error.message; }
+    finally { stickerUpload.value = ''; }
+  });
+  const stickerBar = make('div', { class: 'fq-share-sticker-bar' });
+  const stickerControls = make('div', { class: 'fq-share-sticker-controls', hidden: '' });
+  const posGrid = make('div', { class: 'fq-share-pos-grid' });
+  for (const [label, px, py] of [['左上', 16, 12], ['右上', 84, 12], ['居中', 50, 50], ['左下', 16, 86], ['右下', 84, 86], ['落款旁', 78, 91]]) {
+    posGrid.append(btn(label, () => {
+      const layer = settings.stickerLayers?.[activeSticker];
+      if (!layer) return;
+      layer.x = px; layer.y = py;
+      settings = normalizeShare(settings);
+      sync(); schedule();
+    }));
+  }
+  const stickerFieldMap = new Map();
+  const addStickerField = (prop, label, kind, cfg) => {
+    const input = Array.isArray(cfg)
+      ? make('select', {}, cfg.map(([v, t]) => make('option', { value: v, text: t })))
+      : make('input', { type: kind, ...cfg });
+    input.setAttribute('aria-label', label);
+    const output = kind === 'range' ? make('output', { text: '0' }) : null;
+    const row = make('label', { class: 'fq-share-field' }, [make('span', { text: label }), input, ...(output ? [output] : [])]);
+    stickerControls.append(row);
+    stickerFieldMap.set(prop, { input, output, kind });
+    listen(input, kind === 'range' ? 'input' : 'change', () => {
+      const target = settings.stickerLayers?.[activeSticker];
+      if (!target) return;
+      target[prop] = kind === 'range' ? Number(input.value) : input.value;
+      settings = normalizeShare(settings);
+      if (output) {
+        const val = settings.stickerLayers[activeSticker]?.[prop] ?? target[prop];
+        output.value = String(val);
+        input.style.setProperty('--fq-range-fill', `${(Number(val) - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100}%`);
+      }
+      schedule();
+    });
+  };
+  stickerControls.append(note('快捷摆放位置：'), posGrid);
+  addStickerField('x', '水平位置', 'range', { min: 0, max: 100, step: 1 });
+  addStickerField('y', '垂直位置', 'range', { min: 0, max: 100, step: 1 });
+  addStickerField('size', '贴图大小', 'range', { min: 6, max: 80, step: 1 });
+  addStickerField('rotate', '旋转角度', 'range', { min: -180, max: 180, step: 2 });
+  addStickerField('opacity', '不透明度', 'range', { min: .05, max: 1, step: .05 });
+  addStickerField('layer', '叠放层级', 'select', [['over', '盖在文字上方'], ['under', '衬在文字下方']]);
+  addStickerField('scope', '多页显示', 'select', [['all', '每页显示'], ['first', '仅首页'], ['last', '仅末页']]);
+  stickerGroup.append(stickerBar, stickerControls);
+
   // 内容：页上信息、落款与隐私
   const pageInfo=group(panels.content,'页上信息');
   field(pageInfo,'title','自定义标题','text',{maxlength:160,placeholder:'留空跟随当前故事'});
@@ -220,6 +325,30 @@ export function openShareEditor(annotations, useSelection = false) {
     for(const [key,input] of controls){if(input.type==='checkbox')input.checked=settings[key];else input.value=String(settings[key]);const output=input.parentElement.querySelector('output');if(output){output.value=String(settings[key]);input.style.setProperty('--fq-range-fill',`${(settings[key]-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);}}
     for(const node of layoutGrid.children)node.setAttribute('aria-pressed',String(node.dataset.shareLayoutCard===settings.layout));
     for(const node of palettes.children)node.setAttribute('aria-pressed',String(node.dataset.sharePalette===settings.palette));
+    const decorSet = getDecorSet();
+    for(const node of decorGrid.children)node.setAttribute('aria-pressed',String(decorSet.has(node.dataset.shareDecor)));
+    const layers = settings.stickerLayers || [];
+    if (activeSticker >= layers.length) activeSticker = Math.max(0, layers.length - 1);
+    stickerBar.replaceChildren(
+      ...layers.map((item, idx) => btn(`贴图 ${idx + 1}`, () => { activeSticker = idx; sync(); }, { 'aria-pressed': String(idx === activeSticker) })),
+      ...(layers.length ? [btn('移除当前', () => {
+        const next = [...layers]; next.splice(activeSticker, 1);
+        activeSticker = Math.max(0, Math.min(activeSticker, next.length - 1));
+        settings = normalizeShare({ ...settings, stickerLayers: next });
+        sync(); schedule();
+      }, { class: 'fq-share-delete' })] : [note('尚未添加透明贴图。')]),
+    );
+    const activeLayer = layers[activeSticker];
+    stickerControls.hidden = !activeLayer;
+    if (activeLayer) {
+      for (const [prop, { input, output, kind }] of stickerFieldMap) {
+        input.value = String(activeLayer[prop]);
+        if (kind === 'range' && output) {
+          output.value = String(activeLayer[prop]);
+          input.style.setProperty('--fq-range-fill', `${(Number(activeLayer[prop]) - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100}%`);
+        }
+      }
+    }
     fontSelect.disabled=settings.font!=='uploaded';fontSelect.closest('label').hidden=settings.font!=='uploaded';
     controls.get('signature').closest('label').hidden=!settings.showCredit;
     for(const button of dialog.querySelectorAll('[data-segment-key]'))button.setAttribute('aria-checked',String(String(settings[button.dataset.segmentKey])===button.dataset.segmentValue));
@@ -260,7 +389,16 @@ export function openShareEditor(annotations, useSelection = false) {
   }
   function downloadJSON(items=templates){const safe=items.map(t=>({name:t.name,settings:shareSnapshot(t.settings),policies:safeSharePolicies(t.policies)}));downloadBlob(new Blob([JSON.stringify({format:'selene-share-v2',templates:safe},null,2)],{type:'application/json'}),'Selene-分享样式.json');}
   function downloadBlob(blob,filename){const url=URL.createObjectURL(blob);urls.add(url);const a=make('a',{href:url,download:filename});document.body.append(a);a.click();a.remove();setTimeout(()=>{if(urls.delete(url))URL.revokeObjectURL(url);},30000);return url;}
-  async function loadLibraryImages(){const entries=await imageStore('list');if(closed)return;for(const option of [...background.options])if(option.dataset.library)option.remove();for(const entry of entries)background.append(make('option',{value:entry.id,text:entry.name,'data-library':''}));background.value=settings.background;}
+  async function loadLibraryImages(){
+    const entries=await imageStore('list');if(closed)return;
+    for(const option of [...background.options])if(option.dataset.library)option.remove();
+    for(const option of [...stickerSelect.options])if(option.dataset.library)option.remove();
+    for(const entry of entries){
+      background.append(make('option',{value:entry.id,text:entry.name,'data-library':''}));
+      stickerSelect.append(make('option',{value:entry.id,text:entry.name,'data-library':''}));
+    }
+    background.value=settings.background;
+  }
   async function loadNativeGallery(){
     nativeGallery.hidden=false;nativeGallery.textContent='正在读取酒馆图库…';
     try{
@@ -333,14 +471,22 @@ export function openShareEditor(annotations, useSelection = false) {
       const backgroundImage=await loadImage(snapshot.background);if(closed||token!==job)return;
       let avatar=null,scene=null,art=null;
       if(result.hasAvatar)avatar=await loadImage(`avatar:${data.avatar}`);
-      if(['landscape','polaroid','director'].includes(snapshot.layout)||snapshot.layout==='cinema'&&!backgroundImage)scene=await loadImage('mountain');
-      else if(snapshot.layout==='cinnabar'&&!backgroundImage)scene=await loadImage('paper');
+      const sceneKey = SHARE_SCENE_ASSETS[snapshot.layout];
+      if(sceneKey && (['landscape','polaroid','director'].includes(snapshot.layout) || !backgroundImage)) scene = await loadImage(sceneKey);
       if(SHARE_ART_ASSETS[snapshot.layout])art=await loadImage(SHARE_ART_ASSETS[snapshot.layout]);
       let stickers=null;
       if(snapshot.layout==='chiikawa'){const [topImg,midImg,bottomImg,cupidImg]=await Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid'].map(k=>loadImage(`sticker:${k}`).catch(()=>null)));stickers={top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg};}
       else if(snapshot.layout==='christmas'){stickers={hero:await loadImage('sticker:christmas-chiikawa').catch(()=>null)};}
+      const userStickers = new Map();
+      if (snapshot.stickerLayers?.length) {
+        const assetIds = [...new Set(snapshot.stickerLayers.map(item => item.asset))];
+        await Promise.all(assetIds.map(async id => {
+          const img = await loadImage(id).catch(() => null);
+          if (img) userStickers.set(id, img);
+        }));
+      }
       if(closed||token!==job)return;
-      resources={background:backgroundImage,avatar,scene,art,stickers};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
+      resources={background:backgroundImage,avatar,scene,art,stickers,userStickers};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
     }catch(error){if(!closed&&token===job){model=null;canvas.width=canvas.height=1;status.textContent=error.message;}}
     finally{if(!closed&&token===job){busy=false;save.disabled=!model;}}
   }
@@ -388,5 +534,21 @@ export function openShareEditor(annotations, useSelection = false) {
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter])listen(node,'change',()=>{page=0;schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
-  Promise.all([Promise.all(Object.entries(SHARE_ART_ASSETS).map(async([key,asset])=>[key,await loadImage(asset)])).then(async loadedArts=>{if(closed)return;const scene=await loadImage('mountain'),paperScene=await loadImage('paper');if(closed)return;const arts=Object.fromEntries(loadedArts);for(const [key,art] of loadedArts){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,key==='director'?{art,scene}:{art},.18);}for(const key of ['polaroid','cinema','landscape']){const item=thumbnailModels.get(key);if(item)renderShareImage(item.canvas,item.model,0,{scene},.18);}const cin=thumbnailModels.get('cinnabar');if(cin)renderShareImage(cin.canvas,cin.model,0,{scene:paperScene},.18);}),Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),loadLibraryImages(),fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;})]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
+  Promise.all([
+    Promise.all([
+      Promise.all([...new Set(Object.values(SHARE_ART_ASSETS))].map(async key => [key, await loadImage(key)])),
+      Promise.all([...new Set(Object.values(SHARE_SCENE_ASSETS))].map(async key => [key, await loadImage(key)])),
+    ]).then(([artPairs, scenePairs]) => {
+      if (closed) return;
+      const artMap = Object.fromEntries(artPairs), sceneMap = Object.fromEntries(scenePairs);
+      for (const [layoutKey, item] of thumbnailModels) {
+        const art = SHARE_ART_ASSETS[layoutKey] ? artMap[SHARE_ART_ASSETS[layoutKey]] : null;
+        const scene = SHARE_SCENE_ASSETS[layoutKey] ? sceneMap[SHARE_SCENE_ASSETS[layoutKey]] : null;
+        if (art || scene) renderShareImage(item.canvas, item.model, 0, { ...(art ? { art } : {}), ...(scene ? { scene } : {}) }, .18);
+      }
+    }),
+    Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),
+    loadLibraryImages(),
+    fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;}),
+  ]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
 }

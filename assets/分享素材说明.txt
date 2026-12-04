@@ -35,3 +35,25 @@ A square 1:1 Korean ins indie stationery style soft gouache and colored-pencil i
 
 [share-butterfly.jpg]
 Horizontal 16:9 editorial fine-art macro still-life photograph: an open ivory-white cotton poetry book with softly curving fibrous blank pages bathed in gentle morning window light and soft botanical shadow, a single delicate translucent pearlescent pale-lavender and silver-mist gossamer butterfly resting gracefully on the curved page edge. Dreamy shallow depth of field, subtle analog film grain, quiet luxury Kinfolk & Byredo aesthetic, muted pearl-lilac, alabaster white, and silver-taupe palette. Completely text-free, NO readable text, no typography, no watermark, no border, no mockup.
+
+
+---
+
+新增电影感与杂志风摄影素材，2026-12-04
+
+生成方式：内置 imagegen，三次独立生成，仅含无文字摄影画面；刊头、版式、贴图与落款由插件在本地 Canvas 绘制。
+
+share-cinema.jpg：胶片画报（polaroid）、电影独白（cinema）与银幕金句（director）主画框的落日海滨列车 35mm Portra 400 胶片摄影（1080×602 JPEG）。
+share-architect.jpg：银幕金句（director）监视器副框与先锋特集（brutalist）的巴黎石灰岩拱廊斜阳摄影（1000×746 JPEG）。
+share-magazine.jpg：时尚画刊（vogue）与慢生活志（kinfolk）的 Kinfolk 静奢暖石桌面陶器玉兰静物摄影（716×960 JPEG）。
+
+生成提示词（原文）：
+
+[share-cinema.jpg]
+Horizontal 16:9 analog 35mm Portra 400 cinema still photograph in warm amber golden-hour light: looking through a vintage coastal train or Parisian café window toward a shimmering sea horizon with sheer cream linen curtains drifting gently in a summer breeze, soft warm halation and subtle sunlight leak on the glass, shallow depth of field, delicate silver halide film grain, Wong Kar-wai and A24 cinema aesthetic. NO people faces, NO text, NO letters, NO numbers, NO watermarks, NO borders, NO frames.
+
+[share-architect.jpg]
+Horizontal 4:3 minimalist Mediterranean and Parisian limestone museum gallery colonnade bathed in crisp afternoon diagonal sunlight, clean luminous mid-tones, architectural arches casting geometric shadows on smooth plaster walls, airy balanced tonal range designed to look translucent and sculptural when converted to black and white monochrome, 35mm fine art photography. NO people, NO text, NO letters, NO watermarks, NO borders.
+
+[share-magazine.jpg]
+Vertical 3:4 Kinfolk and Céline quiet-luxury editorial still-life photograph on a warm cream travertine and natural Belgian linen table: a handmade matte ceramic vase holding one sculpted olive branch and a pale ivory magnolia stem bathed in dappled afternoon venetian-blind shadows, beside a tiny minimalist espresso cup on warm sunlit stone, medium format 120 film grain, soft butter-cream, warm stone taupe, and muted espresso palette. Completely text-free, NO text, NO letters, NO numbers, NO watermarks, NO borders, NO frames.

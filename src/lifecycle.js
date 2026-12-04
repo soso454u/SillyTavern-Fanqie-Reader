@@ -34,15 +34,23 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     if (!content) throw new Error('找不到可读写的扩展抽屉内容节点。');
     const icon = toggle.querySelector('.drawer-icon');
     const opening = !content.classList.contains('openDrawer');
+    const jq = globalThis.jQuery;
     if (opening) {
       for (const other of document.querySelectorAll('.openDrawer:not(.pinnedOpen)')) {
         if (other === content) continue;
+        if (jq) jq(other).stop(true, true).hide();
+        else other.style.display = 'none';
         other.classList.remove('openDrawer'); other.classList.add('closedDrawer');
         other.parentElement?.querySelectorAll('.openIcon:not(.drawerPinnedOpen)').forEach(node => {
           node.classList.remove('openIcon'); node.classList.add('closedIcon');
         });
       }
     }
+    if (jq) {
+      jq(content).stop(true, true);
+      for (const prop of ['height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom', 'overflow']) content.style.removeProperty(prop);
+    }
+    content.style.display = opening ? 'block' : 'none';
     content.classList.toggle('openDrawer', opening); content.classList.toggle('closedDrawer', !opening);
     icon?.classList.toggle('openIcon', opening); icon?.classList.toggle('closedIcon', !opening);
   }
@@ -75,9 +83,11 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
       context: getContext,
       load: () => getContext().extensionSettings[KEY],
       save: value => { getContext().extensionSettings[KEY] = structuredClone(value); getContext().saveSettingsDebounced(); },
-      toggleDrawer: toggle => typeof core?.doNavbarIconClick === 'function'
-        ? core.doNavbarIconClick.call(globalThis.jQuery ? globalThis.jQuery(toggle) : toggle)
-        : fallbackToggleDrawer(toggle),
+      toggleDrawer: toggle => toggle?.closest?.('#fq-reader-drawer')
+        ? fallbackToggleDrawer(toggle)
+        : typeof core?.doNavbarIconClick === 'function'
+          ? core.doNavbarIconClick.call(globalThis.jQuery ? globalThis.jQuery(toggle) : toggle)
+          : fallbackToggleDrawer(toggle),
       loadMore: typeof showMore === 'function'
         ? count => showMore(count)
         : document.getElementById('show_more_messages') ? () => document.getElementById('show_more_messages')?.click() : null,
