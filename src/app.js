@@ -66,6 +66,8 @@ export class Reader {
     const chat = document.getElementById('chat');
     const navbar = document.getElementById('top-settings-holder');
     if (!chat || !navbar) throw new Error('找不到原生聊天区域或顶栏。');
+    // 停用期间不会收到聊天切换事件，启用时重新读取当前聊天。
+    this.chatKey = this.getChatKey();
     this.active = true; this.chat = chat; this.isGenerating = false;
     this.abort = new AbortController(); const signal = this.abort.signal;
     this.nativeUI = new NativeUIColorBridge(this, signal);
