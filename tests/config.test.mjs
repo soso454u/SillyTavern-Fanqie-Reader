@@ -29,3 +29,11 @@ test('主题导出不包含聊天位置、收藏、主题库或启停状态', ()
   assert.equal(snapshot.records, undefined); assert.equal(snapshot.themes, undefined); assert.equal(snapshot.enabled, undefined);
   assert.equal(snapshot.theme, 'night'); assert.equal(snapshot.method, 'pages');
 });
+test('自定义彩色对比度修正保留原色相主通道而不退化为纯黑', () => {
+  const rgb = hex => hex.match(/[\da-f]{2}/gi).map(x => parseInt(x, 16));
+  const light = resolveColors(normalize({ theme: 'apricot', customColors: true, colors: { paper: '#f6f0e3', ink: '#4c7c48', accent: '#d96b86', quote: '#4e89b8' } }), false);
+  const [gr, gg, gb] = rgb(light.ink), [qr, qg, qb] = rgb(light.quote), [ar, ag, ab] = rgb(light.accent);
+  assert.ok(contrast(light.ink, light.paper) >= 4.5 && gg > gr && gg > gb);
+  assert.ok(contrast(light.quote, light.paper) >= 4.5 && qb > qr && qb >= qg);
+  assert.ok(contrast(light.uiAccent, light.panel) >= 4.5 && ar > ag);
+});

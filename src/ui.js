@@ -13,7 +13,7 @@ const schema = {
     ['nativeUI', '联动原生 UI 背景与手机顶部', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
     ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
     ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],
-    ...Object.entries({ paper: '阅读底色', ink: '正文颜色', canvas: '全局底色', panel: '面板底色', accent: '强调色', quote: '引用与对话' }).map(([k, v]) => [`colors.${k}`, v, 'color']),
+    ...Object.entries({ paper: '阅读底色', ink: '正文文字', canvas: '全局底色', panel: '面板底色', accent: '界面强调', quote: '引用对话' }).map(([k, v]) => [`colors.${k}`, v, 'color']),
   ],
   typography: [
     ['size', '正文字号', [12, 30, 1], 'px'], ['leading', '行间距', [1.3, 3, .05]],
@@ -56,7 +56,7 @@ export function element(tag, props = {}, children = []) {
 }
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
-  theme: [['纸页配色', 'theme'], ['自己的配色', 'colors.paper colors.ink colors.accent paperOpacity'], ['更多颜色', 'nativeUI customColors unified surfaces panelOpacity colors.canvas colors.panel colors.quote']],
+  theme: [['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
   typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
@@ -104,12 +104,20 @@ export function buildPanel(signal, onAction, onSetting) {
     fields[key] = element('div', { class: `fq-field${isChoice ? inlineChoice ? ' fq-inline-choice' : ' fq-choice-field' : ''}${kind === 'check' ? ' fq-switch-field' : ''}`, 'data-field': key }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: `恢复${title}默认值`, 'aria-label': `恢复${title}默认值`, text: '↺' })]);
   }
   for (const [tab, entries] of Object.entries(groups)) for (const [title, keys] of entries) {
-    const content = keys.split(' ').filter(key => !key.startsWith('colors.')).map(key => fields[key]);
-    if (tab === 'theme') content.push(element('div', { class: 'fq-color-grid' }, keys.split(' ').filter(key => key.startsWith('colors.')).map(key => fields[key])));
+    const content = [];
+    let colorGrid = null;
+    const colorFields = keys.split(' ').filter(key => key.startsWith('colors.')).map(key => fields[key]);
+    for (const key of keys.split(' ')) {
+      if (key.startsWith('colors.')) {
+        if (!colorGrid && colorFields.length) {
+          colorGrid = element('div', { class: `fq-color-grid${tab === 'theme' && title === '自己的配色' ? ' fq-primary-colors' : ''}` }, colorFields);
+          content.push(colorGrid);
+        }
+      } else content.push(fields[key]);
+    }
     panes[tab].append(group(title, content, tab === 'interface' ? 'fq-compact-group' : ''));
   }
-  panes.theme.querySelector('[data-group="纸页配色"]').append(button('custom-colors', '＋ 自定义配色'));
-  panes.theme.querySelector('[data-group="自己的配色"]').append(note('改一个颜色就能用；面板会自动搭配。拖动不透明度可透出背景。'));
+  panes.theme.querySelector('[data-group="自己的配色"]').append(note('点选任一色块即自动启用；点上方预设可一键切回。'));
   panes.typography.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机名称、字体直链、含 @font-face 的 CSS 接口及上传 WOFF2 / WOFF / TTF / OTF。最多保存 12 款，仅加载当前字体；上传文件保存在本设备。'));
   panes.interface.querySelector('[data-group="正文操作"]').append(note('单击编辑支持 user 和 char，延迟 350 毫秒确认；双击仍打开阅读设置。滑动、长按选字和收起面板不触发。'));
   panes.background.querySelector('[data-group="画面与纸色"]').prepend(element('div', { class: 'fq-actions' }, [button('native-backgrounds', '从酒馆背景选择')]));
@@ -137,11 +145,9 @@ export function buildPanel(signal, onAction, onSetting) {
   panes.interface.append(group('管理', [element('div', { class: 'fq-actions' }, [button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), note('恢复默认保留图库、主题库、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
-  drawer.addEventListener('input', event => {
-    const input = event.target.closest('[data-setting]'); if (!input || input.type === 'url') return;
-    onSetting(input.dataset.setting, input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value);
-  }, { signal });
-  drawer.addEventListener('change', event => { const input = event.target.closest('input[type="url"][data-setting]'); if (input) onSetting(input.dataset.setting, input.value); }, { signal });
+  const emitSetting = input => onSetting(input.dataset.setting, input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value);
+  drawer.addEventListener('input', event => { const input = event.target.closest('[data-setting]'); if (input && input.type !== 'url') emitSetting(input); }, { signal });
+  drawer.addEventListener('change', event => { const input = event.target.closest('[data-setting]'); if (input) emitSetting(input); }, { signal });
   drawer.addEventListener('click', event => {
     const btn = event.target.closest('button'); if (!btn) return;
     if (btn.dataset.tab) {
@@ -149,7 +155,10 @@ export function buildPanel(signal, onAction, onSetting) {
       if (btn.dataset.tab === 'background') onAction('images');
     }
     if (btn.dataset.choice) onSetting(btn.dataset.choice, btn.dataset.value);
-    if (btn.dataset.reset) { const [key, sub] = btn.dataset.reset.split('.'); onSetting(btn.dataset.reset, sub ? DEFAULTS[key][sub] : DEFAULTS[key]); }
+    if (btn.dataset.reset) {
+      const [key, sub] = btn.dataset.reset.split('.');
+      onSetting(btn.dataset.reset, key === 'colors' && sub ? '__FQ_PALETTE_RESET__' : sub ? DEFAULTS[key][sub] : DEFAULTS[key]);
+    }
     if (btn.dataset.background) onSetting('background', btn.dataset.background);
     if (btn.dataset.action) onAction(btn.dataset.action);
   }, { signal });
@@ -168,17 +177,24 @@ export function syncPanel(panel, state) {
     if (input.type === 'checkbox') { if (input.checked !== value) input.checked = value; } else if (input.value !== String(value)) input.value = value;
   }
   for (const button of panel.querySelectorAll('[data-choice]')) {
-    const selected = state[button.dataset.choice] === button.dataset.value;
-    if (button.getAttribute('aria-checked') !== String(selected)) button.setAttribute('aria-checked', String(selected)); button.tabIndex = selected ? 0 : -1;
+    const key = button.dataset.choice, match = state[key] === button.dataset.value;
+    const selected = key === 'theme' ? !state.customColors && match : match;
+    if (button.getAttribute('aria-checked') !== String(selected)) button.setAttribute('aria-checked', String(selected));
+    button.tabIndex = (key === 'theme' ? match : selected) ? 0 : -1;
   }
   for (const output of panel.querySelectorAll('[data-output]')) output.value = `${state[output.dataset.output]} ${output.dataset.unit}`;
   for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === state.background));
   panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
   for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
+  panel.querySelector('[data-field="surfaces"]').hidden = state.unified;
+  panel.querySelector('[data-field="panelOpacity"]').hidden = state.unified;
   panel.querySelector('[data-field="colors.canvas"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-field="colors.panel"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';
-  for (const key of ['paper', 'ink', 'accent']) { const input = panel.querySelector(`[data-setting="colors.${key}"]`); if (!state.customColors && panel.fqResolvedColors) input.value = panel.fqResolvedColors[key]; }
+  for (const key of ['paper', 'ink', 'accent', 'quote', 'canvas', 'panel']) {
+    const input = panel.querySelector(`[data-setting="colors.${key}"]`);
+    if (input && !state.customColors && panel.fqResolvedColors?.[key]) input.value = panel.fqResolvedColors[key];
+  }
   if (state.font === 'custom' && panel.fqFont !== 'custom') panel.querySelector('[data-group="自定义字体"]').open = true;
   panel.fqFont = state.font;
   const saved = panel.querySelector('#fq-saved-themes'), selected = saved.value;
@@ -218,7 +234,10 @@ export function buildReadingSheet(signal, onSetting, onAction) {
 export function syncReadingSheet(sheet, state) {
   for (const input of sheet.querySelectorAll('[data-sheet-setting]')) input.value = state[input.dataset.sheetSetting];
   for (const output of sheet.querySelectorAll('[data-sheet-output]')) output.value = state[output.dataset.sheetOutput];
-  for (const button of sheet.querySelectorAll('[data-sheet-choice]')) button.setAttribute('aria-pressed', String(state[button.dataset.sheetChoice] === button.dataset.value));
+  for (const button of sheet.querySelectorAll('[data-sheet-choice]')) {
+    const key = button.dataset.sheetChoice, pressed = key === 'theme' ? !state.customColors && state.theme === button.dataset.value : state[key] === button.dataset.value;
+    button.setAttribute('aria-pressed', String(pressed));
+  }
   sheet.querySelector('[data-sheet-action="night"]').textContent = state.theme === 'night' ? '日间' : '夜间';
 }
 

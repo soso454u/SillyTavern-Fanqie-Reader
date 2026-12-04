@@ -14,6 +14,7 @@
   --fq-muted: #70695e;
   --fq-line: #d8d0c0;
   --fq-accent: #af452f;
+  --fq-quote: #af452f;
   --fq-on-accent: #ffffff;
   --fq-selection: #f3cfb4;
   --fq-selection-ink: #20241f;
@@ -40,6 +41,7 @@
     --fq-muted: #aaa596;
     --fq-line: #484b42;
     --fq-accent: #efaa85;
+    --fq-quote: #efaa85;
     --fq-on-accent: #242523;
     --fq-selection: #72533f;
     --fq-selection-ink: #fffdf7;
@@ -53,7 +55,7 @@
   --topBarBlockSize: 40px;
   --SmartThemeBodyColor: var(--fq-ink) !important;
   --SmartThemeEmColor: var(--fq-muted) !important;
-  --SmartThemeQuoteColor: var(--fq-accent) !important;
+  --SmartThemeQuoteColor: var(--fq-quote, var(--fq-accent)) !important;
   --SmartThemeUnderlineColor: var(--fq-accent) !important;
   --SmartThemeBlurTintColor: var(--fq-panel) !important;
   --SmartThemeChatTintColor: var(--fq-paper) !important;
@@ -317,8 +319,8 @@ body #chat .mes_text > :is(h1, h2, h3):not([class], [id], [style], [role], [oncl
   font-weight: 600;
 }
 
-body #chat .mes_text q {
-  color: var(--fq-accent);
+body #chat .mes_text :is(q, q *) {
+  color: var(--fq-quote, var(--fq-accent));
 }
 
 body #chat .mes_text a {

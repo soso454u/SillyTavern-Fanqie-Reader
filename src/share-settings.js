@@ -4,6 +4,7 @@
  */
 
 export const SHARE_LAYOUTS = {
+  editorial: '瑞士画报', director: '银幕金句', bauhaus: '艺术馆签', moonlit: '月影诗签',
   polaroid: '胶片画报', cinnabar: '宣纸朱砂', ticket: '黑金票根', auroraglass: '暮色流光', botanical: '植物标本',
   forestquote: '森间油画', inkletter: '手稿批注', berlin: '柏林红笺', bookspread: '杂志跨页',
   paper: '纸上故事', journal: '文学期刊', landscape: '山水之间', cinema: '电影独白',
@@ -12,9 +13,9 @@ export const SHARE_LAYOUTS = {
 };
 export const SHARE_LAYOUT_GROUPS = Object.freeze([
   ['all', '全部', null],
-  ['featured', '精选', ['polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
-  ['literary', '书卷', ['cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread']],
-  ['cinema', '光影', ['polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight']],
+  ['featured', '精选', ['editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
+  ['literary', '书卷', ['editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread']],
+  ['cinema', '光影', ['director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight']],
   ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat']],
 ]);
 // 合并同题材重复模板与旧版移除键，确保用户已保存模板自动无缝映射。
@@ -24,6 +25,10 @@ export const SHARE_LAYOUT_ALIASES = Object.freeze({
 });
 // 每款书签拥有独立默认配色与排版基线，切换版式时互不污染，仍可在「外观／排版」自由改色。
 export const SHARE_LAYOUT_PRESETS = Object.freeze({
+  editorial: { palette: 'white', paper: '#eff0ef', ink: '#191a19', accent: '#4a4d4a', lineColor: '#191a19', overlay: '#eff0ef', size: 26, leading: 1.72, paragraph: .65, marginY: 48, align: 'left' },
+  director: { palette: 'apricot', paper: '#faf7ef', ink: '#141413', accent: '#c81e17', lineColor: '#c81e17', overlay: '#faf7ef', size: 33, leading: 1.48, paragraph: .52, marginY: 48, align: 'left' },
+  bauhaus: { palette: 'white', paper: '#f7f4ec', ink: '#1d1e1c', accent: '#c84b31', lineColor: '#264e86', overlay: '#f7f4ec', size: 28, leading: 1.85, paragraph: .72, marginY: 56, align: 'left' },
+  moonlit: { palette: 'indigo', paper: '#182030', ink: '#f2ecdf', accent: '#d8ba7e', lineColor: '#d8ba7e', overlay: '#182030', size: 29, leading: 1.88, paragraph: .75, marginY: 58, align: 'left' },
   polaroid: { palette: 'white', paper: '#f8f5ee', ink: '#232422', accent: '#9e6647', lineColor: '#9e6647', overlay: '#f8f5ee', size: 29, leading: 1.85, paragraph: .72, marginY: 56, align: 'left' },
   cinnabar: { palette: 'dunhuang', paper: '#f5eedc', ink: '#2b231d', accent: '#b03a2e', lineColor: '#b03a2e', overlay: '#f5eedc', size: 30, leading: 1.9, paragraph: .78, marginY: 60, align: 'left' },
   ticket: { palette: 'night', paper: '#16171b', ink: '#f2ece1', accent: '#d4b27a', lineColor: '#d4b27a', overlay: '#16171b', size: 29, leading: 1.85, paragraph: .72, marginY: 58, align: 'left' },
@@ -47,7 +52,7 @@ export const SHARE_LAYOUT_PRESETS = Object.freeze({
   cat: { palette: 'blush', paper: '#fdf5ee', ink: '#4a372c', accent: '#d47f6a', lineColor: '#d47f6a', overlay: '#fdf5ee', size: 29, leading: 1.85, paragraph: .75, marginY: 58, align: 'left' },
 });
 export const SHARE_ART_PRESETS = SHARE_LAYOUT_PRESETS;
-export const SHARE_ART_ASSETS = { forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages' };
+export const SHARE_ART_ASSETS = { editorial: 'share-pages', director: 'share-forest', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages' };
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],
   pink: ['柔粉', '#f8eeef', '#514146', '#ad7b83'], blue: ['雾蓝', '#ecf1f4', '#384b55', '#6d899b'],

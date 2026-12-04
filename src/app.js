@@ -333,6 +333,10 @@ export class Reader {
     if (!this.active) return;
     const anchor = typographyKeys.has(key) ? this.anchor() : null;
     const [name, sub] = key.split('.');
+    if (name === 'colors' && sub && value === '__FQ_PALETTE_RESET__') {
+      const base = resolveColors({ ...this.state, customColors: false }, this.media.matches);
+      value = base[sub] ?? DEFAULTS.colors[sub];
+    }
     if ((name === 'colors' || key === 'customColors' && value) && !this.state.customColors) {
       const colors = resolveColors(this.state, this.media.matches);
       for (const colorKey of Object.keys(this.state.colors)) this.state.colors[colorKey] = colors[colorKey];
@@ -366,6 +370,7 @@ export class Reader {
     this.style(document.documentElement, '--fq-on-accent', colors.onAccent);
     // 全局组件以面板为基准；正文的 ink 单独应用于阅读区。
     this.style(document.documentElement, '--SmartThemeBodyColor', colors.uiInk);
+    this.style(document.documentElement, '--SmartThemeQuoteColor', colors.quote);
     this.nativeUI?.sync(colors);
   }
   syncGlobalFont() {

@@ -76,13 +76,30 @@ export function luminance(hex) {
   return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 }
 export function contrast(a, b) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
-export function readable(ink, paper) {
-  return contrast(ink, paper) >= 4.5 ? ink : contrast('#242523', paper) > contrast('#faf9f5', paper) ? '#242523' : '#faf9f5';
-}
 function mix(a, b, amount) {
   const channels = hex => hex.match(/[\da-f]{2}/gi).map(x => parseInt(x, 16));
   const x = channels(a), y = channels(b);
   return '#' + x.map((v, i) => Math.round(v * (1 - amount) + y[i] * amount).toString(16).padStart(2, '0')).join('');
+}
+export function readable(ink, paper) {
+  if (contrast(ink, paper) >= 4.5) return ink;
+  const rgb = ink.match(/[\da-f]{2}/gi).map(v => parseInt(v, 16));
+  const chroma = Math.max(...rgb) - Math.min(...rgb);
+  if (chroma <= 14 && contrast(ink, paper) < 2.2) {
+    const dark = contrast('#242523', paper), light = contrast('#faf9f5', paper);
+    if (Math.max(dark, light) >= 4.5) return dark >= light ? '#242523' : '#faf9f5';
+    return contrast('#000000', paper) >= contrast('#ffffff', paper) ? '#000000' : '#ffffff';
+  }
+  const pole = contrast('#000000', paper) >= contrast('#ffffff', paper) ? '#000000' : '#ffffff';
+  if (contrast(pole, paper) < 4.5) return pole;
+  let low = 0, high = 1;
+  for (let i = 0; i < 16; i++) {
+    const mid = (low + high) / 2;
+    if (contrast(mix(ink, pole, mid), paper) >= 4.52) high = mid;
+    else low = mid;
+  }
+  const adjusted = mix(ink, pole, high);
+  return contrast(adjusted, paper) >= 4.5 ? adjusted : pole;
 }
 export function resolveColors(state, dark) {
   const p = PALETTES[state.theme === 'auto' ? dark ? 'night' : 'apricot' : state.theme];

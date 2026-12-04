@@ -77,6 +77,12 @@ export class ReaderAnnotations {
     const topEdge = Math.max(view.top + inset, chat.top), bottomEdge = Math.min(view.top + view.height - inset, chat.bottom - cut);
     const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0 && rect.bottom > topEdge && rect.top < bottomEdge && rect.right > view.left && rect.left < view.left + view.width);
     if (!rects.length) { this.toolbar.hidden = true; return; }
+    if (matchMedia('(pointer: coarse), (hover: none), (max-width: 768px)').matches) {
+      const vvBottom = viewport ? Math.max(0, Math.round(innerHeight - (viewport.offsetTop + viewport.height))) : 0;
+      this.toolbar.style.setProperty('--fq-selection-vv-bottom', `${vvBottom}px`);
+      this.toolbar.dataset.placement = 'dock';
+      return;
+    }
     this.toolbar.style.setProperty('--fq-selection-max-width', `${Math.max(1, view.width - inset * 2)}px`);
     this.toolbar.style.setProperty('--fq-selection-max-height', `${Math.max(1, view.height - inset * 2)}px`);
     const box = this.toolbar.getBoundingClientRect(), first = rects[0], last = rects.at(-1);
