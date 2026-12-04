@@ -4,14 +4,14 @@
  */
 
 import { Reader } from './app.js';
-import { syncSeleneTheme, importLatestSeleneTheme } from './theme.js';
+import { importLatestSeleneTheme } from './theme.js';
 import { KEY } from './config.js';
 import { element } from './ui.js';
 import { BUILD_VERSION, RELEASE_VERSION, MANAGER_STYLES } from './styles.js';
 
 const lifecycleSlot = Symbol.for(`fanqie-reader:${new URL('.', import.meta.url).href}`);
 // 依赖入口只用于同一生命周期的宿主接入；发布文件会合并为单个 ES Module。
-export function createLifecycle({ loadCore = () => import('/script.js'), contextProvider } = {}) {
+export function createLifecycle({ loadCore = () => import('/script.js').catch(() => ({})), contextProvider } = {}) {
   let current = null;
   let activation = null;
   let epoch = 0;
@@ -21,12 +21,30 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     if (!pendingReady) return;
     const { source, type, handler, resolve } = pendingReady;
     pendingReady = null;
-    source.removeListener(type, handler);
+    (source.removeListener ?? source.off)?.call(source, type, handler);
     resolve();
   }
   async function getHost(core) {
     const provider = contextProvider ?? globalThis.SillyTavern?.getContext ?? (await import('/scripts/st-context.js')).getContext;
     return provider;
+  }
+  function fallbackToggleDrawer(toggle) {
+    const drawer = toggle?.parentElement;
+    const content = drawer?.querySelector('.drawer-content');
+    if (!content) throw new Error('找不到可读写的扩展抽屉内容节点。');
+    const icon = toggle.querySelector('.drawer-icon');
+    const opening = !content.classList.contains('openDrawer');
+    if (opening) {
+      for (const other of document.querySelectorAll('.openDrawer:not(.pinnedOpen)')) {
+        if (other === content) continue;
+        other.classList.remove('openDrawer'); other.classList.add('closedDrawer');
+        other.parentElement?.querySelectorAll('.openIcon:not(.drawerPinnedOpen)').forEach(node => {
+          node.classList.remove('openIcon'); node.classList.add('closedIcon');
+        });
+      }
+    }
+    content.classList.toggle('openDrawer', opening); content.classList.toggle('closedDrawer', !opening);
+    icon?.classList.toggle('openIcon', opening); icon?.classList.toggle('closedIcon', !opening);
   }
   async function activateNow(token) {
     const core = await loadCore();
@@ -34,8 +52,8 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     const getContext = await getHost(core);
     if (token !== epoch) return;
     let context = getContext();
-    const readyType = (context.eventTypes ?? context.event_types)?.APP_READY;
-    if (core.settingsReady === false && context.eventSource && readyType) {
+    const readyType = (context?.eventTypes ?? context?.event_types)?.APP_READY;
+    if ((core?.settingsReady === false || !context?.extensionSettings) && context?.eventSource && readyType) {
       await new Promise(resolve => {
         const handler = () => cancelReady();
         pendingReady = { source: context.eventSource, type: readyType, handler, resolve };
@@ -44,34 +62,46 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     }
     if (token !== epoch) return;
     context = getContext();
-    if (typeof core.doNavbarIconClick !== 'function') throw new Error('当前酒馆缺少原生抽屉接口 doNavbarIconClick。');
-    if (!context.extensionSettings || typeof context.saveSettingsDebounced !== 'function') throw new Error('当前酒馆缺少扩展配置接口。');
+    if (!context?.extensionSettings || typeof context.saveSettingsDebounced !== 'function') throw new Error('当前酒馆缺少扩展配置接口。');
     const settings = document.getElementById('extensions_settings2') ?? document.getElementById('extensions_settings');
     if (!settings) throw new Error('找不到原生扩展设置区域。');
     if (document.querySelector('#fq-extension-switch, #fq-reader-drawer, #fq-reading-controls')) throw new Error('仍有旧版阅读扩展实例，请先停用旧副本或刷新一次。');
     let reader;
     const checkbox = element('input', { type: 'checkbox', 'aria-label': '启用书籍模式' });
     const controller = new AbortController();
+    const showMore = core?.showMoreMessages ?? context.showMoreMessages;
+    let toggleChain = Promise.resolve(), toggleSeq = 0;
     const host = {
       context: getContext,
       load: () => getContext().extensionSettings[KEY],
       save: value => { getContext().extensionSettings[KEY] = structuredClone(value); getContext().saveSettingsDebounced(); },
-      toggleDrawer: toggle => core.doNavbarIconClick.call(globalThis.jQuery ? globalThis.jQuery(toggle) : toggle),
-      loadMore: typeof core.showMoreMessages === 'function' ? count => core.showMoreMessages(count) : null,
-      async setEnabled(value) {
-        if (token !== epoch) return;
-        reader.state.enabled = value;
-        if (value) {
-          try {
-            await reader.enable();
+      toggleDrawer: toggle => typeof core?.doNavbarIconClick === 'function'
+        ? core.doNavbarIconClick.call(globalThis.jQuery ? globalThis.jQuery(toggle) : toggle)
+        : fallbackToggleDrawer(toggle),
+      loadMore: typeof showMore === 'function'
+        ? count => showMore(count)
+        : document.getElementById('show_more_messages') ? () => document.getElementById('show_more_messages')?.click() : null,
+      setEnabled(value) {
+        const seq = ++toggleSeq;
+        const next = Boolean(value);
+        checkbox.checked = next;
+        toggleChain = toggleChain.catch(() => {}).then(async () => {
+          if (token !== epoch || seq !== toggleSeq || controller.signal.aborted) return;
+          reader.state.enabled = next;
+          if (next) {
+            try {
+              await reader.enable();
+            } catch (error) {
+              if (token !== epoch || seq !== toggleSeq) return;
+              reader.disable(); reader.state.enabled = false; report(error);
+            }
+          } else {
+            reader.disable();
           }
-          catch (error) {
-            if (token !== epoch) return;
-            reader.disable(); reader.state.enabled = false; report(error);
-          }
-        } else reader.disable();
-        if (token !== epoch) return;
-        host.save(reader.state); checkbox.checked = reader.state.enabled;
+          if (token !== epoch || seq !== toggleSeq || controller.signal.aborted) return;
+          host.save(reader.state); checkbox.checked = reader.state.enabled;
+        });
+        return toggleChain;
       },
     };
     reader = new Reader(host); checkbox.checked = reader.state.enabled;
@@ -92,20 +122,9 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
     const manager = element('div', { id: 'fq-extension-switch', class: 'inline-drawer' }, [
       element('style', { text: MANAGER_STYLES }), disclosure, managerDetails,
     ]);
-    const syncTheme = async () => {
-      importButton.disabled = true;
-      try {
-        const result = await syncSeleneTheme(getContext(), controller.signal);
-        if (!controller.signal.aborted && result) {
-          importStatus.hidden = false; importStatus.textContent = `已自动同步并应用 ${result.name}。`;
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          importStatus.hidden = false; importStatus.textContent = `美化自动同步失败：${error.message} 可点击按钮重试。`;
-        }
-      } finally { if (!controller.signal.aborted) importButton.disabled = false; }
-    };
-    current = { reader, manager, controller, syncTheme };
+    // 评估 ST 1.19.0+ MessageFormatter：该接口作用于 DOMPurify 前的 HTML 字符串，与纯 CSS 排版及渲染后文本划线偏移语义不一致，且关闭插件会残留标签；故不注入重复转换，仅在 CSS/交互层兼容第三方格式化节点。
+    // 启动时不自动覆盖酒馆全局 #customCSS 主题，避免关闭 Reader 后残留无作用域样式或影响其他插件；仍保留下方手动导入按钮。
+    current = { reader, manager, controller };
     settings.append(manager);
     // 点击折叠完全交给酒馆的原生事件委托，不叠加第二套点击切换。
     disclosure.addEventListener('keydown', event => {
@@ -125,8 +144,6 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
       finally { if (!controller.signal.aborted) importButton.disabled = false; }
     }, { signal: controller.signal });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
-    // 先应用完整主题，再启用阅读 UI，使原生颜色联动以最新美化为基线。
-    await syncTheme();
     if (token !== epoch) return;
     try {
       if (reader.state.enabled) await reader.enable();
@@ -159,8 +176,7 @@ export function createLifecycle({ loadCore = () => import('/script.js'), context
   }
   async function onUpdate() {
     if (activation) await activation;
-    if (current) await current.syncTheme();
-    else await onActivate();
+    if (!current) await onActivate();
   }
   const api = { onActivate, onHotUnload, onUpdate, onDisable: onHotUnload };
   return api;

@@ -9,9 +9,16 @@ import { privateTokens, privateHeader, privacyFindings } from './share-privacy.j
 
 export const SHARE_FONTS = { song: '"Noto Serif CJK SC", "Songti SC", SimSun, serif', hei: '"Heiti SC", "Microsoft YaHei", sans-serif', kai: '"Kaiti SC", KaiTi, STKaiti, serif', system: 'system-ui, sans-serif' };
 export const SHARE_STYLES = SHARE_LAYOUTS;
-const closingPunctuation = /^[，。！？；：、）》」』】…,.!?;:%]/;
-const openingPunctuation = /^[（《「『【(]$/;
+const closingPunctuation = /^[，。！？；：、）》」』】〕〗〉”’…—～·,.!?;:%)\]]$/;
+const openingPunctuation = /^[（《「『【〔〖〈“‘(\[]$/;
 const shareWidth = 800;
+const MAX_CANVAS_SIDE = 14400;
+const MAX_CANVAS_PIXELS = 15_360_000;
+export function safeShareScale(height, requested = 1) {
+  const h = Math.max(1, Number(height) || 1);
+  return Math.max(.5, Math.min(requested, Math.floor(Math.min(MAX_CANVAS_SIDE / Math.max(800, h), Math.sqrt(MAX_CANVAS_PIXELS / (800 * h))) * 100) / 100));
+}
+const desiredHeightFor = ratio => ratio === 'landscape' ? 533 : ratio === 'square' ? 800 : ratio === 'pages' ? 1280 : ratio === 'poster' ? Math.round(800 * 16 / 9) : ratio === 'tall' ? 1760 : 1067;
 const resolveLayout = layout => Object.hasOwn(SHARE_LAYOUT_ALIASES, layout) ? SHARE_LAYOUT_ALIASES[layout] : SHARE_LAYOUTS[layout] ? layout : 'paper';
 const artLayouts = new Set(['forestquote', 'inkletter', 'bookspread']);
 const shareCinemaColor = s => contrast(s.ink, '#ffffff') >= 4.5 ? s.ink : '#182220';
@@ -25,7 +32,7 @@ const mixHex = (a, b, t) => {
   return `#${c(ar, br)}${c(ag, bg)}${c(ab, bb)}`;
 };
 const isDarkSurface = hex => contrast(hex, '#ffffff') >= 4.5;
-const chapterInOrnament = layout => ['editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(layout);
+const chapterInOrnament = layout => ['editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(layout);
 const midInterludeHeight = layout => layout === 'chiikawa' ? 164 : layout === 'christmas' ? 186 : 0;
 
 export function shareGeometry(s) {
@@ -35,6 +42,8 @@ export function shareGeometry(s) {
   const dx = Math.max(196, Math.min(248, x + 132)), dw = shareWidth - dx - Math.max(52, Math.round(x * .85));
   const bhx = Math.max(114, x + 44), mx = Math.max(118, x + 48);
   const px = Math.max(88, x + 20), cx = Math.max(96, x + 26), tx = Math.max(102, x + 32), ax = Math.max(96, x + 26), bx = Math.max(102, x + 32);
+  const catX = Math.max(68, x + 16), catW = shareWidth - catX * 2;
+  const bfX = Math.max(72, x + 18), bfW = shareWidth - bfX * 2;
   const variants = {
     editorial: { x: ex, width: ew, titleX: ex, titleWidth: ew - 14, titleY: Math.max(46, s.marginY - 4), titleSize: s.ratio === 'landscape' ? 32 : 38, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: s.ratio === 'landscape' ? 46 : 70, footer: 84 },
     director: { x: dx, width: dw, titleX: dx, titleWidth: dw, titleY: 0, titleSize: 20, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 28, footer: s.ratio === 'landscape' ? 184 : s.ratio === 'square' ? 248 : 300 },
@@ -51,8 +60,8 @@ export function shareGeometry(s) {
     landscape: { x: x + 24, width: width - 48, titleX: x + 24, titleWidth: width - 48, titleY: s.marginY + 44, titleSize: 36, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 60, footer: 102 },
     notebook: { x: x + 18, width: width - 36, titleX: x + 18, titleWidth: width - 36, titleY: s.marginY + 36, titleSize: 33, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 50, footer: 90 },
     archive: { x: Math.max(138, x + 68), width: shareWidth - Math.max(138, x + 68) - Math.max(44, x - 20), titleX: Math.max(138, x + 68), titleWidth: shareWidth - Math.max(138, x + 68) - Math.max(44, x - 20) - 120, titleY: s.marginY + 86, titleSize: 36, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 48, footer: 86 },
-    cat: { x: x + 12, width: width - 24, titleX: x + 12, titleWidth: width - 140, titleY: s.marginY + 52, titleSize: 36, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 58, footer: 210 },
-    butterfly: { x: x + 20, width: width - 56, titleX: x + 20, titleWidth: width - 210, titleY: s.marginY + 52, titleSize: 40, titleAlign: 'left', titleFont: SHARE_FONTS.song, gap: 64, footer: 112 },
+    cat: { x: catX, width: catW, titleX: catX, titleWidth: catW - (s.ratio === 'landscape' ? 136 : 162), titleY: Math.max(92, s.marginY + 56), titleSize: 31, titleAlign: 'left', titleFont: SHARE_FONTS.song, gap: 42, footer: 100 },
+    butterfly: { x: bfX, width: bfW, titleX: 400, titleWidth: bfW - 32, titleY: s.ratio === 'landscape' ? 182 : 254, titleSize: 32, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 42, footer: 102 },
     berlin: { x: x + 10, width: width - 20, titleX: x + 10, titleWidth: width - 190, titleY: s.marginY + 40, titleSize: 54, titleAlign: 'left', titleFont: SHARE_FONTS.hei, gap: 48, footer: 256 },
     diary: { x: x + 14, width: width - 28, titleX: x + 14, titleWidth: width - 28, titleY: s.marginY + 114, titleSize: 34, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 46, footer: 98 },
     starlight: { x: x + 16, width: width - 32, titleX: 400, titleWidth: width - 48, titleY: s.marginY + 40, titleSize: 24, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 44, footer: 162 },
@@ -63,24 +72,50 @@ export function shareGeometry(s) {
 }
 export function wrapShareTokens(ctx, tokens, width, s, family, size = s.size, indent = s.indent) {
   ctx.font = `${size}px ${family}`;
-  const lines = []; let row = [], used = indent * size, first = true;
-  const widthOf = token => token.mask ? size * s.maskWidth : Math.max(0, ctx.measureText(token.value).width + s.letter);
+  const effectiveIndent = s.align === 'center' ? 0 : indent;
+  const lines = []; let row = [], used = effectiveIndent * size, first = true;
+  const widthOf = token => token.mask ? size * s.maskWidth : Math.max(0, ctx.measureText(token.value).width + (s.letter || 0));
   const flush = (paragraph = false) => {
-    lines.push({ tokens: row, width: used, indent: first ? indent * size : 0, paragraph, advance: size * s.leading + (paragraph ? size * s.paragraph : 0) });
+    const trimmed = row.length ? Math.max(0, used - (row.at(-1).mask ? 0 : (s.letter || 0))) : used;
+    lines.push({ tokens: row, width: trimmed, indent: first ? effectiveIndent * size : 0, paragraph, advance: size * s.leading + (paragraph ? size * s.paragraph : 0) });
     row = []; used = 0; first = false;
   };
+  const overhangLimit = width + size * .48;
+  const isWordChar = ch => /^[A-Za-z0-9]$/.test(ch);
   for (const token of tokens) {
     if (token.value === '\r') continue;
     if (token.value === '\n') {
-      if(row.length || !lines.length) flush(true);
-      else if(lines.at(-1).paragraph) lines.at(-1).advance += size*s.paragraph*.15;
-      first = true; used = indent * size; continue;
+      if (row.length || !lines.length) flush(true);
+      else if (lines.at(-1).paragraph) lines.at(-1).advance += size * s.paragraph * .15;
+      first = true; used = effectiveIndent * size; continue;
     }
     const item = { ...token, width: widthOf(token) };
-    if (row.length && used + item.width > width && !closingPunctuation.test(token.value)) {
-      let carry;
-      if (openingPunctuation.test(row.at(-1).value) && row.length > 1) { carry = row.pop(); used -= carry.width; }
-      flush(); if (carry) { row.push(carry); used += carry.width; }
+    const isClose = !item.mask && closingPunctuation.test(item.value);
+    if (row.length && used + item.width > width && (!isClose || used + item.width > overhangLimit)) {
+      const carry = [];
+      if (isClose) {
+        while (row.length > 1 && !row.at(-1).mask && closingPunctuation.test(row.at(-1).value)) {
+          const t = row.pop(); used -= t.width; carry.unshift(t);
+        }
+        if (row.length > 1) {
+          const prev = row.pop(); used -= prev.width; carry.unshift(prev);
+        }
+      } else if (!item.mask && isWordChar(item.value) && row.length > 1 && !row.at(-1).mask && isWordChar(row.at(-1).value)) {
+        let wordStart = row.length, wordW = 0;
+        while (wordStart > 0 && !row[wordStart - 1].mask && isWordChar(row[wordStart - 1].value) && (row.length - wordStart) < 12) {
+          wordStart--; wordW += row[wordStart].width;
+        }
+        if (wordStart > 0 && wordW + item.width < width * .42) {
+          const moved = row.splice(wordStart);
+          for (const t of moved) used -= t.width;
+          carry.unshift(...moved);
+        }
+      }
+      while (row.length > 1 && !row.at(-1).mask && openingPunctuation.test(row.at(-1).value)) {
+        const t = row.pop(); used -= t.width; carry.unshift(t);
+      }
+      flush();
+      for (const t of carry) { row.push(t); used += t.width; }
     }
     row.push(item); used += item.width;
   }
@@ -88,7 +123,18 @@ export function wrapShareTokens(ctx, tokens, width, s, family, size = s.size, in
   return lines;
 }
 export function prepareShare(ctx, rawSettings, content, people, family) {
-  const s = { ...rawSettings, layout: resolveLayout(rawSettings.layout) };
+  const isCompact = rawSettings.ratio === 'compact';
+  const s = {
+    ...rawSettings,
+    layout: resolveLayout(rawSettings.layout),
+    ...(isCompact ? {
+      size: Math.max(19, Math.round(rawSettings.size * .8)),
+      leading: Math.max(1.52, +(rawSettings.leading * .88).toFixed(2)),
+      paragraph: Math.max(.3, +(rawSettings.paragraph * .65).toFixed(2)),
+      marginX: Math.max(42, Math.round(rawSettings.marginX * .74)),
+      marginY: Math.max(28, Math.round(rawSettings.marginY * .72)),
+    } : {}),
+  };
   const g = shareGeometry(s), speaker = people.find(p => p.id === content.personId) ?? people.find(p => p.original === content.name && p.role === content.role);
   const body = privateTokens(content.text, people, s.bodyPrivacy, content.marks);
   // 标题和署名永远遵守人物策略；正文是否处理由独立开关控制。
@@ -103,15 +149,16 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
   if (artLayouts.has(s.layout)) return prepareArtShare(ctx, s, content, people, family, { body, title, name, credit, metaPeople });
   const titleLetter = ['cinnabar', 'ticket', 'butterfly', 'starlight', 'moonlit'].includes(s.layout) ? 2 : 1;
-  const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.42, letter: titleLetter, paragraph: 0 }, g.titleFont, g.titleSize, 0) : [];
+  const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.42, letter: titleLetter, paragraph: 0, align: g.titleAlign }, g.titleFont, g.titleSize, 0) : [];
   const metadata = [s.showChapter && !chapterInOrnament(s.layout) ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
   const metaTokens = privateTokens(metadata, metaPeople, true);
   const metaY = titleLines.length ? g.titleY + titleLines.length * g.titleSize * 1.42 + 12 : g.titleY;
   const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
-  const metaLines = metaTokens.length ? wrapShareTokens(ctx,metaTokens,g.width,{...s,letter:0,paragraph:0},family,16,0) : [];
-  const nameY = metaY + metaLines.length * 24 + (metaLines.length ? 8 : 0);
-  const nameLines = name.length ? wrapShareTokens(ctx,name,g.width-(hasAvatar?40:0),{...s,letter:0,paragraph:0},family,18,0) : [];
-  const headerEnd = nameY + Math.max(nameLines.length*27,hasAvatar?32:0) + (name.length||hasAvatar?12:0);
+  const metaW = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
+  const metaLines = metaTokens.length ? wrapShareTokens(ctx,metaTokens,metaW,{...s,letter:0,paragraph:0,align:'left'},family,14,0) : [];
+  const nameY = metaY + metaLines.length * 21 + (metaLines.length ? 6 : 0);
+  const nameLines = name.length ? wrapShareTokens(ctx,name,g.width-(hasAvatar?40:0),{...s,letter:0,paragraph:0,align:'left'},family,16,0) : [];
+  const headerEnd = nameY + Math.max(nameLines.length*24,hasAvatar?32:0) + (name.length||hasAvatar?10:0);
   const minTop = s.layout === 'editorial' ? (s.ratio === 'landscape' ? Math.max(162, s.marginY + 102) : Math.max(204, s.marginY + 144))
     : s.layout === 'director' ? s.marginY + 26
     : s.layout === 'bauhaus' ? (s.ratio === 'landscape' ? Math.max(160, s.marginY + 112) : Math.max(206, s.marginY + 148))
@@ -121,6 +168,8 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
     : s.layout === 'ticket' ? Math.max(124, s.marginY + 60)
     : s.layout === 'auroraglass' ? Math.max(110, s.marginY + 48)
     : s.layout === 'botanical' ? Math.max(130, s.marginY + 66)
+    : s.layout === 'cat' ? (s.ratio === 'landscape' ? Math.max(178, s.marginY + 124) : Math.max(216, s.marginY + 160))
+    : s.layout === 'butterfly' ? (s.ratio === 'landscape' ? 202 : 274)
     : s.layout === 'cinema' ? s.marginY + 304
     : s.layout === 'starlight' ? 388
     : s.layout === 'christmas' ? s.marginY + 132
@@ -132,19 +181,21 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   const bodyFamily = s.layout === 'berlin' ? SHARE_FONTS.kai : s.layout === 'director' && s.font === 'song' ? SHARE_FONTS.hei : family;
   const lines = wrapShareTokens(ctx, body, g.width, { ...s, size: bodySize, leading: bodyLead }, bodyFamily, bodySize, bodyIndent);
   const interludeH = midInterludeHeight(s.layout);
-  const scale = s.quality >= 1.5 ? 2 : 1;
-  const safeHeight = Math.floor(Math.min(4096 / scale, 8_000_000 / (800 * scale * scale)));
+  const isLong = s.ratio === 'long', isVariable = isLong || isCompact;
+  const scale = isCompact ? 1 : (s.quality >= 1.5 ? 2 : 1);
+  const safeHeight = isCompact ? MAX_CANVAS_SIDE : Math.floor(Math.min(MAX_CANVAS_SIDE / scale, MAX_CANVAS_PIXELS / (800 * scale * scale)));
   const total = lines.reduce((n, line) => n + line.advance, 0) + interludeH;
-  const desired = s.ratio === 'landscape' ? 533 : s.ratio === 'square' ? 800 : s.ratio === 'poster' ? Math.round(800 * 16 / 9) : 1067;
+  const desired = desiredHeightFor(s.ratio);
   const useG = ['editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
   const footerX = s.layout === 'director' ? 56 : useG ? g.x : s.marginX;
   const footerRight = useG ? (800 - g.x - g.width) : s.marginX;
   const footerWidth = s.layout === 'director' ? Math.max(120, g.x - 72) : 800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0);
-  const creditLines=credit.length?wrapShareTokens(ctx,credit,Math.max(120,footerWidth),{...s,letter:0,paragraph:0},family,13,0).length:0;
+  const creditLines=credit.length?wrapShareTokens(ctx,credit,Math.max(120,footerWidth),{...s,letter:0,paragraph:0,align:'left'},family,13,0).length:0;
   const footerExtra=Math.max(0,creditLines-1)*19.5;
   const footerSpace = g.footer + s.marginY / 2 + footerExtra;
-  const overflow = s.ratio === 'long' && top + total + footerSpace > safeHeight;
-  const height = s.ratio === 'long' && !overflow ? Math.max(650, Math.ceil(top + total + footerSpace)) : desired;
+  const needed = Math.max(650, Math.ceil(top + total + footerSpace));
+  const overflow = isVariable && needed > safeHeight;
+  const height = isVariable ? Math.min(needed, safeHeight) : desired;
   const capacity = height - top - footerSpace;
   const pageCap = capacity - (interludeH && capacity > interludeH + s.size * s.leading * 2 ? interludeH : 0);
   if (pageCap < s.size * s.leading) throw new Error('标题或页边距占用过多，请减小留白、缩短标题或使用较长比例。');
@@ -179,10 +230,10 @@ function prepareArtShare(ctx, s, content, people, family, tokens) {
   const bodyFamily = s.font === 'song' && manuscript ? SHARE_FONTS.hei : family;
   const titleSize = oil ? 24 : manuscript ? 54 : 34;
   const titleFamily = manuscript ? SHARE_FONTS.kai : oil ? SHARE_FONTS.song : SHARE_FONTS.hei;
-  const titleLines = title.length ? wrapShareTokens(ctx, title, width, { ...s, letter: oil ? 2 : 1, leading: 1.24, paragraph: 0 }, titleFamily, titleSize, 0) : [];
+  const titleLines = title.length ? wrapShareTokens(ctx, title, width, { ...s, letter: oil ? 2 : 1, leading: 1.24, paragraph: 0, align: oil || manuscript ? 'center' : 'left' }, titleFamily, titleSize, 0) : [];
   const metadata = [s.showChapter && s.layout !== 'bookspread' ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : ''].filter(Boolean).join(' · ');
   const metaTokens = privateTokens(metadata, metaPeople, true);
-  const small = (values, size, w = width) => values.length ? wrapShareTokens(ctx, values, w, { ...s, letter: 0, leading: 1.5, paragraph: 0 }, family, size, 0) : [];
+  const small = (values, size, w = width) => values.length ? wrapShareTokens(ctx, values, w, { ...s, letter: 0, leading: 1.5, paragraph: 0, align: 'left' }, family, size, 0) : [];
   const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
   const metaLines = small(metaTokens, 12), nameLines = small(name, 15, width - (hasAvatar ? 38 : 0)), creditLines = small(credit, 11, width - (s.showPage ? 65 : 0));
   const titleH = titleLines.length * titleSize * 1.24;
@@ -195,11 +246,12 @@ function prepareArtShare(ctx, s, content, people, family, tokens) {
   const footerSpace = oil ? headerH + creditH + 98 : creditH + (manuscript ? 94 : 64);
   const lines = wrapShareTokens(ctx, body, width, { ...s, size: bodySize }, bodyFamily, bodySize, 0);
   const total = lines.reduce((n, line) => n + line.advance, 0);
-  const scale = s.quality >= 1.5 ? 2 : 1;
-  const safeHeight = Math.floor(Math.min(4096 / scale, 8_000_000 / (800 * scale * scale)));
-  const desired = s.ratio === 'landscape' ? 533 : s.ratio === 'square' ? 800 : s.ratio === 'poster' ? 1422 : 1067;
+  const isLong = s.ratio === 'long', isCompact = s.ratio === 'compact', isVariable = isLong || isCompact;
+  const scale = isCompact ? 1 : (s.quality >= 1.5 ? 2 : 1);
+  const safeHeight = isCompact ? MAX_CANVAS_SIDE : Math.floor(Math.min(MAX_CANVAS_SIDE / scale, MAX_CANVAS_PIXELS / (800 * scale * scale)));
+  const desired = desiredHeightFor(s.ratio);
   const needed = Math.max(manuscript ? 860 : 650, Math.ceil(top + total + footerSpace));
-  const height = s.ratio === 'long' ? Math.min(needed, safeHeight) : desired;
+  const height = isVariable ? Math.min(needed, safeHeight) : desired;
   const capacity = height - top - footerSpace;
   if (capacity < bodySize * s.leading) throw new Error('标题或页边距占用过多，请缩短标题、减小留白或选择较长画幅。');
   const pages = []; let page = [], used = 0;
@@ -216,13 +268,13 @@ function prepareArtShare(ctx, s, content, people, family, tokens) {
   }
   return { s, g: { x, width, titleSize, titleFont: titleFamily }, height, top, family, bodyFamily, bodySize,
     titleY, titleH, headerH, footerSpace, creditH, titleLines, metaLines, nameLines, creditLines, hasAvatar,
-    pages, content, overflow: s.ratio === 'long' && needed > safeHeight,
+    pages, content, overflow: isVariable && needed > safeHeight,
     findings: privacyFindings([body, title, name, metaTokens, credit], people) };
 }
 
 function renderArtShare(canvas, model, page, resources, scale) {
   const { s, g, height, bodyFamily, bodySize } = model;
-  if (800 * height * scale * scale > 8_000_000 || height * scale > 4096) throw new Error('图片超过设备安全尺寸，请使用分页图。');
+  if (800 * height * scale * scale > MAX_CANVAS_PIXELS + 800 || height * scale > MAX_CANVAS_SIDE + 1) throw new Error('图片超过设备安全尺寸，请使用分页图。');
   canvas.width = Math.round(800 * scale); canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.textBaseline = 'top';
   const oil = s.layout === 'forestquote', manuscript = s.layout === 'inkletter';
@@ -388,108 +440,17 @@ function drawStar4(ctx, cx, cy, r, color, alpha = .65) {
   ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-function drawCatPaw(ctx, cx, cy, scale, angle, color, alpha = .26) {
-  ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle); ctx.scale(scale, scale);
-  ctx.fillStyle = color; ctx.globalAlpha = alpha;
-  ctx.beginPath(); ctx.ellipse(0, 5, 10, 7.5, 0, 0, Math.PI * 2); ctx.fill();
-  for (const [tx, ty, rot] of [[-10, -6, -.35], [0, -10, 0], [10, -6, .35]]) {
-    ctx.beginPath(); ctx.ellipse(tx, ty, 3.8, 5.2, rot, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-}
-function drawLoungingCat(ctx, cx, cy, scale, fur, patch, lineC, blush) {
+function drawRibbonBow(ctx, cx, cy, scale, color, alpha = .8) {
   ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
-  ctx.strokeStyle = lineC; ctx.lineWidth = 2.6;
-  ctx.fillStyle = patch; ctx.globalAlpha = .82;
-  ctx.beginPath();
-  ctx.moveTo(42, 34); ctx.bezierCurveTo(96, 36, 118, -8, 92, -32);
-  ctx.bezierCurveTo(78, -44, 64, -26, 78, -14); ctx.bezierCurveTo(92, -2, 76, 18, 42, 18);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.globalAlpha = 1; ctx.fillStyle = fur;
-  ctx.beginPath(); ctx.ellipse(12, 26, 56, 36, -.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = patch; ctx.globalAlpha = .58;
-  ctx.beginPath(); ctx.ellipse(26, 14, 24, 16, .25, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.translate(-34, -8); ctx.rotate(-.12);
-  ctx.globalAlpha = 1; ctx.fillStyle = fur; ctx.strokeStyle = lineC; ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.moveTo(-40, 12); ctx.bezierCurveTo(-46, -16, -34, -36, -24, -40);
-  ctx.lineTo(-32, -68); ctx.quadraticCurveTo(-28, -76, -19, -70); ctx.lineTo(-7, -48);
-  ctx.quadraticCurveTo(0, -51, 7, -48);
-  ctx.lineTo(19, -70); ctx.quadraticCurveTo(28, -76, 32, -68); ctx.lineTo(24, -40);
-  ctx.bezierCurveTo(34, -36, 46, -16, 40, 12); ctx.bezierCurveTo(32, 30, -32, 30, -40, 12);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = blush; ctx.globalAlpha = .78;
-  ctx.beginPath(); ctx.moveTo(-24, -44); ctx.lineTo(-27, -62); ctx.lineTo(-12, -48); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(24, -44); ctx.lineTo(27, -62); ctx.lineTo(12, -48); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = patch; ctx.globalAlpha = .85; ctx.lineWidth = 2.6;
-  for (const [sx, len] of [[-8, 10], [0, 14], [8, 10]]) {
-    ctx.beginPath(); ctx.moveTo(sx, -48); ctx.lineTo(sx * .85, -48 + len); ctx.stroke();
-  }
-  ctx.globalAlpha = 1; ctx.fillStyle = lineC;
-  for (const ex of [-16, 16]) {
-    ctx.beginPath(); ctx.arc(ex, -16, 5.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ex - 1.8, -18, 1.9, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = lineC;
-  }
-  ctx.fillStyle = blush; ctx.globalAlpha = .62;
-  ctx.beginPath(); ctx.ellipse(-28, -7, 8, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(28, -7, 8, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 1; ctx.fillStyle = blush;
-  ctx.beginPath(); ctx.moveTo(-4, -10); ctx.lineTo(4, -10); ctx.lineTo(0, -5.5); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = lineC; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(-4.2, -2, 4.2, 0, Math.PI * .9); ctx.stroke();
-  ctx.beginPath(); ctx.arc(4.2, -2, 4.2, Math.PI * .1, Math.PI); ctx.stroke();
-  ctx.globalAlpha = .65; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const dir of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(dir * 34, -12); ctx.lineTo(dir * 58, -16); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(dir * 36, -5); ctx.lineTo(dir * 60, -5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(dir * 34, 2); ctx.lineTo(dir * 56, 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(dir * 6, -9, dir * 18, -8, dir * 16, 0);
+    ctx.bezierCurveTo(dir * 16, 7, dir * 6, 5, 0, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(dir * 1, 1);
+    ctx.quadraticCurveTo(dir * 7, 7, dir * 11, 13); ctx.stroke();
   }
-  ctx.restore();
-  ctx.globalAlpha = 1; ctx.fillStyle = fur; ctx.strokeStyle = lineC; ctx.lineWidth = 2.4;
-  for (const px of [-54, -22]) {
-    ctx.beginPath(); ctx.ellipse(px, 48, 14, 9.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  }
-  ctx.fillStyle = blush; ctx.globalAlpha = .88; ctx.strokeStyle = lineC; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(-104, 42, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.globalAlpha = .55; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.arc(-104, 42, 12, .2, 2.2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(-104, 42, 9, 2.6, 5.2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-118, 48); ctx.bezierCurveTo(-142, 56, -158, 38, -182, 46); ctx.stroke();
-  ctx.restore();
-}
-function drawArtButterfly(ctx, cx, cy, scale, angle, wingMain, wingSoft, highlight, inkColor, alpha = .92) {
-  ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle); ctx.scale(scale, scale);
-  for (const side of [-1, 1]) {
-    ctx.save(); ctx.scale(side, 1);
-    ctx.globalAlpha = alpha * .32; ctx.fillStyle = wingMain;
-    ctx.beginPath(); ctx.moveTo(2, -4); ctx.bezierCurveTo(22, -44, 66, -54, 72, -18); ctx.bezierCurveTo(74, 4, 42, 16, 4, 4); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = alpha * .28; ctx.fillStyle = wingSoft;
-    ctx.beginPath(); ctx.moveTo(8, -3); ctx.bezierCurveTo(24, -30, 52, -36, 54, -14); ctx.bezierCurveTo(56, 0, 32, 8, 8, 2); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = alpha * .84; ctx.strokeStyle = wingMain; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(2, -4); ctx.bezierCurveTo(22, -44, 66, -54, 72, -18); ctx.bezierCurveTo(74, 4, 42, 16, 4, 4); ctx.stroke();
-    ctx.globalAlpha = alpha * .42; ctx.lineWidth = .8;
-    ctx.beginPath(); ctx.moveTo(4, -2); ctx.quadraticCurveTo(34, -28, 62, -24); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(4, 0); ctx.quadraticCurveTo(36, -10, 60, -8); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(4, 2); ctx.quadraticCurveTo(30, 6, 52, 4); ctx.stroke();
-    ctx.globalAlpha = alpha * .26; ctx.fillStyle = wingSoft;
-    ctx.beginPath(); ctx.moveTo(3, 4); ctx.bezierCurveTo(38, 6, 54, 28, 36, 46); ctx.bezierCurveTo(22, 56, 8, 34, 2, 12); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = alpha * .78; ctx.strokeStyle = wingMain; ctx.lineWidth = 1.25; ctx.stroke();
-    ctx.globalAlpha = alpha * .38; ctx.lineWidth = .75;
-    ctx.beginPath(); ctx.moveTo(4, 8); ctx.quadraticCurveTo(24, 22, 32, 38); ctx.stroke();
-    ctx.globalAlpha = alpha * .78; ctx.fillStyle = highlight;
-    ctx.beginPath(); ctx.arc(54, -18, 4.2, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(44, -28, 2.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(28, 32, 3.2, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-  ctx.globalAlpha = alpha * .88; ctx.fillStyle = inkColor;
-  ctx.beginPath(); ctx.ellipse(0, 4, 2.6, 16, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = inkColor; ctx.lineWidth = 1.1;
-  for (const side of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(side * 1, -12); ctx.quadraticCurveTo(side * 10, -28, side * 19, -32); ctx.stroke();
-    ctx.beginPath(); ctx.arc(side * 19.5, -32, 1.7, 0, Math.PI * 2); ctx.fill();
-  }
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 function drawWashiTape(ctx, cx, cy, w, h, angle, color, alpha = .32) {
@@ -1189,47 +1150,117 @@ function shareOrnaments(ctx, model, resources) {
     ctx.beginPath(); ctx.moveTo(rx - 14, top - 16); ctx.lineTo(rx - 14, footerHeight - 72); ctx.stroke(); ctx.restore();
     shareRule(ctx, rx, top - 20, rw, s.ink, .2, 1); shareRule(ctx, rx, footerHeight - 70, rw, s.ink, .65, 1.8);
   } else if (s.layout === 'cat') {
-    const waveH = s.marginY + 122;
-    ctx.save(); ctx.fillStyle = s.accent; ctx.globalAlpha = .15;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(800, 0); ctx.lineTo(800, waveH);
-    for (let wx = 800; wx >= 0; wx -= 80) ctx.quadraticCurveTo(wx - 40, waveH + 22, wx - 80, waveH);
-    ctx.closePath(); ctx.fill(); ctx.restore();
-    if (s.showChapter) {
-      ctx.save(); ctx.translate(672, s.marginY + 56); ctx.rotate(.1);
-      ctx.fillStyle = s.accent; ctx.globalAlpha = .88;
-      ctx.beginPath(); ctx.moveTo(-34, -16); ctx.lineTo(-40, -32); ctx.lineTo(-18, -20); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(34, -16); ctx.lineTo(40, -32); ctx.lineTo(18, -20); ctx.closePath(); ctx.fill();
-      roundShareRect(ctx, -44, -20, 88, 34, 17);
-      ctx.fillStyle = '#fffdf9'; ctx.globalAlpha = 1; ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(`CH · ${chapterPad}`, 0, -8); ctx.restore();
+    // 软萌小猫：燕麦奶手帐衬底 + 奶油棉纸圆角明信片 + 左上蝴蝶结眉标 + 右上迷你拍立得猫猫插画贴片
+    const dark = isDarkSurface(s.paper);
+    const desk = dark ? '#1b1716' : '#efe8df';
+    ctx.fillStyle = desk; ctx.fillRect(0, 0, 800, height);
+    const cx = 44, cy = 28, cw = 712, ch = height - 56;
+    ctx.save();
+    ctx.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(61,48,42,.10)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = s.paper; roundShareRect(ctx, cx, cy, cw, ch, 18);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(cx, cy, cw, ch, 18); else ctx.rect(cx, cy, cw, ch); ctx.clip();
+    if (resources.background) drawShareBackground(ctx, s, height, resources.background);
+    ctx.fillStyle = s.ink; ctx.globalAlpha = .018;
+    for (let yy = cy + 8; yy < cy + ch; yy += 9) for (let xx = cx + (yy * 7 % 23); xx < cx + cw; xx += 29) ctx.fillRect(xx, yy, .9, .9);
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = s.accent; ctx.globalAlpha = .24; ctx.lineWidth = 1;
+    strokeRoundRect(ctx, cx + 12, cy + 12, cw - 24, ch - 24, 12);
+    // 左上 coquette 细线蝴蝶结与时尚胶囊眉标
+    const badgeY = Math.max(58, s.marginY + 24);
+    drawRibbonBow(ctx, g.x + 12, badgeY + 7, .82, s.accent, .84);
+    ctx.fillStyle = s.accent; ctx.globalAlpha = .86; ctx.font = `600 10px ${SHARE_FONTS.hei}`;
+    ctx.fillText(s.showChapter ? `PETIT  CHAT   ·   CH.${chapterPad}` : 'PETIT  CHAT   ·   NOTEBOOK', g.x + 32, badgeY + 2);
+    // 右上微倾迷你拍立得猫猫相纸卡 + 肉桂粉和纸胶带
+    const pw = s.ratio === 'landscape' ? 112 : 134, ph = s.ratio === 'landscape' ? 124 : 150;
+    const px = cx + cw - 12 - pw / 2 - 14, py = cy + 20 + ph / 2;
+    ctx.save();
+    ctx.translate(px, py); ctx.rotate(.042);
+    ctx.shadowColor = dark ? 'rgba(0,0,0,.38)' : 'rgba(61,48,42,.15)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
+    ctx.globalAlpha = 1; ctx.fillStyle = dark ? mixHex(s.paper, '#ffffff', .12) : '#fffdf9';
+    roundShareRect(ctx, -pw / 2, -ph / 2, pw, ph, 5);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = s.ink; ctx.globalAlpha = .1; ctx.lineWidth = .8;
+    strokeRoundRect(ctx, -pw / 2, -ph / 2, pw, ph, 5);
+    const ix = -pw / 2 + 8, iy = -ph / 2 + 8, iw = pw - 16, ih = pw - 16;
+    ctx.save(); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(ix, iy, iw, ih, 3); else ctx.rect(ix, iy, iw, ih); ctx.clip();
+    const kittenImg = resources.art || resources.background;
+    if (kittenImg) {
+      ctx.globalAlpha = 1;
+      sharePhoto(ctx, kittenImg, ix, iy, iw, ih, 'cover', 54, 42);
+    } else {
+      const kg = ctx.createLinearGradient(ix, iy, ix + iw, iy + ih);
+      kg.addColorStop(0, '#faefe6'); kg.addColorStop(1, '#f2d9dc');
+      ctx.fillStyle = kg; ctx.fillRect(ix, iy, iw, ih);
     }
-    drawCatPaw(ctx, 738, top + 64, .95, .28, s.accent, .2);
-    drawCatPaw(ctx, 48, top + 180, .82, -.34, s.accent, .16);
-    drawCatPaw(ctx, 84, footerHeight - 170, .9, .16, s.accent, .2);
-    drawStar4(ctx, 706, top + 14, 7, s.accent, .45); drawStar4(ctx, 134, footerHeight - 130, 6, s.accent, .4);
-    const fur = isDarkSurface(s.paper) ? mixHex(s.paper, '#ffffff', .18) : '#fffbf4';
-    const patch = mixHex(s.accent, '#e89b63', .4);
-    const lineC = isDarkSurface(s.paper) ? s.ink : mixHex(s.ink, '#4e3528', .5);
-    drawLoungingCat(ctx, 610, footerHeight - 126, 1.12, fur, patch, lineC, '#f5a8a3');
-    shareRule(ctx, g.x, footerHeight - 72, 340, s.accent, .32, 1.5);
+    ctx.restore();
+    ctx.fillStyle = s.accent; ctx.globalAlpha = .72; ctx.font = 'italic 9px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText('sweet archive  ♥', 0, iy + ih + 5);
+    ctx.textAlign = 'left';
+    drawWashiTape(ctx, 0, -ph / 2 - 1, 46, 13, -.12, s.accent, .42);
+    ctx.restore();
+    ctx.restore();
+    shareRule(ctx, g.x, top - 22, 52, s.accent, .55, 1.8);
+    drawStar4(ctx, g.x + 62, top - 22, 4.2, s.accent, .62);
+    shareRule(ctx, g.x, footerHeight - 80, g.width, s.accent, .22, 1);
+    drawRibbonBow(ctx, 400, footerHeight - 80, .52, s.accent, .52);
   } else if (s.layout === 'butterfly') {
-    ctx.save(); ctx.fillStyle = s.accent; ctx.globalAlpha = .1;
-    ctx.beginPath(); ctx.moveTo(460, 0); ctx.lineTo(800, 0); ctx.lineTo(800, 440);
-    ctx.bezierCurveTo(600, 480, 260, 680, 0, height - 180); ctx.lineTo(0, height - 380);
-    ctx.bezierCurveTo(220, 420, 420, 220, 460, 0); ctx.closePath(); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(32, top + 20); ctx.rotate(Math.PI / 2);
-    ctx.fillStyle = s.accent; ctx.globalAlpha = .11; ctx.font = '300 44px Georgia, serif'; ctx.fillText('P A P I L L O N', 0, 0); ctx.restore();
-    const wingSoft = mixHex(s.accent, isDarkSurface(s.paper) ? '#e0cfff' : '#b79ae0', .5);
-    const hi = isDarkSurface(s.paper) ? '#fff6d6' : '#ffffff';
-    drawArtButterfly(ctx, 712, s.marginY + 86, 2.25, -.46, s.accent, wingSoft, hi, s.ink, .92);
-    drawArtButterfly(ctx, 114, footerHeight - 122, .82, .48, s.accent, wingSoft, hi, s.ink, .86);
-    drawArtButterfly(ctx, 694, footerHeight - 186, .52, -.28, s.accent, wingSoft, hi, s.ink, .72);
-    ctx.save(); ctx.strokeStyle = s.accent; ctx.globalAlpha = .32; ctx.lineWidth = 1.2;
-    if (ctx.setLineDash) ctx.setLineDash([4, 7]);
-    ctx.beginPath(); ctx.moveTo(148, footerHeight - 140); ctx.bezierCurveTo(320, footerHeight - 190, 560, footerHeight - 120, 678, footerHeight - 186); ctx.stroke(); ctx.restore();
-    for (const [sx, sy, sr] of [[530, s.marginY + 34, 7], [588, s.marginY + 148, 5], [220, footerHeight - 150, 6], [648, footerHeight - 144, 4.5]]) drawStar4(ctx, sx, sy, sr, s.accent, .55);
-    ctx.fillStyle = s.accent; ctx.globalAlpha = .82; ctx.fillRect(g.x, top - 28, 54, 3);
-    shareRule(ctx, g.x + 62, top - 26.5, 140, s.accent, .35, 1); shareRule(ctx, g.x, footerHeight - 76, g.width, s.accent, .28, 1);
+    // 蝶栖书页：雾紫珍珠衬底 + 挺括艺术书页卡 + 顶部清冷晨光透光蝶影画窗 + 居中对称诗集排版
+    const dark = isDarkSurface(s.paper);
+    const desk = dark ? '#16141e' : '#e9e6f2';
+    ctx.fillStyle = desk; ctx.fillRect(0, 0, 800, height);
+    const bx = 44, by = 28, bw = 712, bh = height - 56;
+    ctx.save();
+    ctx.shadowColor = dark ? 'rgba(0,0,0,.44)' : 'rgba(43,37,54,.12)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = s.paper; roundShareRect(ctx, bx, by, bw, bh, 6);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 6); else ctx.rect(bx, by, bw, bh); ctx.clip();
+    if (resources.background) drawShareBackground(ctx, s, height, resources.background);
+    ctx.fillStyle = s.ink; ctx.globalAlpha = .018;
+    for (let yy = by + 8; yy < by + bh; yy += 9) for (let xx = bx + (yy * 5 % 21); xx < bx + bw; xx += 29) ctx.fillRect(xx, yy, .9, .9);
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = s.accent; ctx.globalAlpha = .24; ctx.lineWidth = 1;
+    strokeRoundRect(ctx, bx + 12, by + 12, bw - 24, bh - 24, 3);
+    ctx.strokeStyle = s.ink; ctx.globalAlpha = .1; ctx.lineWidth = .75;
+    strokeRoundRect(ctx, bx + 17, by + 17, bw - 34, bh - 34, 2);
+    // 顶部清冷书页静物画窗
+    const fx = 76, fy = 56, fw = 648, fh = s.ratio === 'landscape' ? 98 : 162;
+    ctx.save();
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(fx, fy, fw, fh, 3); else ctx.rect(fx, fy, fw, fh); ctx.clip();
+    const stillImg = resources.background || resources.art;
+    if (stillImg) {
+      ctx.globalAlpha = 1;
+      sharePhoto(ctx, stillImg, fx, fy, fw, fh, 'cover', 54, 48);
+    } else {
+      const bgGrad = ctx.createLinearGradient(fx, fy, fx + fw, fy + fh);
+      bgGrad.addColorStop(0, '#ebe7f2'); bgGrad.addColorStop(1, '#d6cfe4');
+      ctx.fillStyle = bgGrad; ctx.fillRect(fx, fy, fw, fh);
+    }
+    const mist = ctx.createLinearGradient(fx, fy, fx, fy + fh);
+    mist.addColorStop(0, 'rgba(255,255,255,.04)');
+    mist.addColorStop(.7, 'rgba(248,247,251,0)');
+    mist.addColorStop(1, dark ? 'rgba(22,20,30,.28)' : 'rgba(248,247,251,.36)');
+    ctx.fillStyle = mist; ctx.fillRect(fx, fy, fw, fh);
+    ctx.restore();
+    ctx.strokeStyle = s.ink; ctx.globalAlpha = .12; ctx.lineWidth = 1;
+    strokeRoundRect(ctx, fx, fy, fw, fh, 3);
+    // 画窗下方清冷大写眉标
+    ctx.fillStyle = s.accent; ctx.globalAlpha = .78; ctx.font = `600 9.5px ${SHARE_FONTS.hei}`; ctx.textAlign = 'center';
+    ctx.fillText(s.showChapter ? `P A P I L L O N   ·   C H A P T E R  ${chapterPad}` : 'P A P I L L O N   ·   P O E T R Y  F O L I O', 400, fy + fh + 11);
+    ctx.textAlign = 'left';
+    ctx.restore();
+    // 标题与正文间极细银紫双线与菱形微标
+    const ruleY = top - 22;
+    shareRule(ctx, 252, ruleY, 130, s.accent, .32, .9);
+    shareRule(ctx, 418, ruleY, 130, s.accent, .32, .9);
+    ctx.save(); ctx.strokeStyle = s.accent; ctx.globalAlpha = .68; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(400, ruleY - 4.5); ctx.lineTo(404.5, ruleY); ctx.lineTo(400, ruleY + 4.5); ctx.lineTo(395.5, ruleY); ctx.closePath(); ctx.stroke();
+    ctx.restore();
+    shareRule(ctx, g.x, footerHeight - 80, g.width, s.accent, .22, 1);
   } else if (s.layout === 'berlin') {
     // 柏林红笺：压纹色卡 + 右下黑白胶片实景小相框 + 左下叠排书名
     const cardBg = s.paper || '#be110b';
@@ -1442,7 +1473,8 @@ function shareUnderline(ctx,x,y,width,style,color,size) {
 }
 export function drawShareLine(ctx,line,x,y,s,family,size=s.size,align=s.align,width=line.width,ink=s.ink) {
   const used=line.width || line.tokens.reduce((n,t)=>n+t.width,0), remaining=width-used;
-  const justify=align==='justify' && !line.paragraph && line.tokens.length>1 ? Math.max(0,remaining)/(line.tokens.length-1) : 0;
+  const rawGap=Math.max(0,remaining)/Math.max(1,line.tokens.length-1);
+  const justify=align==='justify' && !line.paragraph && line.tokens.length>1 && rawGap<=size*.42 ? rawGap : 0;
   let xx=x+(line.indent||0)+(align==='center'?Math.max(0,remaining)/2:align==='right'?Math.max(0,remaining):0);
   ctx.font=`${size}px ${family}`;ctx.textBaseline='top';ctx.textAlign='left';ctx.fillStyle=ink;
   for(const token of line.tokens){
@@ -1456,7 +1488,7 @@ export function drawShareLine(ctx,line,x,y,s,family,size=s.size,align=s.align,wi
 export function renderShareImage(canvas, model, page = 0, resources = {}, scale = 1) {
   if (artLayouts.has(model.s.layout)) return renderArtShare(canvas, model, page, resources, scale);
   const {s,g,height,family}=model;
-  if(800*height*scale*scale>8_000_000 || height*scale>4096)throw new Error('图片超过设备安全尺寸，请使用分页图。');
+  if(800*height*scale*scale>MAX_CANVAS_PIXELS+800 || height*scale>MAX_CANVAS_SIDE+1)throw new Error('图片超过设备安全尺寸，请使用分页图。');
   canvas.width=Math.round(800*scale);canvas.height=Math.round(height*scale);
   const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.textBaseline='top';
   drawShareBackground(ctx,s,height,resources.background);shareOrnaments(ctx,{...model,renderPage:page},resources);
@@ -1469,7 +1501,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   const isCrimsonBerlin = isBerlin && (s.paper || '').toLowerCase() === '#be110b';
   const isBottomTitle = isStar || isBerlin || isDirector;
   const titleInk = s.layout==='cinema' ? readable(s.paper,shareCinemaColor(s)) : s.layout==='christmas' ? '#f9edd3' : isStar ? '#d6e9ff' : isMoonlit ? '#f5ebd6' : isCrimsonBerlin ? '#100c0c' : s.layout==='ticket' ? s.accent : readable(s.ink,s.paper);
-  const centeredMeta = ['moonlit', 'cinnabar', 'ticket', 'botanical', 'paper', 'starlight', 'christmas', 'berlin'].includes(s.layout);
+  const centeredMeta = ['moonlit', 'cinnabar', 'ticket', 'botanical', 'butterfly', 'paper', 'starlight', 'christmas', 'berlin'].includes(s.layout);
   const pageLines = model.pages[page] ?? [];
   const bodySize = s.size;
   const bodyLead = s.leading;
@@ -1486,14 +1518,14 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
     drawShareLine(ctx,line,x,titleBaseY+i*g.titleSize*1.42,{...s,lineStyle:'none',ink:titleInk},g.titleFont,g.titleSize,g.titleAlign,g.titleWidth,titleInk);
   }
   const drawSmall=(tokens,x,y,size=17,color=titleInk,width=g.width,align='left')=>{
-    const lines=wrapShareTokens(ctx,tokens,width,{...s,letter:0,paragraph:0},family,size,0);
+    const lines=wrapShareTokens(ctx,tokens,width,{...s,letter:0,paragraph:0,align},family,size,0);
     for(let i=0;i<lines.length;i++)drawShareLine(ctx,lines[i],x,y+i*size*1.5,{...s,lineStyle:'none'},family,size,align,width,color);
   };
-  const metaX = ['editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
-  const metaW = ['editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
+  const metaX = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
+  const metaW = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
   const actualMetaY = isBottomTitle ? titleBaseY + model.titleLines.length * g.titleSize * 1.42 + 6 : model.metaY;
   drawSmall(model.metaTokens,metaX,actualMetaY,14,titleInk,metaW,centeredMeta?'center':'left');
-  let nameX = ['editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'auroraglass', 'archive', 'cat', 'butterfly', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
+  let nameX = ['editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleX : g.x;
   const actualNameY = isBottomTitle ? actualMetaY + (model.metaTokens.length ? 22 : 4) : model.nameY;
   if(model.hasAvatar && resources.avatar){ctx.save();ctx.beginPath();ctx.arc(nameX+14,actualNameY+14,14,0,Math.PI*2);ctx.clip();ctx.drawImage(resources.avatar,nameX,actualNameY,28,28);ctx.restore();nameX+=40;}
   drawSmall(model.name,nameX,actualNameY+4,16,titleInk,g.width-(nameX-g.x),centeredMeta&&!model.hasAvatar?'center':'left');
@@ -1517,7 +1549,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
     }
   }
   const useG = ['editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
-  const footerOffset = isMoonlit ? 60 : isBauhaus ? 58 : isEditorial ? 46 : isDirector ? (s.ratio === 'landscape' ? 32 : 42) : s.layout==='botanical' ? 66 : ['landscape','cinnabar'].includes(s.layout) ? 64 : ['polaroid','ticket','auroraglass','archive','cat','butterfly','diary'].includes(s.layout) ? 54 : isStar ? 46 : ['chiikawa','christmas'].includes(s.layout) ? 48 : isBerlin ? 50 : 45;
+  const footerOffset = isMoonlit ? 60 : isBauhaus ? 58 : isEditorial ? 46 : isDirector ? (s.ratio === 'landscape' ? 32 : 42) : s.layout==='botanical' ? 66 : ['cat','butterfly'].includes(s.layout) ? 64 : ['landscape','cinnabar'].includes(s.layout) ? 64 : ['polaroid','ticket','auroraglass','archive','diary'].includes(s.layout) ? 54 : isStar ? 46 : ['chiikawa','christmas'].includes(s.layout) ? 48 : isBerlin ? 50 : 45;
   const footerY=height-footerOffset-model.footerExtra;
   const footerX = isDirector ? 56 : useG ? g.x : s.marginX;
   const footerRight = useG ? (800-g.x-g.width) : s.marginX;

@@ -18,3 +18,20 @@ A full-bleed monochrome editorial fine art photograph, vertical 3:4. Extreme clo
 
 [share-crumpled.jpg]
 Full-bleed flat overhead high resolution scan of one sheet of gently crumpled uncoated cool white writing paper, portrait 3:4. Delicate irregular crease ridges and shallow folds, natural pale grey shadows, tactile matte fiber grain, low contrast and mostly white with clean central region suitable for black text placed later. Flat scan, no perspective, no surrounding desk, no objects, absolutely no text, no marks, no lettering, no border. Real photographic texture, not a smooth digital gradient.
+
+---
+
+新增书签配图，2026-12-04
+
+生成方式：内置 imagegen，两次独立生成，仅含无文字画面；标题、摘录、落款及饰框由插件在本地 Canvas 绘制。
+
+share-kitten.jpg：软萌小猫（cat）版式的韩系奶油水粉布偶猫插画（800×800 JPEG）。
+share-butterfly.jpg：蝶栖书页（butterfly）版式的清冷晨光书页与透光淡紫蝶影静物摄影（1000×562 JPEG）。
+
+生成提示词（原文）：
+
+[share-kitten.jpg]
+A square 1:1 Korean ins indie stationery style soft gouache and colored-pencil illustration on warm ivory cotton paper: an adorably round, fluffy cream-white Ragdoll kitten with soft misty blue-grey eyes and tiny pink nose peeking gently beside an open cream vintage book and a delicate dusty-rose satin ribbon bow, a tiny chamomile blossom nearby. Warm butter-cream, oat milk, dusty rose, and soft espresso palette, tactile matte paper grain, chic Seoul designer postcard aesthetic, cozy lighting. Completely text-free, NO text, no letters, no numbers, no watermark, no border, no frame.
+
+[share-butterfly.jpg]
+Horizontal 16:9 editorial fine-art macro still-life photograph: an open ivory-white cotton poetry book with softly curving fibrous blank pages bathed in gentle morning window light and soft botanical shadow, a single delicate translucent pearlescent pale-lavender and silver-mist gossamer butterfly resting gracefully on the curved page edge. Dreamy shallow depth of field, subtle analog film grain, quiet luxury Kinfolk & Byredo aesthetic, muted pearl-lilac, alabaster white, and silver-taupe palette. Completely text-free, NO readable text, no typography, no watermark, no border, no mockup.

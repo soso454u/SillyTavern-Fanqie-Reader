@@ -252,7 +252,8 @@ body #chat > .mes > .mes_block > .ch_name .name_text {
   font-weight: 600;
 }
 
-body #chat :is(.mes_button, .swipe_left, .swipe_right) {
+body #chat > .mes > .mes_block > .ch_name .mes_button,
+body #chat > .mes > :is(.swipe_left, .swipe_right) {
   color: var(--fq-muted);
   filter: none;
   opacity: 0.8;
@@ -302,28 +303,28 @@ body #chat .mes_text {
   overflow-wrap: break-word;
 }
 
-body #chat .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, button, input, select, textarea, svg, a, [role], [onclick], [data-action])) {
+body #chat .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, audio, canvas, form, details, button, input, select, textarea, svg, [role="button"], [role="tab"], [role="dialog"], [onclick], [data-action])) {
   font-size: var(--fq-reading-size);
   line-height: var(--fq-leading);
   margin: 0 0 var(--fq-paragraph-gap);
 }
 
-body #chat .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, button, input, select, textarea, svg, a, [role], [onclick], [data-action])):last-child {
+body #chat .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, audio, canvas, form, details, button, input, select, textarea, svg, [role="button"], [role="tab"], [role="dialog"], [onclick], [data-action])):last-child {
   margin-bottom: 0;
 }
 
-body #chat .mes_text > :is(h1, h2, h3):not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, button, input, select, textarea, svg, a, [role], [onclick], [data-action])) {
+body #chat .mes_text > :is(h1, h2, h3):not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, audio, canvas, form, details, button, input, select, textarea, svg, [role="button"], [role="tab"], [role="dialog"], [onclick], [data-action])) {
   margin-block: 1.3em 0.7em;
   color: var(--fq-ink);
   line-height: 1.5;
   font-weight: 600;
 }
 
-body #chat .mes_text :is(q, q *) {
+body #chat .mes_text > :is(p, blockquote, ul, ol):not([class], [id], [style], [role], [onclick]) :is(q, q *) {
   color: var(--fq-quote, var(--fq-accent));
 }
 
-body #chat .mes_text a {
+body #chat .mes_text > :is(p, blockquote, ul, ol):not([class], [id], [style], [role], [onclick]) a {
   color: var(--fq-accent);
   text-underline-offset: 0.2em;
 }
@@ -609,8 +610,8 @@ body #form_sheld.isExecutingCommandsFromChatInput #rightSendForm :is(#send_but, 
   border: 0;
 }
 
-/* 07 · 设置与弹窗：共用纸色和细边框 */
-body :is(.drawer-content, .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
+/* 07 · 设置与弹窗：共用纸色和细边框（限定在酒馆原生面板与自身容器，不覆盖第三方扩展 UI） */
+body :is(#top-settings-holder > .drawer > .drawer-content, #left-nav-panel, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
   color: var(--fq-ink);
   background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
@@ -671,10 +672,7 @@ body :is(#options, #extensionsMenu)::-webkit-scrollbar-thumb,
 body #options .options-content::-webkit-scrollbar-thumb { border: 0; border-radius: 9px; background: var(--fq-line); }
 
 
-body :is(#user-settings-block h4,
-  #extensions_settings .inline-drawer-toggle.inline-drawer-header,
-  #extensions_settings2 .inline-drawer-toggle.inline-drawer-header, .standoutHeader,
-  .inline-drawer-header, .userSettingsInnerExpandable) {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #fq-extension-switch) :is(h4, .standoutHeader, .inline-drawer-toggle.inline-drawer-header, .inline-drawer-header, .userSettingsInnerExpandable) {
   padding: 8px 10px;
   color: var(--fq-ink);
   background: var(--fq-soft) !important;
@@ -686,38 +684,38 @@ body :is(#user-settings-block h4,
   filter: none !important;
 }
 
-body .standoutHeader ~ .inline-drawer-content {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #fq-extension-switch) .standoutHeader ~ .inline-drawer-content {
   background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
 }
 
-body :is(.inline-drawer-icon, .custom-drawer-icon) {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #fq-extension-switch) :is(.inline-drawer-icon, .custom-drawer-icon) {
   color: var(--fq-muted);
   font-size: 1em;
   filter: none;
 }
 
-body :is(.menu_button, .text_pole, textarea, select) {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) :is(.menu_button, .text_pole, textarea, select):not(#chat .mes_text *) {
   color: var(--fq-ink);
   background-color: var(--fq-panel);
   border-color: var(--fq-line);
   text-shadow: none;
 }
 
-body :is(input[type="range"], input[type="checkbox"], input[type="radio"]) {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) :is(input[type="range"], input[type="checkbox"], input[type="radio"]):not(#chat .mes_text *) {
   accent-color: var(--fq-accent);
 }
 
-body input[type="range"] {
-  height: 5px !important;
-  margin-block: 10px !important;
-  background: var(--fq-line) !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) input[type="range"]:not(#chat .mes_text *) {
+  height: 5px;
+  margin-block: 10px;
+  background: var(--fq-line);
+  border-radius: 999px;
+  box-shadow: none;
   filter: none;
 }
 
-body input[type="range"]::-webkit-slider-thumb {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) input[type="range"]:not(#chat .mes_text *)::-webkit-slider-thumb {
   width: 15px;
   height: 15px;
   background: var(--fq-accent);
@@ -725,7 +723,7 @@ body input[type="range"]::-webkit-slider-thumb {
   box-shadow: 0 0 0 1px var(--fq-accent);
 }
 
-body input[type="range"]::-moz-range-thumb {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) input[type="range"]:not(#chat .mes_text *)::-moz-range-thumb {
   width: 12px;
   height: 12px;
   background: var(--fq-accent);
@@ -733,7 +731,7 @@ body input[type="range"]::-moz-range-thumb {
   border-radius: 50%;
 }
 
-body :is(.neo-range-input, .range-block-counter input) {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) :is(.neo-range-input, .range-block-counter input):not(#chat .mes_text *) {
   padding: 5px 8px;
   color: var(--fq-ink);
   background: var(--fq-panel-surface, var(--fq-panel));
@@ -742,7 +740,7 @@ body :is(.neo-range-input, .range-block-counter input) {
   box-shadow: none;
 }
 
-body input[type="checkbox"] {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) input[type="checkbox"]:not(#chat .mes_text *) {
   background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
   outline: none;
@@ -750,41 +748,41 @@ body input[type="checkbox"] {
   filter: none;
 }
 
-body input[type="checkbox"]:checked {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) input[type="checkbox"]:not(#chat .mes_text *):checked {
   background: var(--fq-accent);
   border-color: var(--fq-accent);
 }
 
-body input[type="checkbox"]::before {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) input[type="checkbox"]:not(#chat .mes_text *)::before {
   box-shadow: inset 1em 1em var(--fq-on-accent);
 }
 
 /* Select2 会自行绘制背景，需要与普通下拉框分开覆盖。 */
-body .select2-container :is(.select2-selection--single, .select2-selection--multiple),
-body .select2-dropdown,
-body .select2-search__field {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) .select2-container :is(.select2-selection--single, .select2-selection--multiple),
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) .select2-dropdown,
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) .select2-search__field {
   color: var(--fq-ink);
   background: var(--fq-panel-surface, var(--fq-panel));
   border-color: var(--fq-line);
   box-shadow: none;
 }
 
-body .select2-container .select2-selection__choice {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) .select2-container .select2-selection__choice {
   color: var(--fq-ink);
   background: var(--fq-soft);
   border-color: var(--fq-line);
 }
 
-body .select2-container .select2-search--inline .select2-search__field {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) .select2-container .select2-search--inline .select2-search__field {
   background: transparent;
 }
 
-body .select2-results .select2-results__option {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) .select2-results .select2-results__option {
   color: var(--fq-ink);
   background: var(--fq-panel-surface, var(--fq-panel));
 }
 
-body .select2-results .select2-results__option--highlighted {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) .select2-results .select2-results__option--highlighted {
   color: var(--fq-ink);
   background: var(--fq-soft);
 }
@@ -828,12 +826,12 @@ body #WorldInfo .world_entry .inline-drawer-header .menu_button {
   padding: 3px 5px;
 }
 
-body :is(button, a, input, select, textarea, .menu_button):focus-visible {
+body :is(#top-settings-holder, #left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) :is(button, a, input, select, textarea, .menu_button):not(#chat .mes_text *):focus-visible {
   outline: 2px solid var(--fq-accent);
   outline-offset: 2px;
 }
 
-body ::selection {
+body #chat .mes_text ::selection {
   color: var(--fq-selection-ink);
   background: var(--fq-selection);
   text-shadow: none;

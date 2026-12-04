@@ -4,6 +4,7 @@
  */
 
 // 原生 UI 背景同时控制 theme-color。联动只接管这一项，不改其他主题设置。
+let parseCtx;
 export class NativeUIColorBridge {
   constructor(reader, signal) {
     this.reader=reader;this.signal=signal;this.original=undefined;this.applied=undefined;this.updating=false;
@@ -22,7 +23,8 @@ export class NativeUIColorBridge {
   }
   parse(value){
     if(!CSS.supports('color',value))return null;
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=value;ctx.fillRect(0,0,1,1);const c=ctx.getImageData(0,0,1,1).data;
+    if(!parseCtx){const canvas=document.createElement('canvas');canvas.width=canvas.height=1;parseCtx=canvas.getContext('2d',{willReadFrequently:true});}
+    parseCtx.clearRect(0,0,1,1);parseCtx.fillStyle=value;parseCtx.fillRect(0,0,1,1);const c=parseCtx.getImageData(0,0,1,1).data;
     return {hex:'#'+[...c.slice(0,3)].map(n=>n.toString(16).padStart(2,'0')).join(''),alpha:c[3]/255};
   }
   sync(colors){
@@ -48,11 +50,13 @@ export class NativeUIColorBridge {
     if(!this.original)return;this.updating=true;
     try{
       const {settings,value,picker,meta}=this.original;
-      if(settings&&settings.blur_tint_color===this.applied)settings.blur_tint_color=value;
+      let changed=false;
+      if(settings&&settings.blur_tint_color===this.applied){settings.blur_tint_color=value;changed=value!==this.applied;}
       if(this.picker?.getAttribute('color')===this.applied){if(picker===null)this.picker.removeAttribute('color');else this.picker.setAttribute('color',picker);}
       for(const [node,content] of meta)if(node.getAttribute('content')===this.appliedMeta){if(content===null)node.removeAttribute('content');else node.setAttribute('content',content);}
+      if(document.documentElement.style.getPropertyValue('--SmartThemeBlurTintColor')===this.applied)document.documentElement.style.removeProperty('--SmartThemeBlurTintColor');
       this.ownMeta?.remove();this.ownMeta=null;this.original=undefined;
-      this.reader.host.context().saveSettingsDebounced?.();
+      if(changed)this.reader.host.context().saveSettingsDebounced?.();
     }finally{this.updating=false;}
   }
 }

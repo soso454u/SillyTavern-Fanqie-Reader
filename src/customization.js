@@ -34,15 +34,15 @@ export class ReaderCustomization {
       if (this.token !== token || this.signal.aborted) { resource.dispose(); return; }
       this.resource = resource;
       const anchor = reader.anchor(); reader.style(reader.chat, '--fq-reading-font', this.readingFamily()); reader.syncGlobalFont();
-      if (anchor) reader.restoreAnchor(anchor); reader.queueLayout();
+      if (anchor) reader.restoreAnchor(anchor); reader.queueLayout(true);
       // 只验证少量常用字符；其余分片由浏览器随实际正文加载。
       await document.fonts.load(`18px ${JSON.stringify(resource.family)}`, '书籍模式 Aa 0123');
-      if (this.token === token && !this.signal.aborted) { reader.queueLayout(); reader.notice(`自定义字体已应用${resource.originalFamily ? '：' + resource.originalFamily : ''}。`); }
+      if (this.token === token && !this.signal.aborted) { reader.queueLayout(true); reader.notice(`自定义字体已应用${resource.originalFamily ? '：' + resource.originalFamily : ''}。`); }
     } catch (error) {
       resource?.dispose();
       if (this.token === token && !this.signal.aborted) {
         this.resource = null; this.signature = null;
-        reader.style(reader.chat, '--fq-reading-font', '"PingFang SC", system-ui, sans-serif'); reader.syncGlobalFont(); reader.queueLayout();
+        reader.style(reader.chat, '--fq-reading-font', '"PingFang SC", system-ui, sans-serif'); reader.syncGlobalFont(); reader.queueLayout(true);
         reader.notice(`字体未能加载：${error.message} 请确认链接允许跨域访问。`);
       }
     }

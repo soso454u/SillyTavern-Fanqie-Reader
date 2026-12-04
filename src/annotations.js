@@ -57,7 +57,7 @@ export class ReaderAnnotations {
     const selection = window.getSelection();
     if (!this.reader.state.selectionTools || !selection?.rangeCount || selection.isCollapsed || this.dialog?.open) { this.toolbar.hidden = true; return; }
     const range = selection.getRangeAt(0), root = nodeElement(range.startContainer)?.closest('#chat > .mes .mes_text');
-    if (!root || !root.contains(range.endContainer) || nodeElement(range.startContainer)?.closest('pre,code,button,textarea,input,select,script,style')) { this.toolbar.hidden = true; return; }
+    if (!root || !root.contains(range.endContainer) || nodeElement(range.startContainer)?.closest('pre,code,button,textarea,input,select,option,script,style,noscript,template,svg,math,iframe,[contenteditable]')) { this.toolbar.hidden = true; return; }
     const quote = range.toString(); if (!quote.trim() || quote.length > 10000) { this.toolbar.hidden = true; return; }
     const before = range.cloneRange(); before.selectNodeContents(root); before.setEnd(range.startContainer, range.startOffset);
     const start = before.toString().length, id = Number(root.closest('.mes').getAttribute('mesid'));
@@ -134,6 +134,7 @@ export class ReaderAnnotations {
   changed(records) {
     this.syncMarkIndex();
     let structureChanged = false, bodyChanged = false, markDirty = false;
+    const changedMessages = new Set();
     for (const record of records) {
       if (record.target === this.reader.chat) {
         for (const node of record.removedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) {
@@ -158,6 +159,7 @@ export class ReaderAnnotations {
         [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE && (node.matches('.mes_text,.edit_textarea') || node.querySelector('.mes_text,.edit_textarea')));
       if (!textChanged) continue;
       bodyChanged = true;
+      changedMessages.add(message);
       if (this.hasMarks(message)) {
         if (this.cache.has(message)) this.cache.get(message).dirty = true;
         this.pending.add(message); markDirty = true;
@@ -168,10 +170,11 @@ export class ReaderAnnotations {
       this.reader.tocRevision = (this.reader.tocRevision ?? 0) + 1;
       // 结构增删立即刷新；无批注正文在流式生成期间仅标记几何待更新，生成结束后统一刷新一次。
       if (structureChanged || !this.reader.isGenerating) {
-        this.reader.queueLayout();
+        if (!structureChanged) for (const msg of changedMessages) this.reader.pager?.invalidateMessage(msg);
+        this.reader.queueLayout(structureChanged);
         this.reader.queueToc();
       } else {
-        this.reader.pager?.invalidate();
+        for (const msg of changedMessages) this.reader.pager?.invalidateMessage(msg);
       }
     }
     if (markDirty) {
@@ -214,7 +217,7 @@ export class ReaderAnnotations {
             if (text.slice(start, start + mark.quote.length) !== mark.quote) start = text.indexOf(mark.quote);
             if (start < 0) continue;
             const range = textRange(root, start, start + mark.quote.length); if (!range) continue;
-            if (nodeElement(range.startContainer)?.closest('style,script,button,textarea,pre,code')) continue;
+            if (nodeElement(range.startContainer)?.closest('style,script,noscript,template,svg,math,button,textarea,input,select,option,iframe,pre,code,[contenteditable]')) continue;
             ranges.push({ range, style: mark.style ?? 'solid' });
           }
           {
@@ -224,7 +227,7 @@ export class ReaderAnnotations {
               if (range.commonAncestorContainer.nodeType === Node.TEXT_NODE) nodes.push(range.commonAncestorContainer);
               else while ((node = walker.nextNode())) if (range.intersectsNode(node)) nodes.push(node);
               for (const text of nodes.reverse()) {
-                if (text.parentElement.closest('style,script,button,textarea,pre,code,[data-fq-underline]')) continue;
+                if (text.parentElement.closest('style,script,noscript,template,svg,math,button,textarea,input,select,option,iframe,pre,code,[contenteditable],[data-fq-underline]')) continue;
                 const part = document.createRange(); part.setStart(text, text === range.startContainer ? range.startOffset : 0); part.setEnd(text, text === range.endContainer ? range.endOffset : text.length);
                 if (part.collapsed) continue;
                 const span = element('span', { 'data-fq-underline': style }); part.surroundContents(span);

@@ -25,34 +25,34 @@ export const SHARE_LAYOUT_ALIASES = Object.freeze({
 });
 // 每款书签拥有独立默认配色与排版基线，切换版式时互不污染，仍可在「外观／排版」自由改色。
 export const SHARE_LAYOUT_PRESETS = Object.freeze({
-  editorial: { palette: 'white', paper: '#eff0ef', ink: '#191a19', accent: '#4a4d4a', lineColor: '#191a19', overlay: '#eff0ef', size: 26, leading: 1.72, paragraph: .65, marginY: 48, align: 'left' },
-  director: { palette: 'apricot', paper: '#faf7ef', ink: '#141413', accent: '#c81e17', lineColor: '#c81e17', overlay: '#faf7ef', size: 33, leading: 1.48, paragraph: .52, marginY: 48, align: 'left' },
-  bauhaus: { palette: 'white', paper: '#f7f4ec', ink: '#1d1e1c', accent: '#c84b31', lineColor: '#264e86', overlay: '#f7f4ec', size: 28, leading: 1.85, paragraph: .72, marginY: 56, align: 'left' },
-  moonlit: { palette: 'indigo', paper: '#182030', ink: '#f2ecdf', accent: '#d8ba7e', lineColor: '#d8ba7e', overlay: '#182030', size: 29, leading: 1.88, paragraph: .75, marginY: 58, align: 'left' },
-  polaroid: { palette: 'white', paper: '#f8f5ee', ink: '#232422', accent: '#9e6647', lineColor: '#9e6647', overlay: '#f8f5ee', size: 29, leading: 1.85, paragraph: .72, marginY: 56, align: 'left' },
-  cinnabar: { palette: 'dunhuang', paper: '#f5eedc', ink: '#2b231d', accent: '#b03a2e', lineColor: '#b03a2e', overlay: '#f5eedc', size: 30, leading: 1.9, paragraph: .78, marginY: 60, align: 'left' },
-  ticket: { palette: 'night', paper: '#16171b', ink: '#f2ece1', accent: '#d4b27a', lineColor: '#d4b27a', overlay: '#16171b', size: 29, leading: 1.85, paragraph: .72, marginY: 58, align: 'left' },
-  auroraglass: { palette: 'pink', paper: '#faf5f7', ink: '#2e2b38', accent: '#86699e', lineColor: '#86699e', overlay: '#faf5f7', size: 29, leading: 1.88, paragraph: .75, marginY: 58, align: 'left' },
-  botanical: { palette: 'bamboo', paper: '#f4f3eb', ink: '#2b352c', accent: '#687d5f', lineColor: '#687d5f', overlay: '#f4f3eb', size: 29, leading: 1.88, paragraph: .75, marginY: 58, align: 'left' },
-  forestquote: { palette: 'night', paper: '#25291a', ink: '#fffdf5', accent: '#d4b47c', lineColor: '#e1d9c2', overlay: '#25291a', size: 34, leading: 1.45, paragraph: .45, marginY: 36, align: 'center' },
-  inkletter: { palette: 'white', paper: '#efefec', ink: '#171717', accent: '#3c3c3c', lineColor: '#171717', overlay: '#efefec', size: 28, leading: 1.62, paragraph: .7, marginY: 56, align: 'left' },
-  berlin: { palette: 'dunhuang', paper: '#be110b', ink: '#110d0d', accent: '#110d0d', lineColor: '#110d0d', overlay: '#be110b', size: 29, leading: 1.72, paragraph: .65, marginY: 52, align: 'left' },
-  bookspread: { palette: 'apricot', paper: '#eae8df', ink: '#141414', accent: '#2b2b2b', lineColor: '#2b2b2b', overlay: '#eae8df', size: 24, leading: 1.58, paragraph: .55, marginY: 42, align: 'left' },
-  paper: { palette: 'apricot', paper: '#f5efdf', ink: '#3f3b33', accent: '#a0644b', lineColor: '#a0644b', overlay: '#f5efdf', size: 30, leading: 1.85, paragraph: .75, marginY: 64, align: 'left' },
-  journal: { palette: 'apricot', paper: '#f6f1e5', ink: '#35322c', accent: '#9e563d', lineColor: '#9e563d', overlay: '#f6f1e5', size: 30, leading: 1.85, paragraph: .75, marginY: 64, align: 'left' },
-  landscape: { palette: 'bamboo', paper: '#f3efe4', ink: '#363b34', accent: '#8e5141', lineColor: '#8e5141', overlay: '#f3efe4', size: 30, leading: 1.88, paragraph: .75, marginY: 64, align: 'left' },
-  cinema: { palette: 'night', paper: '#202928', ink: '#e5e2d5', accent: '#b8aa88', lineColor: '#b8aa88', overlay: '#202928', size: 29, leading: 1.85, paragraph: .75, marginY: 56, align: 'left' },
-  archive: { palette: 'apricot', paper: '#f2eadb', ink: '#2f271f', accent: '#9a3d2e', lineColor: '#9a3d2e', overlay: '#f2eadb', size: 29, leading: 1.82, paragraph: .72, marginY: 58, align: 'left' },
-  starlight: { palette: 'indigo', paper: '#0e285a', ink: '#f2f6ff', accent: '#9ecbff', lineColor: '#9ecbff', overlay: '#0e285a', size: 29, leading: 1.82, paragraph: .7, marginY: 54, align: 'center' },
-  butterfly: { palette: 'lilac', paper: '#f4f1f9', ink: '#352e42', accent: '#7c6aa8', lineColor: '#7c6aa8', overlay: '#f4f1f9', size: 29, leading: 1.85, paragraph: .75, marginY: 60, align: 'left' },
-  chiikawa: { palette: 'blush', paper: '#fffaf5', ink: '#4c3b35', accent: '#f08ca4', lineColor: '#f08ca4', overlay: '#fffaf5', size: 29, leading: 1.85, paragraph: .72, marginY: 56, align: 'left' },
-  christmas: { palette: 'apricot', paper: '#fbf6ee', ink: '#2e3a34', accent: '#b9483b', lineColor: '#b9483b', overlay: '#fbf6ee', size: 29, leading: 1.85, paragraph: .72, marginY: 54, align: 'left' },
-  diary: { palette: 'white', paper: '#fbf9f3', ink: '#3a3731', accent: '#6b8e78', lineColor: '#6b8e78', overlay: '#fbf9f3', size: 29, leading: 1.85, paragraph: .75, marginY: 56, align: 'left' },
-  notebook: { palette: 'apricot', paper: '#f7f1e4', ink: '#3f3a32', accent: '#a0644b', lineColor: '#a0644b', overlay: '#f7f1e4', size: 30, leading: 1.88, paragraph: .75, marginY: 62, align: 'left' },
-  cat: { palette: 'blush', paper: '#fdf5ee', ink: '#4a372c', accent: '#d47f6a', lineColor: '#d47f6a', overlay: '#fdf5ee', size: 29, leading: 1.85, paragraph: .75, marginY: 58, align: 'left' },
+  editorial: { palette: 'white', paper: '#eff0ef', ink: '#191a19', accent: '#4a4d4a', lineColor: '#191a19', overlay: '#eff0ef', size: 25, letter: .25, leading: 1.72, paragraph: .6, marginX: 68, marginY: 46, align: 'left' },
+  director: { palette: 'apricot', paper: '#faf7ef', ink: '#141413', accent: '#c81e17', lineColor: '#c81e17', overlay: '#faf7ef', size: 32, letter: .2, leading: 1.5, paragraph: .52, marginX: 68, marginY: 46, align: 'left' },
+  bauhaus: { palette: 'white', paper: '#f7f4ec', ink: '#1d1e1c', accent: '#c84b31', lineColor: '#264e86', overlay: '#f7f4ec', size: 26, letter: .3, leading: 1.78, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
+  moonlit: { palette: 'indigo', paper: '#182030', ink: '#f2ecdf', accent: '#d8ba7e', lineColor: '#d8ba7e', overlay: '#182030', size: 26, letter: .35, leading: 1.8, paragraph: .62, marginX: 66, marginY: 50, align: 'justify' },
+  polaroid: { palette: 'white', paper: '#f8f5ee', ink: '#232422', accent: '#9e6647', lineColor: '#9e6647', overlay: '#f8f5ee', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
+  cinnabar: { palette: 'dunhuang', paper: '#f5eedc', ink: '#2b231d', accent: '#b03a2e', lineColor: '#b03a2e', overlay: '#f5eedc', size: 27, letter: .4, leading: 1.82, paragraph: .64, marginX: 66, marginY: 52, align: 'justify' },
+  ticket: { palette: 'night', paper: '#16171b', ink: '#f2ece1', accent: '#d4b27a', lineColor: '#d4b27a', overlay: '#16171b', size: 26, letter: .3, leading: 1.78, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
+  auroraglass: { palette: 'pink', paper: '#faf5f7', ink: '#2e2b38', accent: '#86699e', lineColor: '#86699e', overlay: '#faf5f7', size: 26, letter: .3, leading: 1.8, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
+  botanical: { palette: 'bamboo', paper: '#f4f3eb', ink: '#2b352c', accent: '#687d5f', lineColor: '#687d5f', overlay: '#f4f3eb', size: 26, letter: .3, leading: 1.8, paragraph: .62, marginX: 66, marginY: 50, align: 'justify' },
+  forestquote: { palette: 'night', paper: '#25291a', ink: '#fffdf5', accent: '#d4b47c', lineColor: '#e1d9c2', overlay: '#25291a', size: 33, letter: .35, leading: 1.48, paragraph: .45, marginX: 68, marginY: 36, align: 'center' },
+  inkletter: { palette: 'white', paper: '#efefec', ink: '#171717', accent: '#3c3c3c', lineColor: '#171717', overlay: '#efefec', size: 26, letter: .25, leading: 1.66, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
+  berlin: { palette: 'dunhuang', paper: '#be110b', ink: '#110d0d', accent: '#110d0d', lineColor: '#110d0d', overlay: '#be110b', size: 27, letter: .3, leading: 1.72, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
+  bookspread: { palette: 'apricot', paper: '#eae8df', ink: '#141414', accent: '#2b2b2b', lineColor: '#2b2b2b', overlay: '#eae8df', size: 23, letter: .2, leading: 1.6, paragraph: .52, marginX: 66, marginY: 42, align: 'justify' },
+  paper: { palette: 'apricot', paper: '#f5efdf', ink: '#3f3b33', accent: '#a0644b', lineColor: '#a0644b', overlay: '#f5efdf', size: 27, letter: .35, leading: 1.8, paragraph: .62, marginX: 66, marginY: 54, align: 'justify' },
+  journal: { palette: 'apricot', paper: '#f6f1e5', ink: '#35322c', accent: '#9e563d', lineColor: '#9e563d', overlay: '#f6f1e5', size: 27, letter: .3, leading: 1.78, paragraph: .62, marginX: 66, marginY: 54, align: 'justify' },
+  landscape: { palette: 'bamboo', paper: '#f3efe4', ink: '#363b34', accent: '#8e5141', lineColor: '#8e5141', overlay: '#f3efe4', size: 27, letter: .35, leading: 1.82, paragraph: .62, marginX: 66, marginY: 54, align: 'justify' },
+  cinema: { palette: 'night', paper: '#202928', ink: '#e5e2d5', accent: '#b8aa88', lineColor: '#b8aa88', overlay: '#202928', size: 26, letter: .3, leading: 1.78, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
+  archive: { palette: 'apricot', paper: '#f2eadb', ink: '#2f271f', accent: '#9a3d2e', lineColor: '#9a3d2e', overlay: '#f2eadb', size: 26, letter: .25, leading: 1.76, paragraph: .58, marginX: 64, marginY: 52, align: 'justify' },
+  starlight: { palette: 'indigo', paper: '#0e285a', ink: '#f2f6ff', accent: '#9ecbff', lineColor: '#9ecbff', overlay: '#0e285a', size: 27, letter: .35, leading: 1.8, paragraph: .6, marginX: 66, marginY: 50, align: 'center' },
+  butterfly: { palette: 'lilac', paper: '#f8f7fb', ink: '#2b2536', accent: '#7a6b99', lineColor: '#7a6b99', overlay: '#f8f7fb', size: 26, letter: .35, leading: 1.78, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
+  chiikawa: { palette: 'blush', paper: '#fffaf5', ink: '#4c3b35', accent: '#f08ca4', lineColor: '#f08ca4', overlay: '#fffaf5', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 50, align: 'justify' },
+  christmas: { palette: 'apricot', paper: '#fbf6ee', ink: '#2e3a34', accent: '#b9483b', lineColor: '#b9483b', overlay: '#fbf6ee', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 50, align: 'justify' },
+  diary: { palette: 'white', paper: '#fbf9f3', ink: '#3a3731', accent: '#6b8e78', lineColor: '#6b8e78', overlay: '#fbf9f3', size: 26, letter: .3, leading: 1.78, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
+  notebook: { palette: 'apricot', paper: '#f7f1e4', ink: '#3f3a32', accent: '#a0644b', lineColor: '#a0644b', overlay: '#f7f1e4', size: 27, letter: .3, leading: 1.8, paragraph: .6, marginX: 66, marginY: 52, align: 'justify' },
+  cat: { palette: 'blush', paper: '#fdf9f4', ink: '#3d302a', accent: '#c47882', lineColor: '#c47882', overlay: '#fdf9f4', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
 });
 export const SHARE_ART_PRESETS = SHARE_LAYOUT_PRESETS;
-export const SHARE_ART_ASSETS = { editorial: 'share-pages', director: 'share-forest', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages' };
+export const SHARE_ART_ASSETS = { editorial: 'share-pages', director: 'share-forest', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages', cat: 'share-kitten', butterfly: 'share-butterfly' };
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],
   pink: ['柔粉', '#f8eeef', '#514146', '#ad7b83'], blue: ['雾蓝', '#ecf1f4', '#384b55', '#6d899b'],
@@ -63,13 +63,13 @@ export const SHARE_PALETTES = {
 export const SHARE_DEFAULTS = Object.freeze({
   layout: 'paper', palette: 'apricot', paper: '#f5efdf', ink: '#3f3b33', accent: '#a0644b', lineColor: '#a0644b',
   background: 'none', fit: 'cover', posX: 50, posY: 50, bgOpacity: .35, fade: .25, blur: 0, overlay: '#f5efdf', overlayOpacity: .55,
-  font: 'song', fontAsset: '', size: 30, letter: 0, leading: 1.85, paragraph: .75, indent: 2, marginX: 70, marginY: 64, align: 'left',
+  font: 'song', fontAsset: '', size: 30, letter: 0, leading: 1.85, paragraph: .75, indent: 2, marginX: 70, marginY: 64, align: 'justify',
   ratio: 'long', quality: 1, lineStyle: 'original', showTitle: true, showChapter: true, showCharName: true, showUserName: true,
   showCharAvatar: false, showUserAvatar: false, showTime: false, showPage: true, showCredit: true, title: '', signature: '',
   bodyPrivacy: false, maskStyle: 'blur', maskColorMode: 'theme', maskColor: '#707769', maskRadius: 5, maskBlur: 7, maskWidth: 3.5,
 });
 const shareRanges = { posX: [0,100], posY: [0,100], bgOpacity: [0,1], fade: [0,1], blur: [0,20], overlayOpacity: [0,1], size: [18,44], letter: [0,6], leading: [1.3,2.6], paragraph: [0,2], indent: [0,2], marginX: [36,140], marginY: [24,110], quality: [1,2], maskRadius: [0,20], maskBlur: [0,14], maskWidth: [2,7] };
-const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','long','pages'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
+const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','pages','tall','long','compact'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
 export function normalizeShare(input = {}) {
   const out = { ...SHARE_DEFAULTS };
   const rawLayout = typeof input?.layout === 'string' && Object.hasOwn(SHARE_LAYOUT_ALIASES, input.layout) ? SHARE_LAYOUT_ALIASES[input.layout] : input?.layout;

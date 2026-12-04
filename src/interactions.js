@@ -6,8 +6,15 @@
 // 单击编辑延迟识别，双击设置优先；选择文字、滑动、收起浮层均不编辑。
 export function installReadingInteractions(reader, signal) {
   const chat = reader.chat;
-  const excluded = 'input,textarea,select,button,a,summary,label,iframe,img,video,pre,table,[contenteditable="true"],[role="button"],[role="link"],[onclick],[data-action],.mes_button,.mes_edit_buttons';
-  const plain = target => target instanceof Element && target.closest('#chat > .mes .mes_text') && !target.closest(excluded);
+  const excluded = 'input,textarea,select,button,a,details,summary,dialog,form,canvas,audio,video,iframe,object,embed,svg,table,pre,.mes_reasoning_details,[contenteditable="true"],[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="switch"],[role="slider"],[tabindex]:not([tabindex="-1"]),[onclick],[data-action],.mes_button,.mes_edit_buttons';
+  const plain = (target, event) => {
+    if (!(target instanceof Element) || event?.composedPath?.().some(node => node instanceof ShadowRoot)) return false;
+    if (!target.closest('#chat > .mes .mes_text') || target.closest(excluded)) return false;
+    // 排除卡片及第三方容器元素，仅保留普通阅读段落与基础行内排版元素。
+    if (target.closest('#chat > .mes .mes_text :is(div, section, article, aside, nav, header, footer)')) return false;
+    for (let el = target; el && el !== chat; el = el.parentElement) if (el.tagName?.includes('-')) return false;
+    return true;
+  };
   const fastBusy = () => reader.isGenerating || !!reader.editingMessage || document.body.matches('[data-fq-composing],[data-fq-tools]') || !reader.directorySheet.hidden || reader.panel.classList.contains('openDrawer');
   const busy = () => fastBusy() || !!document.querySelector('.popup:not([hidden]):not([style*="display: none"]),#fq-share-dialog:not([hidden])');
   let down, previous, singleTimer, lastScroll = -Infinity, ignoreUntil = 0, lastTouch = -Infinity;
@@ -29,7 +36,7 @@ export function installReadingInteractions(reader, signal) {
     window.getSelection()?.removeAllRanges(); reader.showReaderTools(true); ignoreUntil = performance.now() + 450; return true;
   };
   chat.addEventListener('click', event => {
-    if (!plain(event.target) || reader.state.mode !== 'immersive') return;
+    if (!plain(event.target, event) || reader.state.mode !== 'immersive') return;
     if (document.body.hasAttribute('data-fq-composing') || !reader.readingSheet.hidden) {
       event.preventDefault(); event.stopImmediatePropagation(); reader.compose(false); reader.showReaderTools(false);
       ignoreUntil = performance.now() + 450; previous = null; down = null; cancelSingle();
@@ -37,7 +44,7 @@ export function installReadingInteractions(reader, signal) {
   }, { signal, capture: true });
   chat.addEventListener('pointerdown', event => {
     down = null;
-    if (event.button !== 0 || !fastQuiet() || !plain(event.target)) return;
+    if (event.button !== 0 || !fastQuiet() || !plain(event.target, event)) return;
     down = { x: event.clientX, y: event.clientY, top: chat.scrollTop, time: performance.now(), selected: window.getSelection()?.isCollapsed === false };
   }, { signal, passive: true });
   chat.addEventListener('pointermove', event => {
@@ -46,18 +53,18 @@ export function installReadingInteractions(reader, signal) {
   chat.addEventListener('pointercancel', () => { down = previous = null; cancelSingle(); }, { signal, passive: true });
   chat.addEventListener('pointerup', event => {
     if (event.pointerType !== 'touch') return;
-    if (!down || down.selected || performance.now() - down.time > 300 || Math.abs(chat.scrollTop - down.top) > 2 || !plain(event.target)) { previous = null; return; }
+    if (!down || down.selected || performance.now() - down.time > 300 || Math.abs(chat.scrollTop - down.top) > 2 || !plain(event.target, event)) { previous = null; return; }
     const now = performance.now(), message = event.target.closest('.mes');
     if (previous && previous.message === message && now - previous.time < 340 && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 22) {
       if (settings()) lastTouch = now;
     } else previous = { message, time: now, x: event.clientX, y: event.clientY };
   }, { signal, passive: true });
   chat.addEventListener('dblclick', event => {
-    if (performance.now() - lastTouch < 450 || !plain(event.target) || !down || down.selected || performance.now() - down.time > 400 || Math.abs(chat.scrollTop - down.top) > 2) return;
+    if (performance.now() - lastTouch < 450 || !plain(event.target, event) || !down || down.selected || performance.now() - down.time > 400 || Math.abs(chat.scrollTop - down.top) > 2) return;
     if (settings()) { event.preventDefault(); event.stopPropagation(); }
   }, { signal });
   chat.addEventListener('click', event => {
-    if (!plain(event.target) || event.defaultPrevented || event.detail > 1 || !down || down.selected || performance.now() - down.time > 300 || Math.abs(chat.scrollTop - down.top) > 2 || reader.pager.active() && reader.pager.edge(event)) return;
+    if (!plain(event.target, event) || event.defaultPrevented || event.detail > 1 || !down || down.selected || performance.now() - down.time > 300 || Math.abs(chat.scrollTop - down.top) > 2 || reader.pager.active() && reader.pager.edge(event)) return;
     if (!quiet() || window.getSelection()?.isCollapsed === false) return;
     const target = event.target, top = chat.scrollTop;
     // 先给双击／选字和卡片自己的事件处理留出时间，再执行一次单击编辑。
@@ -78,7 +85,7 @@ export function installReadingInteractions(reader, signal) {
       reader.editingMessage = null; reader.finishEditing = null;
       reader.attribute(document.body, 'data-fq-editing', null); reader.pager.setEditing(false);
       if (reader.active && !signal.aborted) {
-        frame = requestAnimationFrame(() => { if (!reader.active) return; if (anchor) reader.restoreAnchor(anchor); reader.pager.reset(); reader.queueLayout(); });
+        frame = requestAnimationFrame(() => { if (!reader.active) return; if (anchor) reader.restoreAnchor(anchor); reader.pager.invalidateMessage(message); reader.pager.reset(); reader.queueLayout(false); });
       }
     };
     const check = () => { const editor = message.querySelector('.edit_textarea'); if (editor) seenEditor = true; else if (seenEditor) finish(); };

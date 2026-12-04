@@ -8,7 +8,7 @@ import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './ass
 import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
-import { SHARE_FONTS, prepareShare, renderShareImage } from './share.js';
+import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
 
 export function openShareEditor(annotations, useSelection = false) {
   const reader = annotations.reader, selected = annotations.selection ? { ...annotations.selection } : null;
@@ -134,7 +134,7 @@ export function openShareEditor(annotations, useSelection = false) {
     layoutGrid.append(card);
   }
   const formatGroup=group(panels.layout,'');
-  segments(formatGroup,'ratio','画幅',[['landscape','横图 3:2','3 / 2'],['square','方图','1'],['portrait','3:4','3 / 4'],['poster','9:16','9 / 16'],['long','长图','1 / 2'],['pages','分页','3 / 4']],true);
+  segments(formatGroup,'ratio','画幅',[['landscape','横图 3:2','3 / 2'],['square','方图 1:1','1'],['portrait','书卡 3:4','3 / 4'],['poster','海报 9:16','9 / 16'],['pages','书页 5:8','5 / 8'],['tall','长签 1:2','1 / 2'],['long','长图','1 / 2.3'],['compact','多字长卷','1 / 2.6']],true);
   segments(formatGroup,'quality','清晰度',[[1,'标准 800px'],[2,'高清 1600px']]);
 
   // 外观：配色、自定义四色与背景
@@ -345,10 +345,11 @@ export function openShareEditor(annotations, useSelection = false) {
     finally{if(!closed&&token===job){busy=false;save.disabled=!model;}}
   }
   function draw(){
+    const exportScale=safeShareScale(model.height,model.s.quality);
     renderShareImage(canvas,model,page,resources,Math.min(1,Math.max(.5,preview.clientWidth*(window.devicePixelRatio||1)/800)));sync();
     dialog.dataset.shareLayout=settings.ratio;
     counter.textContent=`${page+1} / ${model.pages.length}`;
-    dims.textContent=`${800*model.s.quality} × ${Math.round(model.height*model.s.quality)}`;
+    dims.textContent=`${Math.round(800*exportScale)} × ${Math.round(model.height*exportScale)}`;
     previous.disabled=page===0;next.disabled=page>=model.pages.length-1;
     status.textContent=model.overflow
       ? '内容超长，已自动转为分页导出。'
@@ -368,7 +369,8 @@ export function openShareEditor(annotations, useSelection = false) {
   async function writePNG(){
     if(busy||!model)return;const target=model,targetPage=page;save.disabled=true;const output=make('canvas');
     try{
-      renderShareImage(output,target,targetPage,resources,target.s.quality);
+      const exportScale=safeShareScale(target.height,target.s.quality);
+      renderShareImage(output,target,targetPage,resources,exportScale);
       const blob=await new Promise(resolve=>output.toBlob(resolve,'image/png'));if(closed)return;if(!blob)throw new Error('设备未能生成 PNG，请改用标准清晰度或分页图。');
       if(outputURL){urls.delete(outputURL);URL.revokeObjectURL(outputURL);}outputURL=URL.createObjectURL(blob);urls.add(outputURL);
       lastOutput.href=outputURL;lastOutput.hidden=false;
