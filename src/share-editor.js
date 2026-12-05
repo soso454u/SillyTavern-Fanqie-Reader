@@ -5,7 +5,7 @@
 
 import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
-import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
+import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
@@ -570,6 +570,11 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       let stickers=null;
       if(snapshot.layout==='chiikawa'){const [topImg,midImg,bottomImg,cupidImg]=await Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid'].map(k=>loadImage(`sticker:${k}`).catch(()=>null)));stickers={top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg};}
       else if(snapshot.layout==='christmas'){stickers={hero:await loadImage('sticker:christmas-chiikawa').catch(()=>null)};}
+      const decorationImages = new Map();
+      const decorationKeys = snapshot.decorations.split(',').filter(key => Object.hasOwn(SHARE_IMAGE_DECORATIONS, key));
+      await Promise.all(decorationKeys.map(async key => {
+        decorationImages.set(key, await loadImage(`sticker:${key}`));
+      }));
       const userStickers = new Map();
       if (snapshot.stickerLayers?.length) {
         const assetIds = [...new Set(snapshot.stickerLayers.map(item => item.asset))];
@@ -579,7 +584,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
         }));
       }
       if(closed||token!==job)return;
-      resources={background:backgroundImage,avatar,scene,art,photo1:photo1Img,photo2:photo2Img,stickers,userStickers};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
+      resources={background:backgroundImage,avatar,scene,art,photo1:photo1Img,photo2:photo2Img,stickers,userStickers,decorationImages};model=result;page=Math.min(page,model.pages.length-1);draw();persist();
     }catch(error){if(!closed&&token===job){model=null;canvas.width=canvas.height=1;status.textContent=error.message;}}
     finally{if(!closed&&token===job){busy=false;setExportDisabled(!model);}}
   }

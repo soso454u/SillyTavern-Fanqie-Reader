@@ -4,7 +4,8 @@
  */
 
 import { readable, contrast } from './config.js';
-import { SHARE_LAYOUTS, SHARE_LAYOUT_ALIASES } from './share-settings.js';
+import { SHARE_LAYOUTS, SHARE_LAYOUT_ALIASES, SHARE_IMAGE_DECORATIONS } from './share-settings.js';
+import { SHARE_STATIONERY_ART } from './share-stationery.js';
 import { privateTokens, privateHeader, privacyFindings } from './share-privacy.js';
 
 export const SHARE_FONTS = { song: '"Noto Serif CJK SC", "Songti SC", SimSun, serif', hei: '"Heiti SC", "Microsoft YaHei", sans-serif', kai: '"Kaiti SC", KaiTi, STKaiti, serif', system: 'system-ui, sans-serif' };
@@ -171,6 +172,9 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   if(name.length && title.length && labelKey(name)===labelKey(title))name=[];
   const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
   const commentTokens = s.comment?.trim() ? privateTokens(s.comment.trim(), metaPeople, true) : [];
+  if (Object.hasOwn(stationeryGeometry, s.layout)) {
+    return prepareStationeryShare(ctx, s, content, people, family, { body, title, name, credit, commentTokens, metaPeople });
+  }
   if (artLayouts.has(s.layout)) return prepareArtShare(ctx, s, content, people, family, { body, title, name, credit, commentTokens, metaPeople });
   const titleLetter = ['vogue', 'kinfolk', 'broadsheet', 'filmstrip', 'lookbook', 'cinnabar', 'ticket', 'butterfly', 'starlight', 'moonlit'].includes(s.layout) ? 2 : 1;
   const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.42, letter: titleLetter, paragraph: 0, align: g.titleAlign }, g.titleFont, g.titleSize, 0) : [];
@@ -262,6 +266,232 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
     return bandY;
   });
   return { s, g, pages, interludeYs, height, top, family, titleLines, metaTokens, metaY, name, nameY, credit, commentLines, commentSize, speaker, hasAvatar, content, overflow, footerExtra, findings: privacyFindings([body, title, name, metaTokens, credit, commentTokens], people) };
+}
+
+const stationeryGeometry = {
+  clipping: { x: 120, top: 560, footer: 124, creditY: 46, outer: '#b89e78', columns: 2 },
+  airmail: { x: 120, top: 310, footer: 148, creditY: 100, outer: '#e4ded2', creditRight: 245 },
+  vinyl: { x: 70, top: 570, footer: 164, creditY: 48, outer: '#121010' },
+  vertical: { x: 90, top: 120, footer: 136, creditY: 40, outer: '#f2ead8' },
+  calendar: { x: 140, top: 578, footer: 164, creditY: 95, outer: '#d9d1c2' },
+  sticky: { x: 194, right: 174, top: 372, footer: 244, creditY: 52, outer: '#b48656', creditInk: '#fff1d4' },
+  radio: { x: 72, top: 466, footer: 124, creditY: 56, outer: '#18244a' },
+  library: { x: 155, top: 556, footer: 234, creditY: 48, outer: '#3d5045', creditInk: '#372b19' },
+};
+const verticalPunctuation = {
+  '，': '︐', '。': '︒', '、': '︑', '：': '︓', '；': '︔', '！': '︕', '？': '︖',
+  '“': '﹁', '”': '﹂', '‘': '﹃', '’': '﹄', '「': '﹁', '」': '﹂', '『': '﹃', '』': '﹄',
+  '（': '︵', '）': '︶', '《': '︽', '》': '︾', '—': '︱', '…': '︙',
+};
+
+function stationeryColumns(tokens, rows, indent) {
+  const columns = [];
+  let column = [], paragraphStart = true;
+  for (const token of tokens) {
+    if (token.value === '\r') continue;
+    if (token.value === '\n') {
+      if (column.length) columns.push(column);
+      column = [];
+      paragraphStart = true;
+      continue;
+    }
+    if (paragraphStart) {
+      column = Array.from({ length: Math.round(indent) }, () => ({ value: '　' }));
+      paragraphStart = false;
+    }
+    column.push(token);
+    if (column.length >= rows) {
+      columns.push(column);
+      column = [];
+    }
+  }
+  if (column.length) columns.push(column);
+  return columns;
+}
+
+function prepareStationeryShare(ctx, s, content, people, family, tokens) {
+  const { body, title, name, credit, commentTokens, metaPeople } = tokens;
+  const design = stationeryGeometry[s.layout];
+  const marginAdjustment = Math.max(-18, Math.min(32, (s.marginX - 66) / 2));
+  const x = design.x + (s.layout === 'vertical' ? marginAdjustment : Math.max(0, marginAdjustment));
+  const right = (design.right ?? design.x) + (x - design.x);
+  const width = shareWidth - x - right;
+  const top = design.top + Math.max(0, s.marginY - 50);
+  const footer = design.footer + Math.max(0, (s.marginY - 50) / 2);
+  const vertical = s.layout === 'vertical';
+  const twoColumns = design.columns === 2;
+  const columnWidth = Math.max(42, s.size * 1.75);
+  const bodyWidth = twoColumns ? (width - 26) / 2 : width;
+  const rowHeight = Math.max(s.size + 8, s.size * s.leading);
+  const commentSize = Math.max(15, Math.round(s.size * .68));
+  const bodyRows = vertical ? [] : wrapShareTokens(ctx, body, bodyWidth, s, family);
+  const commentWidth = vertical ? bodyWidth - columnWidth / 2 : bodyWidth;
+  const commentRows = commentTokens.length ? wrapShareTokens(ctx, commentTokens, commentWidth,
+    { ...s, align: 'left', leading: 1.52, paragraph: 0, letter: 0 }, family, commentSize, 0) : [];
+  const metadata = [s.showChapter ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : '', s.moodTag?.trim()].filter(Boolean).join(' · ');
+  const meta = privateTokens(metadata, metaPeople, true);
+  const info = meta.length && name.length ? [...meta, ...privateTokens(' · ', [], false), ...name] : [...meta, ...name];
+  const isVariable = ['long', 'compact'].includes(s.ratio);
+  const minHeight = Math.max(top + footer + rowHeight * 3, vertical ? 780 : 0);
+  const quality = s.quality;
+  const safeHeight = Math.floor(Math.min(MAX_CANVAS_SIDE / quality, MAX_CANVAS_PIXELS / (shareWidth * quality ** 2)));
+  const count = body.filter(t => !/^[\r\n]$/.test(t.value)).length;
+  const columnCount = Math.max(1, Math.floor(width / columnWidth) - 2);
+  const bodyHeight = vertical
+    ? Math.max(14, Math.ceil(count / columnCount)) * rowHeight
+    : Math.ceil(bodyRows.reduce((sum, line) => sum + line.advance, 0) / (design.columns || 1));
+  const commentHeight = commentRows.reduce((sum, line) => sum + line.advance, 0);
+  const needed = Math.ceil(Math.max(minHeight, top + bodyHeight + footer + commentHeight));
+  const height = isVariable ? Math.min(needed, safeHeight) : desiredHeightFor(s.ratio);
+  // 短画幅将整张卡片等比缩放，保留拍立得、唱片和日历比例。
+  const designScale = Math.min(1, height / minHeight);
+  const designHeight = height / designScale;
+  const capacity = designHeight - top - footer;
+  const rows = Math.max(3, Math.floor((capacity + .01) / rowHeight));
+  const pages = [];
+  if (vertical) {
+    const columns = stationeryColumns(body, rows, s.indent);
+    for (let i = 0; i < columns.length; i += columnCount) pages.push({ columns: columns.slice(i, i + columnCount) });
+  }
+  const units = [
+    ...bodyRows.map(line => ({ line, size: s.size, comment: false })),
+    ...commentRows.map(line => ({ line, size: commentSize, comment: true })),
+  ];
+  let entries = [], column = 0, y = 0;
+  for (const item of units) {
+    if (y && y + item.size + 8 > capacity + .1) {
+      if (!twoColumns || column === 1) {
+        pages.push({ entries });
+        entries = [];
+        column = 0;
+      } else column = 1;
+      y = 0;
+    }
+    entries.push({ ...item, y: top + y, column });
+    y += item.line.advance;
+  }
+  if (entries.length || !pages.length) pages.push({ entries });
+  if (twoColumns && entries.length > 1) {
+    // 尾页的两栏按正文高度均分，短摘录也保留剪报的双栏结构。
+    const half = entries.reduce((total, item) => total + item.line.advance, 0) / 2;
+    let rightColumn = false, used = 0;
+    entries.forEach((item, i) => {
+      if (!rightColumn && i > 0 && (used + item.line.advance / 2 > half || i === entries.length - 1)) {
+        rightColumn = true;
+        used = 0;
+      }
+      item.column = rightColumn ? 1 : 0;
+      item.y = top + used;
+      used += item.line.advance;
+    });
+  }
+  const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
+  return {
+    s, content, family, design, designScale, designHeight, height, top, width, bodyWidth, rows, rowHeight,
+    columnWidth, pages, hasAvatar, labels: { title, name, meta, info, credit },
+    g: { x, width }, overflow: isVariable && needed > safeHeight,
+    findings: privacyFindings([body, title, name, meta, credit, commentTokens], people),
+  };
+}
+
+function renderStationeryShare(canvas, model, page, resources, scale) {
+  const { s, height, design, designHeight, designScale, g, bodyWidth, family, rowHeight, columnWidth } = model;
+  canvas.width = Math.round(shareWidth * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = design.outer;
+  ctx.fillRect(0, 0, shareWidth, height);
+  const current = model.pages[page] ?? { entries: [] };
+  const ink = readable(s.ink, s.paper);
+  const accent = readable(s.accent, s.paper);
+  const labels = { ...model.labels, track: current.entries?.find(item => !item.comment)?.line.tokens ?? [] };
+  const drawLabel = (key, x, y, size, color, width, align = 'left') => {
+    if (!labels[key].length) return;
+    const style = { ...s, letter: 0, lineStyle: 'none' };
+    const [line] = wrapShareTokens(ctx, labels[key], width, style, family, size, 0);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y - 3, width + 1, size + 8); ctx.clip();
+    drawShareLine(ctx, line, x, y, style, family, size, align, width, color);
+    ctx.restore();
+  };
+
+  ctx.save();
+  ctx.translate(shareWidth * (1 - designScale) / 2, 0);
+  ctx.scale(designScale, designScale);
+  const headings = [];
+  const photo = ['clipping', 'airmail', 'vinyl', 'sticky'].includes(s.layout) ? slotPhoto(resources, s, 1, resources.art) : null;
+  SHARE_STATIONERY_ART[s.layout](ctx, {
+    ...model, height: designHeight, x: g.x, size: s.size, ink, paper: s.paper, accent: s.accent,
+    filter: value => slotFilterCss(s.photo1Filter, value),
+    label: (...args) => headings.push([ctx.getTransform(), args]),
+  }, photo);
+  if (resources.background && resources.background !== photo) {
+    ctx.save();
+    ctx.globalAlpha = s.bgOpacity * (1 - s.fade);
+    ctx.filter = `blur(${s.blur}px)`;
+    sharePhoto(ctx, resources.background, 0, 0, shareWidth, designHeight, s.fit, s.posX, s.posY);
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = s.overlay; ctx.globalAlpha = s.overlayOpacity * s.bgOpacity;
+    ctx.fillRect(0, 0, shareWidth, designHeight);
+    ctx.restore();
+  }
+  drawPaperTexture(ctx, s, designHeight, current.entries?.map(entry => ({ ...entry.line, y: entry.y })));
+  ctx.restore();
+
+  drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'under');
+  ctx.save();
+  ctx.translate(shareWidth * (1 - designScale) / 2, 0);
+  ctx.scale(designScale, designScale);
+  for (const [transform, args] of headings) {
+    ctx.save(); ctx.setTransform(transform); drawLabel(...args); ctx.restore();
+  }
+  if (s.layout === 'vertical') {
+    const drawColumn = (tokens, x, y, size, advance, style) => {
+      ctx.font = `${size}px ${family}`;
+      tokens.forEach((token, i) => {
+        const value = verticalPunctuation[token.value] ?? token.value;
+        const tokenWidth = token.mask ? Math.min(size + 14, columnWidth - 6) : ctx.measureText(value).width;
+        drawShareLine(ctx, { tokens: [{ ...token, value, width: tokenWidth }], width: tokenWidth },
+          x - tokenWidth / 2, y + i * advance, style, family, size, 'center', tokenWidth, ink);
+      });
+    };
+    const right = shareWidth - g.x;
+    const titleSize = Math.max(22, s.size);
+    drawColumn(labels.title.slice(0, model.rows), right - columnWidth / 2, model.top, titleSize, rowHeight, { ...s, lineStyle: 'none' });
+    current.columns?.forEach((column, i) => {
+      drawColumn(column, right - columnWidth * (i + 1.5), model.top, s.size, rowHeight, s);
+    });
+    drawLabel('info', g.x + 42, model.top - 62, 14, ink, g.width - 100);
+  }
+  for (const { line, y, column, size, comment } of current.entries ?? []) {
+    const firstX = s.layout === 'vertical' ? g.x + columnWidth / 2 : g.x;
+    const width = s.layout === 'vertical' ? bodyWidth - columnWidth / 2 : bodyWidth;
+    const x = firstX + (column ? bodyWidth + 26 : 0);
+    drawShareLine(ctx, line, x, y, s, family, size, comment ? 'left' : s.align, width, comment ? accent : ink);
+  }
+  if (model.hasAvatar && resources.avatar) {
+    const x = s.layout === 'airmail' ? 340 : 708;
+    ctx.save(); ctx.beginPath(); ctx.arc(x + 14, 27, 14, 0, 2 * Math.PI);
+    ctx.clip(); ctx.drawImage(resources.avatar, x, 13, 28, 28); ctx.restore();
+  }
+  const creditX = s.layout === 'sticky' ? 48 : g.x;
+  const creditWidth = (design.creditRight ?? g.width) - (s.showPage ? 64 : 0);
+  const creditY = designHeight - design.creditY;
+  const creditInk = design.creditInk ?? ink;
+  drawLabel('credit', creditX, creditY, 13, creditInk, creditWidth);
+  if (s.showPage) {
+    ctx.font = '13px system-ui'; ctx.fillStyle = creditInk; ctx.textAlign = 'right';
+    ctx.fillText(`${page + 1} / ${model.pages.length}`, creditX + creditWidth + 64, creditY);
+    ctx.textAlign = 'left';
+  }
+  drawCardFrameOverlay(ctx, s, designHeight);
+  drawShareDecorations(ctx, { ...model, height: designHeight, renderPage: page }, resources.decorationImages);
+  ctx.restore();
+  drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'over');
+  return { width: canvas.width, height: canvas.height };
 }
 
 // 艺术书签单独计算文字区；缩略图、预览与 PNG 使用同一模型。
@@ -445,7 +675,7 @@ function renderArtShare(canvas, model, page, resources, scale) {
     ctx.font = '11px system-ui'; ctx.fillStyle = oil ? '#cfc4a8' : ink; ctx.textAlign = 'right';
     ctx.fillText(`${page + 1} / ${model.pages.length}`, g.x + g.width, footerY); ctx.textAlign = 'left';
   }
-  drawShareDecorations(ctx, { ...model, renderPage: page });
+  drawShareDecorations(ctx, { ...model, renderPage: page }, resources.decorationImages);
   drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'over');
   return { width: canvas.width, height: canvas.height };
 }
@@ -1904,7 +2134,7 @@ function drawCardFrameOverlay(ctx, s, height) {
   }
   ctx.restore();
 }
-function drawShareDecorations(ctx, model) {
+function drawShareDecorations(ctx, model, images) {
   const { s, g, height } = model;
   const list = String(s.decorations || '').split(',').map(v => v.trim()).filter(Boolean);
   if (!list.length) return;
@@ -1916,6 +2146,17 @@ function drawShareDecorations(ctx, model) {
   const footerLift = Number(model.footerExtra) || 0;
   const set = new Set(list);
   ctx.save();
+  ctx.globalAlpha = alpha;
+  for (const key of list) {
+    const image = images?.get(key);
+    if (!image) continue;
+    const [side, y] = SHARE_IMAGE_DECORATIONS[key];
+    const left = side === 'left';
+    const margin = Math.min(s.marginX, left ? g.x : shareWidth - g.x - g.width);
+    const size = Math.max(0, Math.min(100, margin - 10));
+    if (size > 0) drawStickerFit(ctx, image, left ? margin / 2 : shareWidth - margin / 2, height * y, size, 108);
+  }
+  ctx.globalAlpha = 1;
   if (set.has('dappledlight')) {
     ctx.save();
     ctx.translate(400, 0); ctx.rotate(-.32);
@@ -2165,6 +2406,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   if (artLayouts.has(model.s.layout)) return renderArtShare(canvas, model, page, resources, scale);
   const {s,g,height,family}=model;
   if(800*height*scale*scale>MAX_CANVAS_PIXELS+800 || height*scale>MAX_CANVAS_SIDE+1)throw new Error('图片超过设备安全尺寸，请使用分页图。');
+  if (model.design) return renderStationeryShare(canvas, model, page, resources, scale);
   canvas.width=Math.round(800*scale);canvas.height=Math.round(height*scale);
   const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.textBaseline='top';
   drawShareBackground(ctx,s,height,resources.background);shareOrnaments(ctx,{...model,renderPage:page},resources);
@@ -2262,7 +2504,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
     ctx.textAlign='left';
   }
   drawCardFrameOverlay(ctx, s, height);
-  drawShareDecorations(ctx, { ...model, renderPage: page });
+  drawShareDecorations(ctx, { ...model, renderPage: page }, resources.decorationImages);
   drawUserStickers(ctx, s, height, page, model.pages.length, resources.userStickers, 'over');
   return {width:canvas.width,height:canvas.height};
 }

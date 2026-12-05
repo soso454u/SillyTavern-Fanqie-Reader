@@ -11,15 +11,17 @@ export const SHARE_LAYOUTS = {
   forestquote: '森间油画', inkletter: '手稿批注', berlin: '柏林红笺', bookspread: '杂志跨页',
   paper: '纸上故事', journal: '文学期刊', landscape: '山水之间', cinema: '电影独白',
   archive: '藏书票签', starlight: '蓝梦兔影', butterfly: '蝶栖书页',
+  clipping: '报刊剪报', airmail: '航空信笺', vinyl: '黑胶唱片', vertical: '竖排诗笺',
+  calendar: '日签台历', sticky: '软木便签墙', radio: '深夜电台', library: '图书借阅卡',
   chiikawa: '吉伊小可爱', christmas: '圣诞童话', diary: '拾光手记', notebook: '私藏手帐', cat: '软萌小猫',
 };
 export const SHARE_LAYOUT_GROUPS = Object.freeze([
   ['all', '全部', null],
   ['featured', '精选', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
-  ['magazine', '杂志', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'lookbook', 'editorial', 'bookspread', 'journal']],
-  ['literary', '书卷', ['broadsheet', 'kinfolk', 'editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread']],
-  ['cinema', '光影', ['filmstrip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight']],
-  ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat']],
+  ['magazine', '杂志', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'lookbook', 'editorial', 'bookspread', 'journal', 'clipping']],
+  ['literary', '书卷', ['broadsheet', 'kinfolk', 'editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread', 'airmail', 'vertical', 'library']],
+  ['cinema', '光影', ['filmstrip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight', 'vinyl', 'radio']],
+  ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat', 'calendar', 'sticky', 'airmail']],
 ]);
 // 合并同题材重复模板与旧版移除键，确保用户已保存模板自动无缝映射。
 export const SHARE_LAYOUT_ALIASES = Object.freeze({
@@ -58,13 +60,21 @@ export const SHARE_LAYOUT_PRESETS = Object.freeze({
   christmas: { palette: 'apricot', paper: '#fbf6ee', ink: '#2e3a34', accent: '#b9483b', lineColor: '#b9483b', overlay: '#fbf6ee', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 50, align: 'justify' },
   diary: { palette: 'white', paper: '#fbf9f3', ink: '#3a3731', accent: '#6b8e78', lineColor: '#6b8e78', overlay: '#fbf9f3', size: 26, letter: .3, leading: 1.78, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
   notebook: { palette: 'apricot', paper: '#f7f1e4', ink: '#3f3a32', accent: '#a0644b', lineColor: '#a0644b', overlay: '#f7f1e4', size: 27, letter: .3, leading: 1.8, paragraph: .6, marginX: 66, marginY: 52, align: 'justify' },
+  clipping: { palette: 'apricot', paper: '#efe6d0', ink: '#25211b', accent: '#a63227', lineColor: '#a63227', overlay: '#efe6d0', size: 21, font: 'song', letter: 0, leading: 1.72, paragraph: 0.45, indent: 2, marginX: 66, marginY: 50, align: 'left' },
+  airmail: { palette: 'white', paper: '#fbf8f0', ink: '#2b2d3a', accent: '#8e2a24', lineColor: '#8e2a24', overlay: '#fbf8f0', size: 24, font: 'kai', letter: 0, leading: 1.95, paragraph: 0.25, indent: 2, marginX: 66, marginY: 50, align: 'left' },
+  vinyl: { palette: 'night', paper: '#121010', ink: '#f2ebde', accent: '#c9a77c', lineColor: '#c9a77c', overlay: '#121010', size: 22, font: 'song', letter: 0, leading: 1.9, paragraph: 0.55, indent: 0, marginX: 66, marginY: 50, align: 'left' },
+  vertical: { palette: 'dunhuang', paper: '#f2ead8', ink: '#2a2018', accent: '#b8483a', lineColor: '#b8483a', overlay: '#f2ead8', size: 28, font: 'song', letter: 0, leading: 1.3, paragraph: 0, indent: 2, marginX: 66, marginY: 50, align: 'left' },
+  calendar: { palette: 'white', paper: '#fbf9f4', ink: '#2f2b25', accent: '#b8402f', lineColor: '#b8402f', overlay: '#fbf9f4', size: 23, font: 'song', letter: 0, leading: 1.85, paragraph: 0.45, indent: 2, marginX: 66, marginY: 50, align: 'left' },
+  sticky: { palette: 'apricot', paper: '#f6e27a', ink: '#3b3424', accent: '#a72d23', lineColor: '#a72d23', overlay: '#f6e27a', size: 24, font: 'kai', letter: 0, leading: 1.85, paragraph: 0.35, indent: 2, marginX: 66, marginY: 50, align: 'left' },
+  radio: { palette: 'indigo', paper: '#0d1530', ink: '#f2f5ff', accent: '#9fb4e8', lineColor: '#9fb4e8', overlay: '#0d1530', size: 22, font: 'song', letter: 0, leading: 1.95, paragraph: 0.55, indent: 2, marginX: 66, marginY: 50, align: 'left' },
+  library: { palette: 'apricot', paper: '#ecdcb4', ink: '#2b2620', accent: '#8c3027', lineColor: '#8c3027', overlay: '#ecdcb4', size: 21, font: 'song', letter: 0, leading: 1.8, paragraph: 0.38, indent: 2, marginX: 66, marginY: 50, align: 'left' },
   cat: { palette: 'blush', paper: '#fdf9f4', ink: '#3d302a', accent: '#c47882', lineColor: '#c47882', overlay: '#fdf9f4', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
 });
 export const SHARE_ART_PRESETS = SHARE_LAYOUT_PRESETS;
-export const SHARE_ART_ASSETS = Object.freeze({ editorial: 'share-pages', director: 'share-architect', filmstrip: 'share-architect', lookbook: 'share-architect', vogue: 'share-magazine', kinfolk: 'share-magazine', brutalist: 'share-architect', broadsheet: 'share-pages', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages', cat: 'share-kitten', butterfly: 'share-butterfly' });
+export const SHARE_ART_ASSETS = Object.freeze({ editorial: 'share-pages', director: 'share-architect', filmstrip: 'share-architect', lookbook: 'share-architect', vogue: 'share-magazine', kinfolk: 'share-magazine', brutalist: 'share-architect', broadsheet: 'share-pages', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages', cat: 'share-kitten', butterfly: 'share-butterfly', clipping: 'share-architect', airmail: 'share-cinema', vinyl: 'share-magazine', sticky: 'share-cinema' });
 export const SHARE_SCENE_ASSETS = Object.freeze({ director: 'share-cinema', filmstrip: 'share-cinema', lookbook: 'share-magazine', polaroid: 'share-cinema', cinema: 'share-cinema', landscape: 'mountain', cinnabar: 'paper' });
 export const SHARE_DUAL_PHOTO_LAYOUTS = Object.freeze(['director', 'filmstrip', 'lookbook']);
-export const SHARE_SINGLE_PHOTO_LAYOUTS = Object.freeze(['vogue', 'kinfolk', 'brutalist', 'editorial', 'polaroid', 'cinema', 'bookspread', 'berlin', 'cat', 'butterfly', 'landscape']);
+export const SHARE_SINGLE_PHOTO_LAYOUTS = Object.freeze(['vogue', 'kinfolk', 'brutalist', 'editorial', 'polaroid', 'cinema', 'bookspread', 'berlin', 'cat', 'butterfly', 'landscape', 'clipping', 'airmail', 'vinyl', 'sticky']);
 export const SHARE_BUILTIN_PHOTOS = Object.freeze([
   ['auto', '跟随版式默认'], ['none', '无配图（纯色渐层）'],
   ['share-cinema', '落日列车 · 胶片'], ['share-magazine', '玉兰陶器 · 静物'],
@@ -75,12 +85,20 @@ export const SHARE_BUILTIN_PHOTOS = Object.freeze([
   ['linen', '亚麻织纹 · 纸感'], ['night', '墨色夜读 · 深色'],
 ]);
 export const SHARE_DECORATION_GROUPS = Object.freeze([
-  ['印章徽记', [['waxseal', '火漆蜡印', '⚜'], ['cinnabarseal', '朱文藏印', '印'], ['postmark', '复古邮戳', '◎'], ['exlibris', '藏书票章', '◈'], ['approved', '珍藏方戳', '▣']]],
-  ['手帐装帧', [['bookmarkhole', '穿孔丝带', '◉'], ['tape', '和纸胶带', '▤'], ['paperclip', '回形别针', '📎'], ['ribbon', '芭蕾丝带', '⋈'], ['foldedcorner', '书页折角', '◢']]],
-  ['光影肌理', [['dappledlight', '树影窗光', '◐'], ['filmleak', '胶片漏光', '☀'], ['coffeering', '咖啡杯印', '◯'], ['sparkles', '星芒微光', '✦'], ['golddust', '微尘金粉', '✧']]],
-  ['出版符号', [['giantquote', '悬挂引号', '❝'], ['musicbar', '音乐播条', '♫'], ['viewfinder', '取景框码', '⌜'], ['barcode', '刊号条码', '▮'], ['cropmarks', '裁切十字', '✛']]],
+  ['印章徽记', [['waxseal', '火漆蜡印', '⚜'], ['cinnabarseal', '朱文藏印', '印'], ['postmark', '复古邮戳', '◎'], ['exlibris', '藏书票章', '◈'], ['approved', '珍藏方戳', '▣'],
+    ['sticker-postage-stamp', '齿孔邮票', '▧', ['left', .21]], ['sticker-wax-seal', '火漆封缄', '⚜', ['right', .79]]]],
+  ['手帐装帧', [['bookmarkhole', '穿孔丝带', '◉'], ['tape', '和纸胶带', '▤'], ['paperclip', '回形别针', '📎'], ['ribbon', '芭蕾丝带', '⋈'], ['foldedcorner', '书页折角', '◢'],
+    ['sticker-pressed-flower', '压花枝条', '❧', ['left', .6]], ['sticker-washi-tape', '和纸胶带贴纸', '▤', ['left', .4]],
+    ['sticker-paperclip-pin', '回形针与图钉', '📎', ['right', .21]]]],
+  ['光影肌理', [['dappledlight', '树影窗光', '◐'], ['filmleak', '胶片漏光', '☀'], ['coffeering', '咖啡杯印', '◯'], ['sparkles', '星芒微光', '✦'], ['golddust', '微尘金粉', '✧'],
+    ['sticker-coffee-ring', '咖啡杯印贴纸', '◯', ['left', .79]]]],
+  ['出版符号', [['giantquote', '悬挂引号', '❝'], ['musicbar', '音乐播条', '♫'], ['viewfinder', '取景框码', '⌜'], ['barcode', '刊号条码', '▮'], ['cropmarks', '裁切十字', '✛'],
+    ['sticker-film-strip', '胶片小条', '▥', ['right', .4]], ['sticker-ticket-stub', '电影票根', '▱', ['right', .6]]]],
 ]);
 export const SHARE_DECORATIONS = Object.freeze(Object.fromEntries(SHARE_DECORATION_GROUPS.flatMap(([, items]) => items.map(([k, label]) => [k, label]))));
+export const SHARE_IMAGE_DECORATIONS = Object.freeze(Object.fromEntries(
+  SHARE_DECORATION_GROUPS.flatMap(([, items]) => items.filter(([, , , placement]) => placement).map(([key, , , placement]) => [key, placement])),
+));
 export const SHARE_PALETTES = {
   apricot: ['米杏', '#f5efdf', '#3f3b33', '#a0644b'], white: ['纯白', '#fcfcfa', '#323934', '#737c67'],
   pink: ['柔粉', '#f8eeef', '#514146', '#ad7b83'], blue: ['雾蓝', '#ecf1f4', '#384b55', '#6d899b'],
@@ -118,7 +136,7 @@ export function normalizeShare(input = {}) {
     else if (key === 'background' && typeof value === 'string' && /^(none|paper|bamboo|mountain|linen|night|img-[\w-]+|custom|native:\/[^\s]{1,2048})$/.test(value)) out[key] = value;
     else if (['photo1', 'photo2'].includes(key) && typeof value === 'string' && photoPattern.test(value)) out[key] = value;
     else if (key === 'decorations' && typeof value === 'string') {
-      const valid = [...new Set(value.split(',').map(v => v.trim()).filter(v => Object.hasOwn(SHARE_DECORATIONS, v)))].slice(0, 20);
+      const valid = [...new Set(value.split(',').map(v => v.trim()).filter(v => Object.hasOwn(SHARE_DECORATIONS, v)))];
       out[key] = valid.join(',');
     } else if (key === 'stickerLayers' && Array.isArray(value)) {
       out.stickerLayers = value.slice(0, 4).filter(item => item && typeof item === 'object' && typeof item.asset === 'string' && /^(img-[\w-]+|custom)$/.test(item.asset)).map(item => ({
