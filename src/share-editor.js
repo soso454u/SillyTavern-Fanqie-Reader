@@ -5,7 +5,7 @@
 
 import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
-import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, safeSharePolicies } from './share-settings.js';
+import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, shareBackgroundDefaults, shareBackgroundValues, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
@@ -17,6 +17,20 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   annotations.closeShare?.(); annotations.toolbar.hidden = true; window.getSelection()?.removeAllRanges();
   const controller = new AbortController(), signal = controller.signal, context = reader.host.context();
   const library = readShareLibrary(); let settings = library.last, templates = library.templates;
+  const backgroundByLayout = library.backgroundByLayout;
+  let backgroundPending = false;
+  function rememberLayoutBackground() {
+    backgroundByLayout[settings.layout] = shareBackgroundValues(settings);
+  }
+  function chooseLayout(layout) {
+    rememberLayoutBackground();
+    settings = normalizeShare({
+      ...settings, layout, ...SHARE_LAYOUT_PRESETS[layout],
+      ...(backgroundByLayout[layout] ?? shareBackgroundDefaults(layout)),
+    });
+    backgroundPending = true;
+    sync(); schedule();
+  }
   let people = sharePeople(context, messages), page = 0, model, timer, job = 0, closed = false, busy = false, outputURL;
   const privateKey = reader.chatKey ? `${shareStorageKey}:people:${reader.chatKey}` : '';
   let keepPeople = false, suppressed = [];
@@ -94,7 +108,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     ]),
   ]);
   function listen(node, type, fn) { node.addEventListener(type, fn, {signal}); }
-  function field(parent, key, label, kind = 'text', choices) {
+  function field(parent, key, label, kind = 'text', choices, resetLayoutDefault = false) {
     let input;
     if(Array.isArray(choices))input=make('select',{},choices.map(([value,text])=>make('option',{value,text})));
     else input=make('input',{type:kind});
@@ -103,9 +117,19 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     if(kind==='checkbox')input.checked=settings[key];else input.value=String(settings[key]);
     const output=kind==='range'?make('output',{text:String(settings[key])}):null;
     const row=make('label',{class:`fq-share-field${kind==='checkbox'?' fq-share-check':kind==='text'?' fq-share-stacked':''}`},[make('span',{text:label}),input,...(output?[output]:[])]);
-    parent.append(row);controls.set(key,input);if(kind==='range')input.style.setProperty('--fq-range-fill',`${(settings[key]-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);
+    if (resetLayoutDefault) {
+      const resetLabel = `恢复${label}的版式默认值`;
+      const reset = btn('↺', () => {
+        settings[key] = shareBackgroundDefaults(settings.layout)[key];
+        backgroundPending = true;
+        sync(); schedule();
+      }, { class: 'fq-share-reset', title: resetLabel, 'aria-label': resetLabel });
+      parent.append(make('div', { class: 'fq-share-reset-row' }, [row, reset]));
+    } else parent.append(row);
+    controls.set(key,input);if(kind==='range')input.style.setProperty('--fq-range-fill',`${(settings[key]-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);
     listen(input,kind==='range'||kind==='text'||kind==='color'?'input':'change',()=>{
       settings[key]=kind==='checkbox'?input.checked:kind==='range'||kind==='number'||key==='quality'?Number(input.value):input.value;
+      if (resetLayoutDefault) backgroundPending = true;
       settings=normalizeShare(settings);if(output){output.value=String(settings[key]);input.style.setProperty('--fq-range-fill',`${(settings[key]-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);}schedule();
     });return input;
   }
@@ -134,7 +158,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',...(SHARE_LAYOUT_PRESETS[key]||{})});
     const smallModel=prepareShare(thumbnail.getContext('2d'),sampleSettings,sample,[],SHARE_FONTS.song);
     renderShareImage(thumbnail,smallModel,0,{},.18);thumbnailModels.set(key,{canvas:thumbnail,model:smallModel});
-    const card=btn('',()=>{Object.assign(settings,{layout:key},SHARE_LAYOUT_PRESETS[key]||{});settings=normalizeShare(settings);schedule();sync();},{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
+    const card=btn('',()=>chooseLayout(key),{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
     card.append(make('span',{class:'fq-share-thumb-wrap'},[thumbnail]),make('span',{class:'fq-share-thumb-name',text:label}));
     layoutGrid.append(card);
   }
@@ -144,7 +168,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
 
   // 外观：配色、自定义四色与背景
   const palettes=make('div',{class:'fq-share-palettes','aria-label':'配色'});panels.appearance.append(palettes);
-  for(const [key,[label,paper,ink,accent]] of Object.entries(SHARE_PALETTES))palettes.append(btn(label,()=>{Object.assign(settings,{palette:key,paper,ink,accent,lineColor:accent,overlay:paper});sync();schedule();},{style:`--fq-share-swatch:${paper}`,'data-share-palette':key,'aria-pressed':String(settings.palette===key)}));
+  for(const [key,[label,paper,ink,accent]] of Object.entries(SHARE_PALETTES))palettes.append(btn(label,()=>{Object.assign(settings,{palette:key,paper,ink,accent,lineColor:accent,overlay:paper});backgroundPending=true;sync();schedule();},{style:`--fq-share-swatch:${paper}`,'data-share-palette':key,'aria-pressed':String(settings.palette===key)}));
   const colorGrid=make('div',{class:'fq-share-color-grid'});panels.appearance.append(colorGrid);
   for(const [key,label] of [['paper','底色'],['ink','文字'],['accent','强调'],['lineColor','划线']])field(colorGrid,key,label,'color');
   const bgOptions=[['none','纯色背景'],['paper','原色纸张'],['bamboo','疏影竹墨'],['mountain','远山烟雨'],['linen','亚麻纸纹'],['night','墨色夜读']];
@@ -182,8 +206,8 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   field(photoGroup, 'cardFrame', '装裱外框', 'select', [['none', '无外框'], ['mat', '画廊留白衬框'], ['doubleline', '复古双细线框'], ['shadow', '立体纸阶阴影']]);
   field(photoGroup, 'paperTexture', '纸张肌理', 'select', [['auto', '随版式默认'], ['cotton', '绵纸微粒'], ['linen', '十字亚麻纹'], ['grid', '手帐浅方格'], ['ruled', '信笺细横线'], ['vintage', '复古纸边晕']]);
   const bgAdvanced=advanced(panels.appearance,'背景位置与遮罩');
-  for(const [key,label,min,max,step] of [['posX','水平位置',0,100,1],['posY','垂直位置',0,100,1],['bgOpacity','背景透明度',0,1,.01],['fade','背景淡化',0,1,.01],['blur','背景模糊',0,20,1],['overlayOpacity','遮罩透明度',0,1,.01]])field(bgAdvanced,key,label,'range',{min,max,step});
-  field(bgAdvanced,'overlay','遮罩颜色','color');
+  for(const [key,label,min,max,step] of [['posX','水平位置',0,100,1],['posY','垂直位置',0,100,1],['bgOpacity','背景透明度',0,1,.01],['fade','背景淡化',0,1,.01],['blur','背景模糊',0,20,1],['overlayOpacity','遮罩透明度',0,1,.01]])field(bgAdvanced,key,label,'range',{min,max,step},true);
+  field(bgAdvanced,'overlay','遮罩颜色','color',undefined,true);
 
   // 排版：字体、字号、间距与划线
   const font=field(panels.typography,'font','字体','select',[['song','宋体'],['hei','黑体'],['kai','楷体'],['system','系统字体'],['reading','跟随阅读字体'],['uploaded','自定义字体库']]);
@@ -376,7 +400,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       templates.push({name:templateName.value.trim()||`我的模板 ${templates.length+1}`,settings:shareSnapshot(settings),policies:safeSharePolicies(people)});templateName.value='';persist();renderTemplates();status.textContent='已保存样式与策略（不含人物姓名与正文）。';
     })]),
     templateList,
-    make('div',{class:'fq-share-actions fq-share-fav-tools'},[btn('导入',()=>importFile.click()),btn('导出全部',()=>downloadJSON()),btn('恢复默认',()=>{settings=normalizeShare();sync();schedule();}),importFile]),
+    make('div',{class:'fq-share-actions fq-share-fav-tools'},[btn('导入',()=>importFile.click()),btn('导出全部',()=>downloadJSON()),btn('恢复默认',()=>{rememberLayoutBackground();settings=normalizeShare();backgroundPending=true;sync();schedule();}),importFile]),
     note('个人模板仅保存样式与匿名策略，不保存姓名与聊天正文。'),
   );
   listen(importFile,'change',async()=>{
@@ -430,7 +454,16 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     for(const button of dialog.querySelectorAll('[data-segment-key]'))button.setAttribute('aria-checked',String(String(settings[button.dataset.segmentKey])===button.dataset.segmentValue));
   }
   function persistPeople(){if(keepPeople&&privateKey)localStorage.setItem(privateKey,JSON.stringify({people:people.map(cleanPerson),suppressed}));}
-  function persist(){try{localStorage.setItem(shareStorageKey,JSON.stringify({last:shareSnapshot(settings),templates}));persistPeople();}catch{status.textContent='本地存储已满，当前调整仍可导出，但未能记忆。';}}
+  function persist() {
+    rememberLayoutBackground();
+    try {
+      localStorage.setItem(shareStorageKey, JSON.stringify({ last: shareSnapshot(settings), templates, backgroundByLayout }));
+      backgroundPending = false;
+      persistPeople();
+    } catch {
+      status.textContent = '本地存储已满，当前调整仍可导出，但未能记忆。';
+    }
+  }
   function bulk(mode){for(const p of people)p.mode=mode;renderPeople();schedule();}
   function renderPeople(){
     peopleList.replaceChildren();peopleCount.textContent=String(people.length);
@@ -456,7 +489,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       const rename=make('input',{value:template.name,'aria-label':`模板 ${index+1} 名称`,maxlength:40});
       listen(rename,'change',()=>{template.name=rename.value.trim()||'未命名模板';persist();});
       templateList.append(make('div',{class:'fq-share-template'},[rename,make('div',{class:'fq-share-actions'},[
-        btn('应用',()=>{settings=normalizeShare(template.settings);for(const [i,p] of people.entries()){const policy=template.policies?.[i];if(policy&&policy.role===p.role){p.mode=policy.mode;p.color=policy.color;}}renderPeople();sync();schedule();}),
+        btn('应用',()=>{rememberLayoutBackground();settings=normalizeShare(template.settings);backgroundPending=true;for(const [i,p] of people.entries()){const policy=template.policies?.[i];if(policy&&policy.role===p.role){p.mode=policy.mode;p.color=policy.color;}}renderPeople();sync();schedule();}),
         btn('复制',()=>{if(templates.length>=50)return;templates.push({...structuredClone(template),name:`${template.name} 副本`.slice(0,40)});persist();renderTemplates();}),
         btn('导出',()=>downloadJSON([template])),btn('删除',()=>{templates.splice(index,1);persist();renderTemplates();}),
       ])]));
@@ -656,7 +689,9 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     finally{if(!closed)setExportDisabled(busy||!model);}
   }
   const cleanup=()=>{
-    if(closed)return;closed=true;controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
+    if(closed)return;
+    if (backgroundPending) persist();
+    closed=true;controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
     for(const item of thumbnailModels.values()){item.canvas.width=item.canvas.height=1;}
     thumbnailModels.clear();
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const pending of faces.values())pending.then(resource=>resource.dispose()).catch(()=>{});faces.clear();

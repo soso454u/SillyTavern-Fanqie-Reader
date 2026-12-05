@@ -679,6 +679,26 @@ body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 #fq-share-dialog input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid var(--fq-panel); border-radius: 50%; background: var(--fq-ui-accent); box-shadow: none; }
 #fq-share-dialog .fq-share-field:has(output) { grid-template-columns: minmax(52px, .55fr) minmax(0, 1.55fr) 28px; gap: 7px; }
 #fq-share-dialog output { color: var(--fq-muted); font: 10px/1.4 system-ui; text-align: right; font-variant-numeric: tabular-nums; }
+#fq-share-dialog .fq-share-reset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 4px;
+}
+#fq-share-dialog button.fq-share-reset {
+  min-width: 26px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fq-muted);
+  font: 15px/1 system-ui, sans-serif;
+}
+#fq-share-dialog button.fq-share-reset:focus-visible {
+  outline: 2px solid var(--fq-ui-accent);
+  outline-offset: 1px;
+}
 #fq-share-dialog .fq-share-check { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 28px; margin: 2px 0; font-size: 11px; cursor: pointer; }
 #fq-share-dialog .fq-share-check > span { color: inherit; }
 #fq-share-dialog input[type="checkbox"] { position: relative; flex: 0 0 26px; width: 26px; height: 15px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--fq-line); appearance: none; -webkit-appearance: none; cursor: pointer; box-shadow: none; }

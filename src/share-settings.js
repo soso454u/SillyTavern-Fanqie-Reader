@@ -116,6 +116,12 @@ export const SHARE_DEFAULTS = Object.freeze({
   comment: '', moodTag: '', decorations: '', decorOpacity: .85, stickerLayers: [],
   bodyPrivacy: false, maskStyle: 'blur', maskColorMode: 'theme', maskColor: '#707769', maskRadius: 5, maskBlur: 7, maskWidth: 3.5,
 });
+const shareBackgroundKeys = ['posX', 'posY', 'bgOpacity', 'fade', 'blur', 'overlayOpacity', 'overlay'];
+export const shareBackgroundValues = settings => Object.fromEntries(shareBackgroundKeys.map(key => [key, settings[key]]));
+export function shareBackgroundDefaults(layout) {
+  const preset = SHARE_LAYOUT_PRESETS[layout];
+  return Object.fromEntries(shareBackgroundKeys.map(key => [key, preset?.[key] ?? SHARE_DEFAULTS[key]]));
+}
 const shareRanges = { posX: [0,100], posY: [0,100], bgOpacity: [0,1], fade: [0,1], blur: [0,20], overlayOpacity: [0,1], size: [18,44], letter: [0,6], leading: [1.3,2.6], paragraph: [0,2], indent: [0,2], marginX: [36,140], marginY: [24,110], quality: [1,2], decorOpacity: [.15,1], maskRadius: [0,20], maskBlur: [0,14], maskWidth: [2,7] };
 const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], photo1Filter: ['auto','original','bw','warm','cool'], photo2Filter: ['auto','original','bw','warm','cool'], cardFrame: ['none','mat','doubleline','shadow'], paperTexture: ['auto','cotton','linen','grid','ruled','vintage'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','pages','tall','long','compact'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
 const clampNum = (value, min, max, fallback) => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
@@ -166,8 +172,19 @@ export const shareStorageKey = 'fanqie_reader_share_v2';
 export function readShareLibrary() {
   try {
     const data = JSON.parse(localStorage.getItem(shareStorageKey) || '{}');
-    return { last: normalizeShare(data.last), templates: Array.isArray(data.templates) ? data.templates.slice(0,50).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0,40), settings: shareSnapshot(t.settings), policies: safeSharePolicies(t.policies) })) : [] };
-  } catch { return { last: normalizeShare(), templates: [] }; }
+    const last = normalizeShare(data.last);
+    const backgroundByLayout = {};
+    for (const layout of Object.keys(SHARE_LAYOUTS)) {
+      const saved = data.backgroundByLayout?.[layout];
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
+      const defaults = shareBackgroundDefaults(layout);
+      const background = normalizeShare({ ...defaults, ...saved });
+      backgroundByLayout[layout] = shareBackgroundValues(background);
+    }
+    // 旧版只保存最后使用的参数，将它们归到当时所选的版式。
+    if (data.last) backgroundByLayout[last.layout] = shareBackgroundValues(last);
+    return { last, backgroundByLayout, templates: Array.isArray(data.templates) ? data.templates.slice(0,50).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0,40), settings: shareSnapshot(t.settings), policies: safeSharePolicies(t.policies) })) : [] };
+  } catch { return { last: normalizeShare(), backgroundByLayout: {}, templates: [] }; }
 }
 export function safeSharePolicies(people = []) {
   return (Array.isArray(people)?people:[]).slice(0,100).filter(p=>p&&typeof p==='object').map(p => ({ role: ['char','user','npc'].includes(p.role) ? p.role : 'npc', mode: ['original','hidden','anonymous','custom'].includes(p.mode) ? p.mode : 'original', color: /^#[\da-f]{6}$/i.test(p.color) ? p.color : '#7c8273' }));
