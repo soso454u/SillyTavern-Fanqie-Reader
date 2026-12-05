@@ -28,51 +28,60 @@ export class ReaderAnnotations {
     const button = (action, text) => element('button', { type: 'button', 'data-selection-action': action, text });
     this.toolbar = element('div', { id: 'fq-selection-tools', hidden: '', role: 'toolbar', 'aria-label': '选中文字操作' }, [button('copy', '复制'), button('underline', '直线'), button('wave', '波浪线'), button('clear', '取消划线'), button('share', '分享选段'), button('chapter', '分享本章')]);
     document.body.append(this.toolbar);
-    const shareShortcut = element('button', { id: 'fq-mobile-share', type: 'button', text: '分享选段' });
-    reader.chat.after(shareShortcut);
-    let pressedSelection;
-    shareShortcut.addEventListener('pointerdown', event => {
+    let pressedSelection = null;
+    this.toolbar.addEventListener('pointerdown', event => {
       event.preventDefault();
-      pressedSelection = this.selectionRange();
+      pressedSelection = this.selectionRange() ?? this.selection;
     }, { signal });
-    shareShortcut.addEventListener('pointercancel', () => { pressedSelection = null; }, { signal });
-    shareShortcut.addEventListener('click', event => {
-      const selection = this.selectionRange() ?? (event.detail ? pressedSelection : null);
-      pressedSelection = null;
-      this.openShare(true, { selection: selection ?? null, pasteFallback: true }).catch(error => this.reader.notice(error.message));
-    }, { signal });
-    this.toolbar.addEventListener('pointerdown', event => event.preventDefault(), { signal });
+    this.toolbar.addEventListener('pointercancel', () => { pressedSelection = null; }, { signal });
     this.toolbar.addEventListener('click', event => {
-      const action = event.target.closest('[data-selection-action]')?.dataset.selectionAction; if (!action || !this.selection) return;
-      if (action === 'copy') navigator.clipboard.writeText(this.selection.quote).catch(() => this.reader.notice('复制失败，请使用系统复制菜单。'));
-      if (action === 'underline') this.toggleUnderline('solid');
-      if (action === 'wave') this.toggleUnderline('wavy');
-      if (action === 'clear') this.toggleUnderline(null);
-      if (action === 'share' || action === 'chapter') this.openShare(action === 'share').catch(error => this.reader.notice(error.message));
+      const action = event.target.closest('[data-selection-action]')?.dataset.selectionAction;
+      const selected = (event.detail ? pressedSelection : null) ?? this.selection;
+      pressedSelection = null;
+      if (!action || !selected?.root.isConnected || !this.reader.state.selectionTools) return;
+      if (action === 'copy') navigator.clipboard.writeText(selected.quote).catch(() => this.reader.notice('复制失败，请使用系统复制菜单。'));
+      if (action === 'underline') this.toggleUnderline('solid', selected);
+      if (action === 'wave') this.toggleUnderline('wavy', selected);
+      if (action === 'clear') this.toggleUnderline(null, selected);
+      if (action === 'share' || action === 'chapter') this.openShare(action === 'share', { selection: selected }).catch(error => this.reader.notice(error.message));
     }, { signal });
     const queueSelection = () => {
-      clearTimeout(this.selectionTimer); this.selectionTimer = setTimeout(() => this.readSelection(), 140);
+      if (this.selectionFrame) return;
+      this.selectionFrame = requestAnimationFrame(() => {
+        this.selectionFrame = 0;
+        if (!signal.aborted) this.readSelection();
+      });
     };
     document.addEventListener('selectionchange', queueSelection, { signal });
-    // 系统长按菜单和选区手柄也可触发一次更新，保留原生选字行为。
-    for (const type of ['touchend', 'contextmenu']) reader.chat.addEventListener(type, queueSelection, { signal, passive: true });
+    reader.chat.addEventListener('pointerup', queueSelection, { signal, passive: true, capture: true });
+    const finishNativeSelection = () => {
+      queueSelection();
+      // iOS 可能在长按或拖动选区手柄结束后才把选区同步给页面。
+      clearTimeout(this.selectionTimer);
+      this.selectionTimer = setTimeout(queueSelection, 220);
+    };
+    for (const type of ['touchend', 'touchcancel', 'contextmenu']) {
+      reader.chat.addEventListener(type, finishNativeSelection, { signal, passive: true, capture: true });
+    }
     const reposition = () => {
-      if (this.toolbar.hidden || this.positionFrame) return;
+      if (!this.selection || this.positionFrame) return;
       this.positionFrame = requestAnimationFrame(() => { this.positionFrame = 0; if (!signal.aborted) this.positionToolbar(); });
     };
     window.addEventListener('scroll', reposition, { signal, passive: true, capture: true });
     window.addEventListener('resize', reposition, { signal, passive: true });
     for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, reposition, { signal, passive: true });
     signal.addEventListener('abort', () => {
-      this.observer.disconnect(); clearTimeout(this.selectionTimer); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame); this.toolbar.remove(); shareShortcut.remove(); this.closeShare?.();
+      this.observer.disconnect(); clearTimeout(this.selectionTimer); cancelAnimationFrame(this.selectionFrame); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame); this.toolbar.remove(); this.closeShare?.();
       CSS.highlights?.delete('fq-reader-underline'); CSS.highlights?.delete('fq-reader-wave'); this.clearFallback(); this.cache.clear(); this.pending.clear(); this.markIndex.clear(); this.selection = null; for (const url of this.urls) URL.revokeObjectURL(url);
     }, { once: true });
   }
   marks() { const key = this.reader.chatKey; return key && Object.hasOwn(this.reader.state.annotations, key) ? this.reader.state.annotations[key] : emptyMarks; }
   selectionRange() {
     const selection = window.getSelection();
-    if (!selection?.rangeCount || selection.isCollapsed || this.dialog?.open) return null;
-    const range = selection.getRangeAt(0), root = nodeElement(range.startContainer)?.closest('#chat > .mes .mes_text');
+    if (!selection?.rangeCount || this.dialog?.open) return null;
+    const range = selection.getRangeAt(0);
+    if (range.collapsed) return null;
+    const root = nodeElement(range.startContainer)?.closest('#chat > .mes .mes_text');
     if (!root || !this.reader.chat.contains(root) || !root.contains(range.endContainer) || nodeElement(range.startContainer)?.closest('pre,code,button,textarea,input,select,option,script,style,noscript,template,svg,math,iframe,[contenteditable]')) return null;
     const quote = range.toString(); if (!quote.trim() || quote.length > 10000) return null;
     const before = range.cloneRange(); before.selectNodeContents(root); before.setEnd(range.startContainer, range.startOffset);
@@ -81,56 +90,65 @@ export class ReaderAnnotations {
   }
   readSelection() {
     const selected = this.reader.state.selectionTools ? this.selectionRange() : null;
-    if (!selected) { this.toolbar.hidden = true; return; }
     this.selection = selected;
+    if (!selected) { this.toolbar.hidden = true; return; }
     const marked = this.marks().some(mark => mark.id === selected.id && mark.start < selected.end && mark.end > selected.start);
     this.toolbar.querySelector('[data-selection-action="clear"]').hidden = !marked;
-    this.toolbar.hidden = false;
     this.positionToolbar();
   }
   positionToolbar() {
     const { root, range } = this.selection ?? {};
-    if (!root?.isConnected || !range || range.collapsed || window.getSelection()?.isCollapsed !== false) { this.toolbar.hidden = true; return; }
-    const viewport = window.visualViewport, inset = 8, gap = 12;
-    const view = { left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0, width: viewport?.width ?? innerWidth, height: viewport?.height ?? innerHeight };
-    const chat = this.reader.chat.getBoundingClientRect();
-    if (matchMedia('(pointer: coarse), (hover: none), (max-width: 768px)').matches) {
-      // 贴在聊天区下缘上方。原生选字菜单出现时，工具条无需依赖选区的屏幕坐标。
-      const edge = Math.min(chat.bottom, view.top + view.height);
-      if (edge <= view.top || chat.top >= view.top + view.height) { this.toolbar.hidden = true; return; }
-      this.toolbar.style.setProperty('--fq-selection-dock-bottom', `${Math.max(0, Math.round(innerHeight - edge))}px`);
-      this.toolbar.style.setProperty('--fq-selection-max-width', `${Math.max(1, view.width - inset * 2)}px`);
-      this.toolbar.dataset.placement = 'dock';
+    const live = window.getSelection();
+    if (!this.reader.state.selectionTools || this.dialog?.open || !root?.isConnected || !range ||
+        !live?.rangeCount || live.getRangeAt(0).collapsed) {
+      this.toolbar.hidden = true;
       return;
     }
+    const viewport = window.visualViewport, inset = 8;
+    const touch = matchMedia('(pointer: coarse), (hover: none)').matches;
+    const gap = touch ? 60 : 12;
+    const view = { left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0, width: viewport?.width ?? innerWidth, height: viewport?.height ?? innerHeight };
+    const chat = this.reader.chat.getBoundingClientRect();
     const cut = this.reader.pager.active() ? parseFloat(getComputedStyle(this.reader.chat).getPropertyValue('--fq-page-clip')) || 0 : 0;
-    const topEdge = Math.max(view.top + inset, chat.top), bottomEdge = Math.min(view.top + view.height - inset, chat.bottom - cut);
-    const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0 && rect.bottom > topEdge && rect.top < bottomEdge && rect.right > view.left && rect.left < view.left + view.width);
-    if (!rects.length) { this.toolbar.hidden = true; return; }
+    const topEdge = Math.max(view.top + inset, chat.top + 4);
+    const bottomEdge = Math.min(view.top + view.height - inset, chat.bottom - cut - 4);
+    const inView = rect => rect.width > 0 && rect.height > 0 && rect.bottom > topEdge && rect.top < bottomEdge && rect.right > view.left && rect.left < view.left + view.width;
+    const rects = Array.from(range.getClientRects()).filter(inView);
+    if (!rects.length) {
+      const bounds = range.getBoundingClientRect();
+      if (inView(bounds)) rects.push(bounds);
+    }
+    if (bottomEdge <= topEdge || !rects.length) { this.toolbar.hidden = true; return; }
+
     this.toolbar.style.setProperty('--fq-selection-max-width', `${Math.max(1, view.width - inset * 2)}px`);
-    this.toolbar.style.setProperty('--fq-selection-max-height', `${Math.max(1, view.height - inset * 2)}px`);
+    this.toolbar.style.setProperty('--fq-selection-max-height', `${bottomEdge - topEdge}px`);
+    this.toolbar.hidden = false;
     const box = this.toolbar.getBoundingClientRect(), first = rects[0], last = rects.at(-1);
-    const popupTop = Math.max(view.top + inset, chat.top + 4), popupBottom = Math.min(view.top + view.height - inset, chat.bottom - 4);
     const above = Math.max(first.top, topEdge) - gap - box.height;
     const below = Math.min(last.bottom, bottomEdge) + gap;
-    const placement = above >= popupTop ? 'above' : below + box.height <= popupBottom ? 'below' : first.top - popupTop >= popupBottom - last.bottom ? 'above' : 'below';
-    const anchor = placement === 'above' ? first : last, center = (anchor.left + anchor.right) / 2;
+    let placement;
+    if (above >= topEdge) placement = 'above';
+    else if (below + box.height <= bottomEdge) placement = 'below';
+    else if (touch) placement = 'dock';
+    else placement = first.top - topEdge >= bottomEdge - last.bottom ? 'above' : 'below';
+    const anchor = placement === 'above' ? first : last;
+    const center = placement === 'dock' ? view.left + view.width / 2 : (anchor.left + anchor.right) / 2;
     const x = Math.max(view.left + inset, Math.min(center - box.width / 2, view.left + view.width - box.width - inset));
-    const y = Math.max(popupTop, Math.min(placement === 'above' ? above : below, popupBottom - box.height));
+    const y = Math.max(topEdge, Math.min(placement === 'above' ? above : below, bottomEdge - box.height));
     this.toolbar.style.setProperty('--fq-selection-x', `${Math.round(x)}px`);
     this.toolbar.style.setProperty('--fq-selection-y', `${Math.round(y)}px`);
     this.toolbar.style.setProperty('--fq-selection-arrow', `${Math.max(12, Math.min(box.width - 12, center - x))}px`);
     this.toolbar.dataset.placement = placement;
   }
-  toggleUnderline(style = 'solid') {
-    const mark = this.selection; if (!mark || !this.reader.chatKey) return;
+  toggleUnderline(style = 'solid', mark = this.selection) {
+    if (!mark || !this.reader.chatKey) return;
     const rows = this.marks(), overlaps = row => row.id === mark.id && row.start < mark.end && row.end > mark.start;
     const next = rows.filter(row => !overlaps(row));
     if (style) next.push({ id: mark.id, start: mark.start, end: mark.end, quote: mark.quote, style });
     if (next.length > 300) next.splice(0, next.length - 300);
     Object.defineProperty(this.reader.state.annotations, this.reader.chatKey, { value: next, enumerable: true, writable: true, configurable: true });
     const keys = Object.keys(this.reader.state.annotations); if (keys.length > 30) delete this.reader.state.annotations[keys[0]];
-    this.reader.persist(); window.getSelection()?.removeAllRanges(); this.toolbar.hidden = true; this.render();
+    this.reader.persist(); window.getSelection()?.removeAllRanges(); this.selection = null; this.toolbar.hidden = true; this.render();
   }
   observe() { this.observer.observe(this.reader.chat, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['mesid'] }); }
   clearFallback(root = this.reader.chat) { for (const span of root.querySelectorAll('span[data-fq-underline]')) span.replaceWith(...span.childNodes); }

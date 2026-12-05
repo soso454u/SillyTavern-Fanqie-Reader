@@ -10,7 +10,7 @@ import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
 
-export function openShareEditor(annotations, useSelection = false, { selection = annotations.selection, pasteFallback = false } = {}) {
+export function openShareEditor(annotations, useSelection = false, { selection = annotations.selectionRange() } = {}) {
   const reader = annotations.reader, selected = selection ? { ...selection } : null;
   const messages = [...reader.chat.querySelectorAll(':scope > .mes[mesid]')];
   if (!messages.length) { reader.notice('当前没有可以分享的章节。'); return; }
@@ -62,11 +62,11 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   const previous = btn('‹', () => changePage(-1), { 'aria-label': '上一张' }), next = btn('›', () => changePage(1), { 'aria-label': '下一张' });
   const sources = [['chapter', '整章']];
   if (selected) sources.push(['selection', '选中文字']);
-  if (pasteFallback) sources.push(['paste', '粘贴摘录']);
+  sources.push(['paste', '粘贴摘录']);
   const source = make('select', { 'aria-label': '分享范围' }, sources.map(([value,text]) => make('option',{value,text})));
-  source.value = useSelection && selected ? 'selection' : pasteFallback ? 'paste' : 'chapter';
+  source.value = useSelection && selected ? 'selection' : 'chapter';
   const chapter = make('select', { 'aria-label': '分享章节' }, messages.map(m => make('option', { value: m.getAttribute('mesid'), text: `第 ${m.getAttribute('mesid')} 章 · ${m.getAttribute('is_user') === 'true' ? 'User' : '角色'}` })));
-  chapter.value = String(useSelection && selected ? selected.id : (reader.pager.active() ? reader.pager.current()?.node.getAttribute('mesid') : reader.anchor(.5)?.id) ?? messages.at(-1).getAttribute('mesid'));
+  chapter.value = String(selected?.id ?? (reader.pager.active() ? reader.pager.current()?.node.getAttribute('mesid') : reader.anchor(.5)?.id) ?? messages.at(-1).getAttribute('mesid'));
   const tabs = make('div', { class: 'fq-share-tabs', role: 'tablist', 'aria-label': '分享设置' });
   const editor = make('div', { class: 'fq-share-controls' });
   const tabLabels = { layout:'版式', appearance:'外观', typography:'排版', elements:'元素', content:'内容', favorites:'收藏' };
@@ -354,12 +354,14 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   noteGroup.append(make('label', { class: 'fq-share-field fq-share-stacked' }, [make('span', { text: '书摘批注 / 随感' }), commentInput]));
   let draftDirty = false, lastBaseText = '';
   const excerptBody = advanced(noteGroup, '微调本次摘录文字（不改动原章节）');
-  const draftBody = make('textarea', { class: 'fq-share-textarea', rows: '4', maxlength: '8000', placeholder: '将自动载入当前摘录原文，可直接增删或换行…', 'aria-label': '微调摘录文字' });
+  const draftBody = make('textarea', { class: 'fq-share-textarea', rows: '4', maxlength: '8000', 'aria-label': '微调摘录文字' });
   const revealPaste = () => {
-    if (source.value !== 'paste') return;
-    activate('content');
-    excerptBody.closest('details').open = true;
-    draftBody.placeholder = '用系统菜单拷贝选中的正文，再粘贴到这里。';
+    const pasting = source.value === 'paste';
+    draftBody.placeholder = pasting ? '用系统菜单拷贝选中的正文，再粘贴到这里。' : '将自动载入当前摘录原文，可直接增删或换行…';
+    if (pasting) {
+      activate('content');
+      excerptBody.closest('details').open = true;
+    }
   };
   listen(draftBody, 'input', () => { draftDirty = draftBody.value !== lastBaseText; schedule(); });
   const resetDraft = btn('恢复原文', () => { draftDirty = false; draftBody.value = lastBaseText; schedule(); });
