@@ -28,6 +28,19 @@ export class ReaderAnnotations {
     const button = (action, text) => element('button', { type: 'button', 'data-selection-action': action, text });
     this.toolbar = element('div', { id: 'fq-selection-tools', hidden: '', role: 'toolbar', 'aria-label': '选中文字操作' }, [button('copy', '复制'), button('underline', '直线'), button('wave', '波浪线'), button('clear', '取消划线'), button('share', '分享选段'), button('chapter', '分享本章')]);
     document.body.append(this.toolbar);
+    const shareShortcut = element('button', { id: 'fq-mobile-share', type: 'button', text: '分享选段' });
+    reader.chat.after(shareShortcut);
+    let pressedSelection;
+    shareShortcut.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      pressedSelection = this.selectionRange();
+    }, { signal });
+    shareShortcut.addEventListener('pointercancel', () => { pressedSelection = null; }, { signal });
+    shareShortcut.addEventListener('click', event => {
+      const selection = this.selectionRange() ?? (event.detail ? pressedSelection : null);
+      pressedSelection = null;
+      this.openShare(true, { selection: selection ?? null, pasteFallback: true }).catch(error => this.reader.notice(error.message));
+    }, { signal });
     this.toolbar.addEventListener('pointerdown', event => event.preventDefault(), { signal });
     this.toolbar.addEventListener('click', event => {
       const action = event.target.closest('[data-selection-action]')?.dataset.selectionAction; if (!action || !this.selection) return;
@@ -51,21 +64,26 @@ export class ReaderAnnotations {
     window.addEventListener('resize', reposition, { signal, passive: true });
     for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, reposition, { signal, passive: true });
     signal.addEventListener('abort', () => {
-      this.observer.disconnect(); clearTimeout(this.selectionTimer); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame); this.toolbar.remove(); this.closeShare?.();
+      this.observer.disconnect(); clearTimeout(this.selectionTimer); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame); this.toolbar.remove(); shareShortcut.remove(); this.closeShare?.();
       CSS.highlights?.delete('fq-reader-underline'); CSS.highlights?.delete('fq-reader-wave'); this.clearFallback(); this.cache.clear(); this.pending.clear(); this.markIndex.clear(); this.selection = null; for (const url of this.urls) URL.revokeObjectURL(url);
     }, { once: true });
   }
   marks() { const key = this.reader.chatKey; return key && Object.hasOwn(this.reader.state.annotations, key) ? this.reader.state.annotations[key] : emptyMarks; }
-  readSelection() {
+  selectionRange() {
     const selection = window.getSelection();
-    if (!this.reader.state.selectionTools || !selection?.rangeCount || selection.isCollapsed || this.dialog?.open) { this.toolbar.hidden = true; return; }
+    if (!selection?.rangeCount || selection.isCollapsed || this.dialog?.open) return null;
     const range = selection.getRangeAt(0), root = nodeElement(range.startContainer)?.closest('#chat > .mes .mes_text');
-    if (!root || !root.contains(range.endContainer) || nodeElement(range.startContainer)?.closest('pre,code,button,textarea,input,select,option,script,style,noscript,template,svg,math,iframe,[contenteditable]')) { this.toolbar.hidden = true; return; }
-    const quote = range.toString(); if (!quote.trim() || quote.length > 10000) { this.toolbar.hidden = true; return; }
+    if (!root || !this.reader.chat.contains(root) || !root.contains(range.endContainer) || nodeElement(range.startContainer)?.closest('pre,code,button,textarea,input,select,option,script,style,noscript,template,svg,math,iframe,[contenteditable]')) return null;
+    const quote = range.toString(); if (!quote.trim() || quote.length > 10000) return null;
     const before = range.cloneRange(); before.selectNodeContents(root); before.setEnd(range.startContainer, range.startOffset);
     const start = before.toString().length, id = Number(root.closest('.mes').getAttribute('mesid'));
-    this.selection = { id, start, end: start + quote.length, quote, root, range: range.cloneRange() };
-    const marked = this.marks().some(mark => mark.id === id && mark.start < start + quote.length && mark.end > start);
+    return { id, start, end: start + quote.length, quote, root, range: range.cloneRange() };
+  }
+  readSelection() {
+    const selected = this.reader.state.selectionTools ? this.selectionRange() : null;
+    if (!selected) { this.toolbar.hidden = true; return; }
+    this.selection = selected;
+    const marked = this.marks().some(mark => mark.id === selected.id && mark.start < selected.end && mark.end > selected.start);
     this.toolbar.querySelector('[data-selection-action="clear"]').hidden = !marked;
     this.toolbar.hidden = false;
     this.positionToolbar();
@@ -247,5 +265,5 @@ export class ReaderAnnotations {
     });
   }
   story() { const c = this.reader.host.context(); return c.groups?.find(group => String(group.id) === String(c.groupId))?.name || c.characters?.[c.characterId]?.name || '故事摘记'; }
-  async openShare(useSelection = false) { return openShareEditor(this, useSelection); }
+  async openShare(useSelection = false, options) { return openShareEditor(this, useSelection, options); }
 }

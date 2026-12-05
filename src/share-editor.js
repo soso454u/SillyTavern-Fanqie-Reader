@@ -10,8 +10,8 @@ import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
 
-export function openShareEditor(annotations, useSelection = false) {
-  const reader = annotations.reader, selected = annotations.selection ? { ...annotations.selection } : null;
+export function openShareEditor(annotations, useSelection = false, { selection = annotations.selection, pasteFallback = false } = {}) {
+  const reader = annotations.reader, selected = selection ? { ...selection } : null;
   const messages = [...reader.chat.querySelectorAll(':scope > .mes[mesid]')];
   if (!messages.length) { reader.notice('当前没有可以分享的章节。'); return; }
   annotations.closeShare?.(); annotations.toolbar.hidden = true; window.getSelection()?.removeAllRanges();
@@ -46,8 +46,11 @@ export function openShareEditor(annotations, useSelection = false) {
   const zoom=btn('放大',()=>{previewZoom=!previewZoom;preview.dataset.fit=previewZoom?'width':'page';zoom.textContent=previewZoom?'整页':'放大';zoom.setAttribute('aria-pressed',String(previewZoom));},{class:'fq-share-zoom','aria-pressed':'false'});
   preview.dataset.fit='page';
   const previous = btn('‹', () => changePage(-1), { 'aria-label': '上一张' }), next = btn('›', () => changePage(1), { 'aria-label': '下一张' });
-  const source = make('select', { 'aria-label': '分享范围' }, [['chapter','整章'], ...(selected ? [['selection','选中文字']] : [])].map(([value,text]) => make('option',{value,text})));
-  source.value = useSelection && selected ? 'selection' : 'chapter';
+  const sources = [['chapter', '整章']];
+  if (selected) sources.push(['selection', '选中文字']);
+  if (pasteFallback) sources.push(['paste', '粘贴摘录']);
+  const source = make('select', { 'aria-label': '分享范围' }, sources.map(([value,text]) => make('option',{value,text})));
+  source.value = useSelection && selected ? 'selection' : pasteFallback ? 'paste' : 'chapter';
   const chapter = make('select', { 'aria-label': '分享章节' }, messages.map(m => make('option', { value: m.getAttribute('mesid'), text: `第 ${m.getAttribute('mesid')} 章 · ${m.getAttribute('is_user') === 'true' ? 'User' : '角色'}` })));
   chapter.value = String(useSelection && selected ? selected.id : (reader.pager.active() ? reader.pager.current()?.node.getAttribute('mesid') : reader.anchor(.5)?.id) ?? messages.at(-1).getAttribute('mesid'));
   const tabs = make('div', { class: 'fq-share-tabs', role: 'tablist', 'aria-label': '分享设置' });
@@ -328,6 +331,12 @@ export function openShareEditor(annotations, useSelection = false) {
   let draftDirty = false, lastBaseText = '';
   const excerptBody = advanced(noteGroup, '微调本次摘录文字（不改动原章节）');
   const draftBody = make('textarea', { class: 'fq-share-textarea', rows: '4', maxlength: '8000', placeholder: '将自动载入当前摘录原文，可直接增删或换行…', 'aria-label': '微调摘录文字' });
+  const revealPaste = () => {
+    if (source.value !== 'paste') return;
+    activate('content');
+    excerptBody.closest('details').open = true;
+    draftBody.placeholder = '用系统菜单拷贝选中的正文，再粘贴到这里。';
+  };
   listen(draftBody, 'input', () => { draftDirty = draftBody.value !== lastBaseText; schedule(); });
   const resetDraft = btn('恢复原文', () => { draftDirty = false; draftBody.value = lastBaseText; schedule(); });
   excerptBody.append(draftBody, make('div', { class: 'fq-share-actions' }, [resetDraft]));
@@ -513,7 +522,7 @@ export function openShareEditor(annotations, useSelection = false) {
   }
   function content(){
     const message=messages.find(m=>m.getAttribute('mesid')===chapter.value)||messages.at(-1),root=message.querySelector('.mes_text'), role=message.getAttribute('is_user')==='true'?'user':'char';
-    const baseText=source.value==='selection'&&selected?selected.quote:root?.innerText??'';
+    const baseText=source.value==='paste'?'':source.value==='selection'&&selected?selected.quote:root?.innerText??'';
     lastBaseText=baseText;
     if(!draftDirty&&document.activeElement!==draftBody)draftBody.value=baseText;
     const text=draftDirty?draftBody.value:baseText;
@@ -539,6 +548,11 @@ export function openShareEditor(annotations, useSelection = false) {
     try{
       chapter.hidden=chapter.disabled=source.value==='selection';if(chapter.disabled&&selected)chapter.value=String(selected.id);
       const snapshot=normalizeShare(settings),data=content();
+      if (source.value === 'paste' && !data.text.trim()) {
+        model = null; canvas.width = canvas.height = 1; sync();
+        status.textContent = '请粘贴摘录文字，再生成分享图。';
+        return;
+      }
       const family=await familyFor(snapshot);if(closed||token!==job)return;
       await document.fonts.ready;if(closed||token!==job)return;
       const result=prepareShare(canvas.getContext('2d'),snapshot,data,people,family);
@@ -644,8 +658,9 @@ export function openShareEditor(annotations, useSelection = false) {
     reader.abort?.signal.removeEventListener('abort',cleanup);annotations.signal.removeEventListener('abort',cleanup);if(annotations.closeShare===cleanup)annotations.closeShare=null;annotations.dialog=null;
   };
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
-  for(const node of [source,chapter])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;schedule();});
+  for(const node of [source,chapter])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;if(node===source)revealPaste();schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
+  revealPaste();
   Promise.all([
     Promise.all([
       Promise.all([...new Set(Object.values(SHARE_ART_ASSETS))].map(async key => [key, await loadImage(key)])),
