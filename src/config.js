@@ -13,10 +13,16 @@ export const PALETTES = {
   pink: ['淡粉', '#f8eef0', '#eddee2', '#fff7f8', '#4c3c42', '#826b74', '#e2cfd6', '#966174', '#f0e0e6'],
   night: ['夜墨', '#242523', '#1c1e1c', '#2b2d29', '#d2c7b5', '#aaa596', '#484b42', '#efaa85', '#33362f'],
 };
+export const ART_BACKGROUNDS = [
+  ['piano-shadow', '窗边琴影'], ['rain-moon', '雨窗夜月'], ['velvet-rose', '暗红玫瑰'],
+];
+export const BUILTIN_BACKGROUNDS = [
+  ['paper', '原色纸张'], ['bamboo', '疏影竹墨'], ['mountain', '远山烟雨'],
+  ['linen', '亚麻纸纹'], ['night', '墨色夜读'], ...ART_BACKGROUNDS,
+];
 export const BACKGROUNDS = [
   ['none', '无背景'], ['native', '跟随酒馆原生背景'],
-  ['paper', '原色纸张'], ['bamboo', '疏影竹墨'], ['mountain', '远山烟雨'],
-  ['linen', '亚麻纸纹'], ['night', '墨色夜读'], ['custom', '自定义上传'],
+  ...BUILTIN_BACKGROUNDS, ['custom', '自定义上传'],
 ];
 export const DEFAULTS = Object.freeze({
   version: VERSION, enabled: true, nativeUI: true, theme: 'auto', customColors: false, unified: true,

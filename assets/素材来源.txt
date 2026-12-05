@@ -5,3 +5,9 @@
 亚麻纸纹：https://iili.io/onzOAfp.md.jpg → linen.jpg
 墨色夜读：https://iili.io/onzeH7t.md.jpg → night.jpg
 *-thumb.jpg 为对应原图最长边 180 像素的缩略图。
+
+新增书页背景与分享配图共用素材。来源为用户提供的本地 PNG，保留 1536×1024 原始分辨率并无损压缩为 WebP。
+窗边琴影：ChatGPT 图像 2026年12月5日 13_31_01.png → piano-shadow.webp
+雨窗夜月：ChatGPT 图像 2026年12月5日 13_31_08.png → rain-moon.webp
+暗红玫瑰：ChatGPT 图像 2026年12月5日 13_31_12.png → velvet-rose.webp
+以上三款素材的 *-thumb.jpg 为最长边 256 像素的缩略图。

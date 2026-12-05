@@ -3,6 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { BUILTIN_BACKGROUNDS } from './config.js';
 import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
 import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, shareBackgroundDefaults, shareBackgroundValues, safeSharePolicies } from './share-settings.js';
@@ -171,7 +172,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   for(const [key,[label,paper,ink,accent]] of Object.entries(SHARE_PALETTES))palettes.append(btn(label,()=>{Object.assign(settings,{palette:key,paper,ink,accent,lineColor:accent,overlay:paper});backgroundPending=true;sync();schedule();},{style:`--fq-share-swatch:${paper}`,'data-share-palette':key,'aria-pressed':String(settings.palette===key)}));
   const colorGrid=make('div',{class:'fq-share-color-grid'});panels.appearance.append(colorGrid);
   for(const [key,label] of [['paper','底色'],['ink','文字'],['accent','强调'],['lineColor','划线']])field(colorGrid,key,label,'color');
-  const bgOptions=[['none','纯色背景'],['paper','原色纸张'],['bamboo','疏影竹墨'],['mountain','远山烟雨'],['linen','亚麻纸纹'],['night','墨色夜读']];
+  const bgOptions = [['none', '纯色背景'], ...BUILTIN_BACKGROUNDS];
   const background=field(panels.appearance,'background','背景图','select',bgOptions);
   const upload=make('input',{type:'file',accept:'image/png,image/jpeg,image/webp',hidden:''});
   panels.appearance.append(make('div',{class:'fq-share-actions'},[btn('上传背景',()=>upload.click()),btn('酒馆图库',loadNativeGallery),upload]));

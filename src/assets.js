@@ -3,6 +3,8 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { ART_BACKGROUNDS } from './config.js';
+
 const DB = 'fanqie-reader-assets';
 function database() {
   return new Promise((resolve, reject) => {
@@ -137,7 +139,10 @@ export async function prepareImage(file) {
     return { ...best, thumb, originalBytes: file.size, optimized: true };
   } finally { bitmap.close(); }
 }
-export function assetURL(name, thumb = false) { return new URL(`assets/${name}${thumb ? '-thumb' : ''}.jpg`, import.meta.url).href; }
+export function assetURL(name, thumb = false) {
+  const extension = !thumb && ART_BACKGROUNDS.some(([key]) => key === name) ? 'webp' : 'jpg';
+  return new URL(`assets/${name}${thumb ? '-thumb' : ''}.${extension}`, import.meta.url).href;
+}
 export function stickerURL(name) { return new URL(`assets/${name}.png`, import.meta.url).href; }
 
 // 字体独立存放，不把二进制塞进酒馆设置；只在用户选择时解码。

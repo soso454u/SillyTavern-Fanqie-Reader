@@ -3,6 +3,8 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { ART_BACKGROUNDS, BUILTIN_BACKGROUNDS } from './config.js';
+
 export const SHARE_LAYOUTS = {
   vogue: '时尚画刊', kinfolk: '慢生活志', brutalist: '先锋特集', broadsheet: '文艺副刊',
   filmstrip: '双格胶片', lookbook: '双图画册',
@@ -82,7 +84,7 @@ export const SHARE_BUILTIN_PHOTOS = Object.freeze([
   ['share-kitten', '奶油小猫 · 插画'], ['share-pages', '卷页书影 · 黑白'],
   ['share-forest', '暮色森林 · 油画'], ['share-crumpled', '微皱白纸 · 肌理'],
   ['mountain', '远山烟雨 · 水墨'], ['bamboo', '疏影竹墨 · 东方'],
-  ['linen', '亚麻织纹 · 纸感'], ['night', '墨色夜读 · 深色'],
+  ['linen', '亚麻织纹 · 纸感'], ['night', '墨色夜读 · 深色'], ...ART_BACKGROUNDS,
 ]);
 export const SHARE_DECORATION_GROUPS = Object.freeze([
   ['印章徽记', [['waxseal', '火漆蜡印', '⚜'], ['cinnabarseal', '朱文藏印', '印'], ['postmark', '复古邮戳', '◎'], ['exlibris', '藏书票章', '◈'], ['approved', '珍藏方戳', '▣'],
@@ -125,7 +127,10 @@ export function shareBackgroundDefaults(layout) {
 const shareRanges = { posX: [0,100], posY: [0,100], bgOpacity: [0,1], fade: [0,1], blur: [0,20], overlayOpacity: [0,1], size: [18,44], letter: [0,6], leading: [1.3,2.6], paragraph: [0,2], indent: [0,2], marginX: [36,140], marginY: [24,110], quality: [1,2], decorOpacity: [.15,1], maskRadius: [0,20], maskBlur: [0,14], maskWidth: [2,7] };
 const shareChoices = { layout: Object.keys(SHARE_LAYOUTS), palette: Object.keys(SHARE_PALETTES), fit: ['cover','contain','tile'], photo1Filter: ['auto','original','bw','warm','cool'], photo2Filter: ['auto','original','bw','warm','cool'], cardFrame: ['none','mat','doubleline','shadow'], paperTexture: ['auto','cotton','linen','grid','ruled','vintage'], font: ['song','hei','kai','system','reading','uploaded'], align: ['left','center','justify'], ratio: ['landscape','square','portrait','poster','pages','tall','long','compact'], lineStyle: ['original','solid','wavy','highlight','none'], maskStyle: ['blur','theme','ink','solid'], maskColorMode: ['theme','person','manual'] };
 const clampNum = (value, min, max, fallback) => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
-const photoPattern = /^(auto|none|paper|bamboo|mountain|linen|night|share-[a-z]+|img-[\w-]+|custom|native:\/[^\s]{1,2048})$/;
+const shareBackgroundAssets = new Set(BUILTIN_BACKGROUNDS.map(([key]) => key));
+const libraryImagePattern = /^(img-[\w-]+|custom|native:\/[^\s]{1,2048})$/;
+const validShareBackground = value => value === 'none' || shareBackgroundAssets.has(value) || libraryImagePattern.test(value);
+const validSharePhoto = value => value === 'auto' || validShareBackground(value) || /^share-[a-z]+$/.test(value);
 export function normalizeShare(input = {}) {
   const out = { ...SHARE_DEFAULTS, stickerLayers: [] };
   const rawLayout = typeof input?.layout === 'string' && Object.hasOwn(SHARE_LAYOUT_ALIASES, input.layout) ? SHARE_LAYOUT_ALIASES[input.layout] : input?.layout;
@@ -139,8 +144,8 @@ export function normalizeShare(input = {}) {
     else if (key === 'comment' && typeof value === 'string') out[key] = value.slice(0,400);
     else if (key === 'moodTag' && typeof value === 'string') out[key] = value.slice(0,60);
     else if (key === 'fontAsset' && typeof value === 'string' && /^[\w-]{0,100}$/.test(value)) out[key] = value;
-    else if (key === 'background' && typeof value === 'string' && /^(none|paper|bamboo|mountain|linen|night|img-[\w-]+|custom|native:\/[^\s]{1,2048})$/.test(value)) out[key] = value;
-    else if (['photo1', 'photo2'].includes(key) && typeof value === 'string' && photoPattern.test(value)) out[key] = value;
+    else if (key === 'background' && typeof value === 'string' && validShareBackground(value)) out[key] = value;
+    else if (['photo1', 'photo2'].includes(key) && typeof value === 'string' && validSharePhoto(value)) out[key] = value;
     else if (key === 'decorations' && typeof value === 'string') {
       const valid = [...new Set(value.split(',').map(v => v.trim()).filter(v => Object.hasOwn(SHARE_DECORATIONS, v)))];
       out[key] = valid.join(',');
