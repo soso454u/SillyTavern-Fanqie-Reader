@@ -520,7 +520,7 @@ body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 2
   width: auto;
   min-width: 0;
   min-height: 28px;
-  padding: 3px 22px 3px 8px;
+  padding: 3px 8px;
   border: 1px solid color-mix(in srgb, var(--fq-line) 70%, transparent);
   border-radius: 7px;
   background: color-mix(in srgb, var(--fq-soft) 55%, var(--fq-panel));
@@ -639,7 +639,7 @@ body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 }
 #fq-share-dialog :is(input[type="text"],textarea,select) { width: 100%; min-height: 30px; padding: 4px 8px; }
 #fq-share-dialog :is(input,textarea)::placeholder { color: var(--fq-muted); opacity: .6; font-size: 11px; }
-#fq-share-dialog select { appearance: auto; -webkit-appearance: auto; cursor: pointer; }
+#fq-share-dialog select { -webkit-appearance: none; appearance: none; cursor: pointer; }
 #fq-share-dialog .fq-share-stacked { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 #fq-share-dialog .fq-share-stacked > span { color: var(--fq-muted); font-size: 10px; }
 #fq-share-dialog input[type="color"] {
