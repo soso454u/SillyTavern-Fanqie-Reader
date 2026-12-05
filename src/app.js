@@ -411,7 +411,7 @@ export class Reader {
     for (const key of ['mode', 'method', 'separator']) this.attribute(body, `data-fq-${key}`, s[key]);
     this.attribute(body, 'data-fq-user-style', s.userStyle);
     for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']) {
-      const value = s[key] === 'auto' ? (s.mode === 'standard' || key === 'chapter' || key === 'prompt' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
+      const value = s[key] === 'auto' ? (s.mode === 'standard' || s.mode === 'illustrated' || key === 'chapter' || key === 'prompt' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
       this.attribute(body, `data-fq-${key}`, value);
     }
     if (s.mode !== 'immersive' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }

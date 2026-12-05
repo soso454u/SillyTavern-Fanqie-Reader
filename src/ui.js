@@ -33,7 +33,7 @@ const schema = {
     ['bgScope', '背景区域', options('reading:阅读区域|global:全局背景')],
   ],
   reading: [
-    ['mode', '阅读模式', options('standard:标准模式|light:轻阅读模式|immersive:沉浸模式')],
+    ['mode', '阅读模式', options('standard:标准模式|illustrated:插画阅读|light:轻阅读模式|immersive:沉浸模式')],
     ['method', '阅读方式', options('scroll:上下滑动|pages:左右翻页')],
     ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
     ['remember', '记忆阅读位置', 'check'],
@@ -62,7 +62,7 @@ const groups = {
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
-const modeNotes = { standard: '头像 · 消息操作', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
+const modeNotes = { standard: '头像 · 消息操作', illustrated: '圆形头像 · 章首居中', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
 const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'modelIcon', 'prompt'];
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
