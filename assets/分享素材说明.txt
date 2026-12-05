@@ -57,3 +57,8 @@ Horizontal 4:3 minimalist Mediterranean and Parisian limestone museum gallery co
 
 [share-magazine.jpg]
 Vertical 3:4 Kinfolk and Céline quiet-luxury editorial still-life photograph on a warm cream travertine and natural Belgian linen table: a handmade matte ceramic vase holding one sculpted olive branch and a pale ivory magnolia stem bathed in dappled afternoon venetian-blind shadows, beside a tiny minimalist espresso cup on warm sunlit stone, medium format 120 film grain, soft butter-cream, warm stone taupe, and muted espresso palette. Completely text-free, NO text, NO letters, NO numbers, NO watermarks, NO borders, NO frames.
+
+新增分享材质，2026-12-05
+
+生成方式：本地程序化渲染（numpy + PIL 数值噪声与合成），非 AI 生成。图片仅含羊皮纸肌理与极淡经纬网，无任何文字。
+share-starchart.jpg：星象航海图（starchart）可选背景「航海图羊皮 · 老纸」，1200×1600 像素 JPEG。暖赭羊皮底、纤维拉丝、轻微霉斑、压暗边缘、极淡星点与经纬网，中部约六成区域保持干净，便于叠加正文。默认背景仍为插件本地绘制的夜色星图，此材质仅在「外观 → 背景」中手动选择。

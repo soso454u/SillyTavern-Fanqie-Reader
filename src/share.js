@@ -277,6 +277,8 @@ const stationeryGeometry = {
   sticky: { x: 194, right: 174, top: 372, footer: 244, creditY: 52, outer: '#b48656', creditInk: '#fff1d4' },
   radio: { x: 72, top: 466, footer: 124, creditY: 56, outer: '#18244a' },
   library: { x: 155, top: 556, footer: 234, creditY: 48, outer: '#3d5045', creditInk: '#372b19' },
+  typewriter: { x: 128, top: 268, footer: 250, creditY: 88, outer: '#241f1c' },
+  starchart: { x: 132, top: 262, footer: 196, creditY: 96, outer: '#060a18', creditInk: '#cbb27e' },
 };
 const verticalPunctuation = {
   '，': '︐', '。': '︒', '、': '︑', '：': '︓', '；': '︔', '！': '︕', '？': '︖',

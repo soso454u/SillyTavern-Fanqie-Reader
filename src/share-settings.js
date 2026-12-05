@@ -16,13 +16,14 @@ export const SHARE_LAYOUTS = {
   clipping: '报刊剪报', airmail: '航空信笺', vinyl: '黑胶唱片', vertical: '竖排诗笺',
   calendar: '日签台历', sticky: '软木便签墙', radio: '深夜电台', library: '图书借阅卡',
   chiikawa: '吉伊小可爱', christmas: '圣诞童话', diary: '拾光手记', notebook: '私藏手帐', cat: '软萌小猫',
+  typewriter: '打字机密函', starchart: '星象航海图',
 };
 export const SHARE_LAYOUT_GROUPS = Object.freeze([
   ['all', '全部', null],
   ['featured', '精选', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
   ['magazine', '杂志', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'lookbook', 'editorial', 'bookspread', 'journal', 'clipping']],
-  ['literary', '书卷', ['broadsheet', 'kinfolk', 'editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread', 'airmail', 'vertical', 'library']],
-  ['cinema', '光影', ['filmstrip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight', 'vinyl', 'radio']],
+  ['literary', '书卷', ['broadsheet', 'kinfolk', 'editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread', 'airmail', 'vertical', 'library', 'typewriter']],
+  ['cinema', '光影', ['filmstrip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight', 'vinyl', 'radio', 'starchart']],
   ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat', 'calendar', 'sticky', 'airmail']],
 ]);
 // 合并同题材重复模板与旧版移除键，确保用户已保存模板自动无缝映射。
@@ -71,6 +72,8 @@ export const SHARE_LAYOUT_PRESETS = Object.freeze({
   radio: { palette: 'indigo', paper: '#0d1530', ink: '#f2f5ff', accent: '#9fb4e8', lineColor: '#9fb4e8', overlay: '#0d1530', size: 22, font: 'song', letter: 0, leading: 1.95, paragraph: 0.55, indent: 2, marginX: 66, marginY: 50, align: 'left' },
   library: { palette: 'apricot', paper: '#ecdcb4', ink: '#2b2620', accent: '#8c3027', lineColor: '#8c3027', overlay: '#ecdcb4', size: 21, font: 'song', letter: 0, leading: 1.8, paragraph: 0.38, indent: 2, marginX: 66, marginY: 50, align: 'left' },
   cat: { palette: 'blush', paper: '#fdf9f4', ink: '#3d302a', accent: '#c47882', lineColor: '#c47882', overlay: '#fdf9f4', size: 26, letter: .3, leading: 1.78, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
+  typewriter: { palette: 'white', paper: '#ece4d4', ink: '#2b2b30', accent: '#a8342a', lineColor: '#a8342a', overlay: '#ece4d4', size: 23, font: 'song', letter: .18, leading: 1.92, paragraph: .58, indent: 2, marginX: 72, marginY: 54, align: 'left' },
+  starchart: { palette: 'indigo', paper: '#0d1730', ink: '#f0e8d6', accent: '#d8b273', lineColor: '#d8b273', overlay: '#0d1730', size: 22, font: 'song', letter: .22, leading: 1.94, paragraph: .5, indent: 2, marginX: 76, marginY: 54, align: 'left' },
 });
 export const SHARE_ART_PRESETS = SHARE_LAYOUT_PRESETS;
 export const SHARE_ART_ASSETS = Object.freeze({ editorial: 'share-pages', director: 'share-architect', filmstrip: 'share-architect', lookbook: 'share-architect', vogue: 'share-magazine', kinfolk: 'share-magazine', brutalist: 'share-architect', broadsheet: 'share-pages', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages', cat: 'share-kitten', butterfly: 'share-butterfly', clipping: 'share-architect', airmail: 'share-cinema', vinyl: 'share-magazine', sticky: 'share-cinema' });
@@ -82,7 +85,7 @@ export const SHARE_BUILTIN_PHOTOS = Object.freeze([
   ['share-cinema', '落日列车 · 胶片'], ['share-magazine', '玉兰陶器 · 静物'],
   ['share-architect', '巴黎拱廊 · 光影'], ['share-butterfly', '晨光书页 · 蝶影'],
   ['share-kitten', '奶油小猫 · 插画'], ['share-pages', '卷页书影 · 黑白'],
-  ['share-forest', '暮色森林 · 油画'], ['share-crumpled', '微皱白纸 · 肌理'],
+  ['share-forest', '暮色森林 · 油画'], ['share-crumpled', '微皱白纸 · 肌理'], ['share-starchart', '航海图羊皮 · 老纸'],
   ['mountain', '远山烟雨 · 水墨'], ['bamboo', '疏影竹墨 · 东方'],
   ['linen', '亚麻织纹 · 纸感'], ['night', '墨色夜读 · 深色'], ...ART_BACKGROUNDS,
 ]);

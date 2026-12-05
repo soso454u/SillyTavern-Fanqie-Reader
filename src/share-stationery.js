@@ -333,5 +333,205 @@ export const SHARE_STATIONERY_ART = (() => {
     ctx.restore();
   }
 
-  return { clipping: renderClipping, airmail: renderAirmail, vinyl: renderVinyl, vertical: renderVertical, calendar: renderCalendar, sticky: renderSticky, radio: renderRadio, library: renderLibrary };
+  // 打字机密函：连打复写纸、打字机色带压痕与红色机密章
+  function renderTypewriter(ctx, d) {
+    const H = d.height, x0 = 52, y0 = 44, sheetW = W - x0 * 2, sheetH = H - y0 * 2;
+    const textX = d.x, textW = d.width, ink = d.ink, accent = d.accent;
+    const r = rng(1984);
+    // 桌面
+    const desk = ctx.createLinearGradient(0, 0, W * .5, H);
+    desk.addColorStop(0, '#302822'); desk.addColorStop(.5, '#241d18'); desk.addColorStop(1, '#14100d');
+    ctx.fillStyle = desk; ctx.fillRect(0, 0, W, H);
+    noise(ctx, W, H, '#0a0806', .32, 3, 5);
+    fibers(ctx, W, H, '#7b6650', .1, 220, 9);
+    ctx.save(); ctx.globalAlpha = .05; ctx.strokeStyle = '#d2bda0'; ctx.lineWidth = 1;
+    for (let y = 30; y < H; y += 82) { ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(W * .28, y - 9, W * .66, y + 10, W, y - 3); ctx.stroke(); }
+    ctx.restore();
+    // 下层复写副本
+    shadow(ctx, 26, 14, .42); ctx.fillStyle = '#c6bfad'; rr(ctx, x0 + 8, y0 + 10, sheetW - 14, sheetH - 12, 2); ctx.fill(); noShadow(ctx);
+    // 主纸
+    shadow(ctx, 32, 17, .5); ctx.fillStyle = d.paper; rr(ctx, x0, y0, sheetW, sheetH, 2); ctx.fill(); noShadow(ctx);
+    ctx.save(); rr(ctx, x0, y0, sheetW, sheetH, 2); ctx.clip();
+    noise(ctx, W, H, '#6b5836', .1, 2, 17);
+    fibers(ctx, W, H, '#b7a684', .16, 260, 4);
+    ctx.fillStyle = '#1b1714';
+    for (let x = x0 + 24; x <= x0 + sheetW - 24; x += 26) {
+      ctx.beginPath(); ctx.arc(x, y0 + 9, 4.2, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y0 + sheetH - 9, 4.2, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+    // 页眉
+    const hy = y0 + 42, dp = dateParts();
+    ctx.save();
+    ctx.fillStyle = accent; ctx.globalAlpha = .93; rr(ctx, x0 + 38, hy - 22, 106, 34, 3); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#f7f2e6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 17px ${FONTS.song}`; ctx.fillText('机 密', x0 + 91, hy - 4);
+    ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = accent; ctx.globalAlpha = .78; ctx.font = `700 10px ${FONTS.mono}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+    ctx.fillText('CONFIDENTIAL', x0 + 38, hy + 26);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.globalAlpha = 1;
+    // 档案号
+    const fileNo = 'SR-' + dp.dot.replace(/\./g, '') + '-' + String(Math.floor(r() * 900) + 100);
+    ctx.textAlign = 'right'; ctx.fillStyle = ink; ctx.globalAlpha = .58; ctx.font = `12px ${FONTS.mono}`;
+    ctx.fillText('FILE No. ' + fileNo, x0 + sheetW - 38, hy - 6);
+    ctx.fillText(dp.dot + '  ·  夜读档案', x0 + sheetW - 38, hy + 13);
+    ctx.globalAlpha = 1; ctx.textAlign = 'left';
+    // 页眉双线
+    ctx.fillStyle = ink; ctx.globalAlpha = .8; ctx.fillRect(x0 + 38, hy + 40, sheetW - 76, 1.3);
+    ctx.globalAlpha = .45; ctx.fillRect(x0 + 38, hy + 45, sheetW - 76, 3.2);
+    ctx.globalAlpha = 1;
+    // 标题与信息
+    d.label('title', textX, hy + 64, 26, ink, textW);
+    d.label('info', textX, hy + 112, 14, ink, textW);
+    // 打字机色带压痕
+    const bandY = d.top - 10, bandH = d.size * 1.86;
+    ctx.save();
+    const band = ctx.createLinearGradient(0, bandY, 0, bandY + bandH);
+    band.addColorStop(0, 'rgba(58,66,92,0)'); band.addColorStop(.22, 'rgba(58,66,92,.075)');
+    band.addColorStop(.82, 'rgba(58,66,92,.075)'); band.addColorStop(1, 'rgba(58,66,92,0)');
+    ctx.fillStyle = band; ctx.fillRect(textX - 8, bandY, textW + 16, bandH);
+    ctx.restore();
+    // 红笔校改：下划线与插入符
+    ctx.save();
+    ctx.strokeStyle = accent; ctx.globalAlpha = .72; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(textX + 2, d.top + d.size * 1.16);
+    ctx.bezierCurveTo(textX + 30, d.top + d.size * 1.23, textX + 62, d.top + d.size * 1.09, textX + 98, d.top + d.size * 1.18);
+    ctx.stroke();
+    ctx.globalAlpha = .6; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(textX + 40, d.top + d.size * 1.5); ctx.lineTo(textX + 46, d.top + d.size * 1.38); ctx.lineTo(textX + 52, d.top + d.size * 1.5); ctx.stroke();
+    ctx.restore();
+    // 撕线与存档信息
+    const cutY = H - 208;
+    ctx.save(); ctx.setLineDash([5, 6]); ctx.strokeStyle = ink; ctx.globalAlpha = .3; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0 + 38, cutY); ctx.lineTo(x0 + sheetW - 38, cutY); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = .45; ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = `11px ${FONTS.hei}`;
+    ctx.fillText('沿此线撕下 · 复写副本', W / 2, cutY + 22);
+    ctx.textAlign = 'left'; ctx.globalAlpha = .42; ctx.font = `11px ${FONTS.mono}`;
+    ctx.fillText('复写副本 · ' + fileNo, x0 + 38, H - 118);
+    ctx.restore();
+    // 机密章
+    ctx.save();
+    ctx.translate(x0 + sheetW - 84, H - 150); ctx.rotate(-.22);
+    ctx.globalAlpha = .82; ctx.strokeStyle = accent; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(0, 0, 47, 0, 7); ctx.stroke();
+    ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(0, 0, 40, 0, 7); ctx.stroke();
+    ctx.fillStyle = accent; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 21px ${FONTS.song}`; ctx.fillText('绝 密', 0, 2);
+    ctx.globalAlpha = .78; ctx.font = `600 9px ${FONTS.hei}`;
+    for (let i = 0; i < 4; i++) {
+      ctx.save(); ctx.rotate((i - 1.5) * .44);
+      ctx.textAlign = 'center'; ctx.fillText('夜读档案', 0, -33);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // 星象航海图：夜航海图、罗盘与星座连线
+  function renderStarchart(ctx, d) {
+    const H = d.height, x0 = 38, y0 = 38, cw = W - x0 * 2;
+    const textX = d.x, textW = d.width, ink = d.ink, accent = d.accent;
+    const headW = Math.max(240, textW - 172);
+    const r = rng(20251205);
+    // 夜空
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0b1430'); sky.addColorStop(.55, '#070c1c'); sky.addColorStop(1, '#04060f');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    const neb = ctx.createRadialGradient(W * .78, H * .2, 20, W * .78, H * .2, 340);
+    neb.addColorStop(0, 'rgba(88,76,152,.22)'); neb.addColorStop(1, 'rgba(88,76,152,0)');
+    ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H);
+    const neb2 = ctx.createRadialGradient(W * .16, H * .8, 20, W * .16, H * .8, 300);
+    neb2.addColorStop(0, 'rgba(38,98,122,.18)'); neb2.addColorStop(1, 'rgba(38,98,122,0)');
+    ctx.fillStyle = neb2; ctx.fillRect(0, 0, W, H);
+    // 星点
+    for (let i = 0; i < 520; i++) {
+      const x = r() * W, y = r() * H, big = r() > .93, rad = big ? 1.2 + r() * .9 : .35 + r() * .6;
+      ctx.globalAlpha = big ? .55 + r() * .45 : .16 + r() * .5;
+      ctx.fillStyle = big ? '#fff8e4' : '#dfe7ff';
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // 边框与角饰
+    ctx.save(); ctx.strokeStyle = accent; ctx.globalAlpha = .5; ctx.lineWidth = 1.4;
+    ctx.strokeRect(x0, y0, cw, H - y0 * 2);
+    ctx.globalAlpha = .24; ctx.lineWidth = .8; ctx.strokeRect(x0 + 7, y0 + 7, cw - 14, H - y0 * 2 - 14);
+    ctx.globalAlpha = .55; ctx.lineWidth = 1.2;
+    for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x0 + cw, y0, -1, 1], [x0, H - y0, 1, -1], [x0 + cw, H - y0, -1, -1]]) {
+      ctx.beginPath(); ctx.moveTo(cx + sx * 4, cy + sy * 26); ctx.lineTo(cx + sx * 4, cy + sy * 4); ctx.lineTo(cx + sx * 26, cy + sy * 4); ctx.stroke();
+    }
+    ctx.restore();
+    // 天球经纬网
+    const gx = W - 158, gy = 228, gr = Math.min(196, Math.max(118, H * .23));
+    ctx.save(); ctx.strokeStyle = accent; ctx.globalAlpha = .16; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(gx, gy, gr, 0, 7); ctx.stroke();
+    ctx.globalAlpha = .11; ctx.beginPath(); ctx.arc(gx, gy, gr * .68, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(gx, gy, gr * .36, 0, 7); ctx.stroke();
+    ctx.globalAlpha = .07;
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(gx - Math.cos(a) * gr, gy - Math.sin(a) * gr); ctx.lineTo(gx + Math.cos(a) * gr, gy + Math.sin(a) * gr); ctx.stroke();
+    }
+    ctx.restore();
+    // 罗盘
+    ctx.save(); ctx.translate(gx, gy);
+    ctx.strokeStyle = accent; ctx.globalAlpha = .78; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, 56, 0, 7); ctx.stroke();
+    ctx.globalAlpha = .42; ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(0, 0, 48, 0, 7); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2 - Math.PI / 2, len = i % 2 ? 28 : 44, wide = i % 2 ? 6 : 9;
+      ctx.globalAlpha = i % 2 ? .45 : .88; ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * len, Math.sin(a) * len);
+      ctx.lineTo(Math.cos(a + Math.PI / 2) * wide, Math.sin(a + Math.PI / 2) * wide);
+      ctx.lineTo(Math.cos(a + Math.PI) * 7, Math.sin(a + Math.PI) * 7);
+      ctx.lineTo(Math.cos(a - Math.PI / 2) * wide, Math.sin(a - Math.PI / 2) * wide);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#f5ecd8'; ctx.globalAlpha = .95; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = accent; ctx.globalAlpha = .85; ctx.font = `700 11px ${FONTS.mono}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('N', 0, -62); ctx.fillText('S', 0, 70); ctx.fillText('E', 66, 4); ctx.fillText('W', -66, 4);
+    ctx.restore();
+    // 角落星座
+    ctx.save();
+    const cluster = [[72, 78], [104, 62], [118, 100], [88, 118], [62, 104]];
+    ctx.strokeStyle = accent; ctx.globalAlpha = .34; ctx.lineWidth = .9;
+    ctx.beginPath(); cluster.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+    ctx.globalAlpha = .75; ctx.fillStyle = '#fff6e0';
+    cluster.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], 2, 0, 7); ctx.fill(); });
+    ctx.restore();
+    // 坐标注记
+    ctx.save(); ctx.globalAlpha = .62; ctx.fillStyle = accent; ctx.textAlign = 'right'; ctx.font = `11px ${FONTS.mono}`;
+    ctx.fillText('N 31°14′  E 121°28′', x0 + cw - 26, y0 + 40);
+    ctx.textAlign = 'left'; ctx.globalAlpha = .5;
+    ctx.fillText('CELESTIAL CHART · 夜航', x0 + 26, H - y0 - 22);
+    ctx.restore();
+    // 正文区压暗，保证文字可读
+    const midY = d.top + Math.max(120, (H - 196 - d.top) / 2);
+    const shade = ctx.createRadialGradient(textX + textW * .5, midY, 30, textX + textW * .5, midY, Math.max(textW * .92, 320));
+    shade.addColorStop(0, 'rgba(3,6,16,.62)'); shade.addColorStop(.55, 'rgba(3,6,16,.48)'); shade.addColorStop(1, 'rgba(3,6,16,0)');
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
+    // 页眉
+    ctx.save(); ctx.globalAlpha = .72; ctx.fillStyle = accent; ctx.font = `700 11px ${FONTS.mono}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
+    ctx.fillText('CELESTIAL  CHART', textX, 96);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.restore();
+    d.label('title', textX, 118, 32, accent, headW);
+    d.label('info', textX, 178, 14, ink, headW);
+    // 刻度尺
+    ctx.save(); ctx.strokeStyle = accent; ctx.globalAlpha = .34; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(textX, 222); ctx.lineTo(textX + headW, 222); ctx.stroke();
+    ctx.globalAlpha = .26;
+    for (let i = 0; i <= 24; i++) {
+      const x = textX + headW / 24 * i, long = i % 6 === 0;
+      ctx.beginPath(); ctx.moveTo(x, 222); ctx.lineTo(x, long ? 232 : 227); ctx.stroke();
+    }
+    ctx.restore();
+    // 页脚
+    ctx.save(); ctx.strokeStyle = accent; ctx.globalAlpha = .3; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(textX, H - 118); ctx.lineTo(x0 + cw - 38, H - 118); ctx.stroke(); ctx.restore();
+  }
+
+  return { clipping: renderClipping, airmail: renderAirmail, vinyl: renderVinyl, vertical: renderVertical, calendar: renderCalendar, sticky: renderSticky, radio: renderRadio, library: renderLibrary, typewriter: renderTypewriter, starchart: renderStarchart };
 })();
