@@ -62,7 +62,7 @@ const groups = {
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
-const modeNotes = { standard: '头像 · 消息操作', illustrated: '圆形头像 · 章首居中', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
+const modeNotes = { standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
 const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'modelIcon', 'prompt'];
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
