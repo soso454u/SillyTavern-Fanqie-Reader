@@ -200,10 +200,12 @@ export class Reader {
         const inset = Math.round(Math.max(0, innerHeight - viewport.height - viewport.offsetTop));
         const keyboardOpen = isInputActive() || inset > 60 || offsetTop > 2;
         const prev = this.lastViewport;
-        const effectiveHeight = keyboardOpen ? `${height}px` : '';
-        const effectiveOffset = keyboardOpen ? `${offsetTop}px` : '';
+        // Safari 的地址栏与键盘都会缩小可见区域；缩放阅读时仍沿用 CSS 视口。
+        const fitViewport = viewport.scale === 1 && (keyboardOpen || this.state.mode === 'immersive');
+        const effectiveHeight = fitViewport ? `${height}px` : '';
+        const effectiveOffset = fitViewport ? `${offsetTop}px` : '';
         if (!keyboardOpen && prev?.keyboardOpen && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
-        if (prev && prev.width === width && prev.effectiveHeight === effectiveHeight && prev.effectiveOffset === effectiveOffset && prev.inset === (keyboardOpen ? inset : 0)) return;
+        if (prev && prev.width === width && prev.effectiveHeight === effectiveHeight && prev.effectiveOffset === effectiveOffset && prev.keyboardOpen === keyboardOpen && prev.inset === (keyboardOpen ? inset : 0)) return;
         const widthChanged = !!prev && prev.width !== width;
         this.lastViewport = { width, height, inset: keyboardOpen ? inset : 0, effectiveHeight, effectiveOffset, keyboardOpen };
         this.style(sheld, '--fq-keyboard-inset', keyboardOpen ? `${inset}px` : '');

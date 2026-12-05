@@ -156,20 +156,22 @@ body[data-fq-enabled][data-fq-mode="light"] #chat > .mes[mesid]:not([mesid=""]):
   background-size: 20px 1px; background-position: left center, right center; background-repeat: no-repeat;
   text-align: center; font-size: 11px; font-weight: 400; letter-spacing: .12em;
 }
-body[data-fq-enabled][data-fq-mode="light"] #chat > .mes { flex-wrap: wrap; row-gap: 0; }
-body[data-fq-enabled][data-fq-mode="light"] #chat > .mes > .mes_block { flex-basis: 100%; }
-/* 轻阅读原生编辑与更多位于章节旁；展开编辑时仍使用原生布局。 */
-body[data-fq-enabled][data-fq-mode="light"] #chat > .mes:not(:has(.edit_textarea, .reasoning_edit_textarea)) > .mes_block > .ch_name { height: 0; min-height: 0; padding: 0; }
-body[data-fq-enabled][data-fq-mode="light"] #chat > .mes:not(:has(.edit_textarea, .reasoning_edit_textarea)) .mes_buttons { position: absolute; top: 16px; right: 0; gap: 3px; max-width: 32%; overflow: visible; }
-body[data-fq-enabled][data-fq-mode="light"] #chat .mes_buttons > .mes_button { padding: 3px 5px; border-radius: 6px; font-size: 12px; }
+/* 轻阅读使用整行消息操作，窄屏展开后可换行，保留原生编辑布局。 */
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="light"] #chat > .mes:not(:has(.edit_textarea, .reasoning_edit_textarea)) > .mes_block > .ch_name {
+  height: auto !important; min-height: 0 !important; gap: 4px;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="light"] #chat > .mes:not(:has(.edit_textarea, .reasoning_edit_textarea)) > .mes_block > .ch_name .mes_buttons {
+  position: relative !important; inset: auto !important; margin-inline-start: auto; gap: 3px; max-width: 100% !important;
+}
+body[data-fq-enabled][data-fq-mode="light"] #chat > .mes > .mes_block > .ch_name .extraMesButtons { flex-wrap: wrap; justify-content: flex-end; }
+body[data-fq-enabled][data-fq-mode="light"] #chat > .mes > .mes_block > .ch_name .mes_buttons .mes_button { padding: 5px 6px; border-radius: 6px; font-size: 12px; }
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="light"][data-fq-actions="show"]:not([data-generating="true"], [data-swiping="true"]) #chat > .mes:not(:has(.edit_textarea, .reasoning_edit_textarea)) > .mes_block > .ch_name .mes_buttons:not([hidden]) { display: flex !important; }
 body[data-fq-enabled][data-fq-mode="light"] #chat > .mes[is_user="true"] { margin-block: 0; border-left: 0; padding-left: 0; --fq-chapter-inset: 0px; }
 body[data-fq-enabled][data-fq-mode="immersive"] #chat > .mes { border: 0; border-radius: 0; gap: 0; padding: 0; margin-block: var(--fq-floor-gap, 0px); }
 body[data-fq-enabled][data-fq-mode="immersive"] #chat > .mes[is_user="true"] { padding-left: 0; border-left: 0; }
 body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="auto"] #chat > .mes[mesid]:not([mesid=""]):not(.smallSysMes)::before { content: none; }
 body[data-fq-enabled][data-fq-mode="immersive"] #chat .mes_text { padding-block: 4px 12px; }
 body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="show"] #chat > .mes { display: block; padding-top: 0; }
-body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="show"] #chat > .mes[mesid]:not([mesid=""]):not(.smallSysMes)::before { content: '第 ' attr(mesid) ' 章'; position: relative; display: block; inset: auto; margin: 0 0 10px; padding: 8px 0 0; width: auto; text-align: left; font-size: 11px; }
-body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="show"] #chat > .mes > .mes_block { width: 100%; }
 body[data-fq-enabled][data-fq-mode="immersive"] #chat { padding-top: 14px; padding-bottom: 8px; }
 body[data-fq-enabled][data-fq-mode="immersive"]:not([data-fq-revealed]) #sheld { width: min(100%, var(--sheldWidth, 100%)); }
 body[data-fq-enabled][data-fq-mode="immersive"][data-fq-method="pages"] #chat:not([data-fq-page-fallback]) { padding-block: 0; gap: 0; scrollbar-gutter: auto; scrollbar-width: none; overflow-y: auto; overscroll-behavior-x: none; scroll-behavior: auto; clip-path: inset(0 0 var(--fq-page-clip, 0px) 0); }
@@ -338,7 +340,9 @@ body[data-fq-enabled][data-fq-mode="immersive"][data-fq-method="pages"] #chat:no
 body[data-fq-enabled][data-fq-mode="immersive"][data-fq-method="pages"] #chat:not([data-fq-page-fallback]) > .fq-page-tail { display: block; flex: 0 0 var(--fq-page-height, 0px); height: var(--fq-page-height, 0px); }
 body[data-fq-enabled][data-fq-mode="immersive"][data-fq-method="pages"] #chat::-webkit-scrollbar { display: none; }
 body[data-fq-enabled][data-fq-modelIcon="hide"] #chat > .mes > .mes_block > .ch_name .icon-svg,
-body[data-fq-enabled][data-fq-prompt="hide"] #chat > .mes > .mes_block > .ch_name .mes_prompt { display: none !important; }
+html[data-fq-enabled] body[data-fq-enabled][data-fq-prompt="hide"] #chat > .mes > .mes_block > .ch_name .mes_prompt { display: none !important; }
+/* 原生有记录时会清除消息模板里的 display:none。保留没有记录的消息状态。 */
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="light"][data-fq-prompt="show"] #chat > .mes > .mes_block > .ch_name .mes_prompt:not([hidden], [style*="display: none"], [style*="display:none"]) { display: inline-block !important; }
 body[data-fq-enabled][data-fq-modelIcon="show"] #chat > .mes > .mes_block > .ch_name .icon-svg { display: inline-block !important; }
 body[data-fq-enabled][data-fq-mode="immersive"] #fq-composer-head { font-size: 11px; }
 body[data-fq-enabled][data-fq-mode="immersive"] #fq-composer-head button { min-height: 25px; padding: 2px 6px; }
@@ -657,7 +661,9 @@ body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 #fq-share-dialog input[type="checkbox"]::before { content: ''; position: absolute; width: 11px; height: 11px; left: 2px; top: 2px; border: 0; border-radius: 50%; background: var(--fq-panel); transform: none; clip-path: none; box-shadow: 0 1px 2px rgb(0 0 0 / .1); transition: left .14s; }
 #fq-share-dialog input[type="checkbox"]:checked { background: var(--fq-ui-accent); }
 #fq-share-dialog input[type="checkbox"]:checked::before { left: 13px; }
-#fq-share-dialog .fq-share-visibility { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; row-gap: 2px; padding-top: 2px; }
+#fq-share-dialog .fq-share-visibility { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; row-gap: 2px; padding: 2px 8px 0 0; }
+#fq-share-dialog .fq-share-visibility .fq-share-check { min-width: 0; }
+#fq-share-dialog .fq-share-visibility .fq-share-check > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 分类筛选胶囊 + 3 列视觉模板卡片网格 */
 #fq-share-dialog .fq-share-layout-cats {
@@ -1141,6 +1147,9 @@ html[data-fq-enabled] body[data-fq-enabled][data-fq-bg-scope="global"] #sheld,
 html[data-fq-enabled] body[data-fq-enabled][data-fq-background="native"] #sheld {
   background: transparent !important;
 }
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"] #sheld {
+  padding-bottom: 0 !important;
+}
 html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"]:not([data-fq-revealed]) #sheld {
   top: var(--fq-viewport-offset, 0px) !important;
   height: var(--fq-visible-height, 100dvh) !important;
@@ -1202,13 +1211,12 @@ html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"][data-fq-ch
   display: block !important;
 }
 html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="light"] #chat > .mes:not(:has(.welcomePanel)) {
-  flex-wrap: wrap !important;
-  row-gap: 0 !important;
+  display: block !important;
 }
 html[data-fq-enabled] body[data-fq-enabled]:is([data-fq-separator="none"], [data-fq-separator="chapter"], [data-fq-separator="ornament"]) #chat > .mes:not(:has(.welcomePanel)) {
   border-bottom: 0 !important;
 }
-html[data-fq-enabled] body[data-fq-enabled] #chat > .mes:not(:has(.welcomePanel))::before,
+html[data-fq-enabled] body[data-fq-enabled]:not([data-fq-mode="light"]) #chat > .mes:not(:has(.welcomePanel))::before,
 html[data-fq-enabled] body[data-fq-enabled] #chat > .mes:not(:has(.welcomePanel))::after {
   background: none !important;
   width: auto !important;
@@ -1253,6 +1261,21 @@ html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mes_block {
   flex: 1 1 0% !important;
   width: auto !important;
   min-width: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled]:is([data-fq-mode="light"], [data-fq-mode="immersive"]) #chat > .mes:not(:has(.welcomePanel)) > .mes_block {
+  width: 100% !important;
+  box-sizing: border-box;
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+}
+html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"][data-fq-chapter="show"] #chat > .mes[mesid]:not([mesid=""], .smallSysMes):not(:has(.welcomePanel))::before {
+  content: '第 ' attr(mesid) ' 章' !important;
+  position: static !important;
+  display: block !important;
+  margin: 0 0 10px !important;
+  padding: 8px 0 0 !important;
+  text-align: start !important;
+  font-size: 11px;
 }
 html[data-fq-enabled] body[data-fq-enabled] #chat > .mes > .mes_block > .ch_name {
   justify-content: flex-start !important;

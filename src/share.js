@@ -176,7 +176,9 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   const titleLines = title.length ? wrapShareTokens(ctx, title, g.titleWidth, { ...s, leading: 1.42, letter: titleLetter, paragraph: 0, align: g.titleAlign }, g.titleFont, g.titleSize, 0) : [];
   const metadata = [s.showChapter && !chapterInOrnament(s.layout) ? `第 ${content.chapter} 章` : '', s.showTime ? content.time : '', s.moodTag?.trim() || ''].filter(Boolean).join(' · ');
   const metaTokens = privateTokens(metadata, metaPeople, true);
-  const metaY = titleLines.length ? g.titleY + titleLines.length * g.titleSize * 1.42 + 12 : g.titleY;
+  // 瑞士画报在标题下方绘制空心 ISSUE 副标，需为其让出高度，避免与小签、角色名重叠。
+  const hollowReserve = s.layout === 'editorial' ? (s.ratio === 'landscape' ? 28 : 34) : 0;
+  const metaY = (titleLines.length ? g.titleY + titleLines.length * g.titleSize * 1.42 + 12 : g.titleY) + hollowReserve;
   const hasAvatar = Boolean(content.avatar && (content.role === 'user' ? s.showUserAvatar : s.showCharAvatar));
   const metaW = ['vogue', 'brutalist', 'filmstrip', 'lookbook', 'editorial', 'director', 'bauhaus', 'polaroid', 'auroraglass', 'journal', 'archive', 'cat', 'diary', 'chiikawa'].includes(s.layout) ? g.titleWidth : g.width;
   const metaLines = metaTokens.length ? wrapShareTokens(ctx,metaTokens,metaW,{...s,letter:0,paragraph:0,align:'left'},family,14,0) : [];
@@ -226,7 +228,10 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   const footerWidth = s.layout === 'director' ? Math.max(120, g.x - 72) : 800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0);
   const creditLines=credit.length?wrapShareTokens(ctx,credit,Math.max(120,footerWidth),{...s,letter:0,paragraph:0,align:'left'},family,13,0).length:0;
   const footerExtra=Math.max(0,creditLines-1)*19.5;
-  const footerSpace = g.footer + s.marginY / 2 + footerExtra;
+  // 底部装饰（火漆、朱印、播放条）需要的留白；正文与批注不进入该区域。
+  const decorSet = new Set(String(s.decorations || '').split(',').map(value => value.trim()));
+  const decorReserve = Math.max(decorSet.has('waxseal') || decorSet.has('cinnabarseal') ? 156 : 0, decorSet.has('musicbar') ? 108 : 0);
+  const footerSpace = Math.max(g.footer + s.marginY / 2, decorReserve) + footerExtra;
   const needed = Math.max(650, Math.ceil(top + total + footerSpace));
   const overflow = isVariable && needed > safeHeight;
   const height = isVariable ? Math.min(needed, safeHeight) : desired;
@@ -1908,6 +1913,7 @@ function drawShareDecorations(ctx, model) {
   const ink = readable(s.ink, s.paper);
   const accent = readable(s.accent, s.paper);
   const chapterPad = String(model.content.chapter).padStart(2, '0');
+  const footerLift = Number(model.footerExtra) || 0;
   const set = new Set(list);
   ctx.save();
   if (set.has('dappledlight')) {
@@ -2067,12 +2073,12 @@ function drawShareDecorations(ctx, model) {
   if (set.has('cinnabarseal')) {
     ctx.save();
     ctx.globalAlpha = alpha;
-    drawCinnabarSeal(ctx, 800 - Math.max(76, g.x) - (set.has('waxseal') ? 96 : 36), height - 122, 36, mixHex(accent, '#b03a2e', .5));
+    drawCinnabarSeal(ctx, 800 - Math.max(76, g.x) - (set.has('waxseal') ? 96 : 36), height - footerLift - 122, 36, mixHex(accent, '#b03a2e', .5));
     ctx.restore();
   }
   if (set.has('waxseal')) {
     ctx.save();
-    const sx = 800 - Math.max(76, g.x) - 18, sy = height - 116;
+    const sx = 800 - Math.max(76, g.x) - 18, sy = height - footerLift - 116;
     ctx.translate(sx, sy);
     ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
     ctx.fillStyle = mixHex(accent, '#7a201c', .35); ctx.globalAlpha = .92 * alpha;
@@ -2092,7 +2098,8 @@ function drawShareDecorations(ctx, model) {
   }
   if (set.has('musicbar')) {
     ctx.save();
-    const my = height - 74, mx0 = g.x, mw = Math.min(260, g.width * .56);
+    // 放在页脚分割线上方的预留区，不压页脚横线。
+    const my = height - footerLift - 98, mx0 = g.x, mw = Math.min(260, g.width * .56);
     ctx.strokeStyle = ink; ctx.fillStyle = accent; ctx.globalAlpha = .25 * alpha; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(mx0, my); ctx.lineTo(mx0 + mw, my); ctx.stroke();
     ctx.strokeStyle = accent; ctx.globalAlpha = .72 * alpha;
