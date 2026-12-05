@@ -20,7 +20,7 @@ const fonts = {
   hei: '"Heiti SC", SimHei, "Microsoft YaHei", sans-serif',
   kai: '"Kaiti SC", KaiTi, STKaiti, serif',
 };
-const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'mode', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']);
+const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'mode', 'method', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']);
 export class Reader {
   constructor(host) {
     this.host = host; this.state = normalize(host.load());
@@ -112,7 +112,7 @@ export class Reader {
     this.penButton.setAttribute('aria-controls', 'form_sheld'); this.penButton.setAttribute('aria-expanded', 'false');
     this.controls.append(this.footerPage, this.pagerBar, this.penButton, this.readingOptions);
     chat.after(this.controls);
-    this.readerTop = element('div', { id: 'fq-reader-top', hidden: '' }, [element('span', { class: 'fq-current-chapter' }), readerButton('exit', '退出沉浸')]);
+    this.readerTop = element('div', { id: 'fq-reader-top', hidden: '' }, [readerButton('exit', '退出沉浸')]);
     chat.before(this.readerTop);
     this.readingSheet = buildReadingSheet(signal, (key, value) => {
       if (key === 'theme') this.setting('customColors', false);
@@ -198,10 +198,10 @@ export class Reader {
         const width = Math.round(viewport.width), height = Math.round(viewport.height);
         const offsetTop = Math.round(Math.max(0, viewport.offsetTop));
         const inset = Math.round(Math.max(0, innerHeight - viewport.height - viewport.offsetTop));
-        const keyboardOpen = isInputActive() || inset > 60 || offsetTop > 2;
+        const keyboardOpen = isInputActive();
         const prev = this.lastViewport;
-        // Safari 的地址栏与键盘都会缩小可见区域；缩放阅读时仍沿用 CSS 视口。
-        const fitViewport = viewport.scale === 1 && (keyboardOpen || this.state.mode === 'immersive');
+        // 平时用 CSS 动态视口贴底，只在输入时跟随键盘改变的可见区域。
+        const fitViewport = viewport.scale === 1 && keyboardOpen;
         const effectiveHeight = fitViewport ? `${height}px` : '';
         const effectiveOffset = fitViewport ? `${offsetTop}px` : '';
         if (!keyboardOpen && prev?.keyboardOpen && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
@@ -280,7 +280,7 @@ export class Reader {
     ui.panel.querySelector('#fq-import').addEventListener('change', e => this.importTheme(e.target).catch(err => this.notice(err.message)), { signal });
     this.media = matchMedia('(prefers-color-scheme: dark)');
     this.media.addEventListener('change', () => { if (this.state.theme === 'auto') this.applyColors(); }, { signal });
-    this.observedMessages = new Set(); this.observedMessageWidths = new WeakMap(); this.containerSizes = new WeakMap();
+    this.observedMessages = new Set(); this.containerSizes = new WeakMap();
     this.resizeObserver = new ResizeObserver(entries => {
       let widthChanged = false, heightChanged = false;
       for (const entry of entries) {
@@ -293,21 +293,8 @@ export class Reader {
       if (widthChanged) this.queueLayout(true);
       else if (heightChanged) this.queueLayout(false);
     });
-    this.messageResizeObserver = new ResizeObserver(entries => {
-      if (!this.pager?.active()) return;
-      let changed = false;
-      for (const entry of entries) {
-        const w = Math.round(entry.contentRect.width);
-        const boxH = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
-        const prevW = this.observedMessageWidths.get(entry.target);
-        const widthChanged = prevW != null && prevW !== w;
-        this.observedMessageWidths.set(entry.target, w);
-        // 仅当单条消息自身高度超越页高或自身宽度改变时失效该楼层，不被 --fq-page-height 同步误触发。
-        if (widthChanged || Math.abs(boxH - (this.pager.height ?? 0)) > 2) {
-          this.pager.invalidateMessage(entry.target); changed = true;
-        }
-      }
-      if (changed) this.queueLayout(false);
+    this.messageResizeObserver = new ResizeObserver(() => {
+      if (this.pager?.active()) this.queueLayout(false);
     });
     this.resizeObserver.observe(chat); this.resizeObserver.observe(sheld);
     this.eventCleanup = [];
@@ -730,7 +717,7 @@ export class Reader {
     let label;
     if (this.isGenerating) label = '生成中';
     else if (this.pager.editing) label = '编辑中';
-    else if (turning) label = this.pager.label(resolved?.topEntry);
+    else if (turning) label = this.pager.label();
     else {
       const nodes = this.getMessages(), total = Math.max(1, nodes.length);
       const posId = (resolved?.midAnchor ?? resolved?.anchor)?.id;
@@ -756,8 +743,6 @@ export class Reader {
     setValue(this.penButton, 'ariaLabel', penLabel); setValue(this.penButton, 'title', penLabel);
     if (this.penButton.classList.contains('fq-is-generating') !== !!this.isGenerating) this.penButton.classList.toggle('fq-is-generating', !!this.isGenerating);
     if (current != null) this.visibleChapterId = current;
-    const chapter = this.readerTop.querySelector('.fq-current-chapter');
-    setValue(chapter, 'textContent', current == null ? '书籍模式' : `第 ${current} 章`); setValue(chapter, 'hidden', this.state.chapter === 'hide');
   }
   toggleReadingOptions(open = this.readingOptions.hidden) {
     if (this.readingOptions.hidden === !open) return;
@@ -999,6 +984,6 @@ export class Reader {
     this.originalStyles.clear();
     for (const url of [this.bgURL, this.thumbURL]) if (url) URL.revokeObjectURL(url);
     this.bgURL = this.thumbURL = null; this.bgSignature = null;
-    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.observedMessageWidths = this.containerSizes = this.pendingSettings = this.pendingAnchor = null; this.observedMessages?.clear(); this.tocCache = null; this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
+    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = this.pendingAnchor = null; this.observedMessages?.clear(); this.tocCache = null; this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
   }
 }

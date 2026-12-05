@@ -3,21 +3,21 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-/* 保留原生消息节点；在每个楼层的边界截页，短 user 消息也独占一页。 */
+/* 在原生消息流上分页，按可见正文边界裁切。 */
 export class ViewportPager {
   constructor(chat, getState, announce, signal, getMessages) {
     this.chat = chat; this.getState = getState; this.announce = announce;
     this.getMessages = getMessages ?? (() => [...chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')]);
     this.signal = signal; this.starts = [chat.scrollTop]; this.expectedTop = chat.scrollTop; this.index = 0; this.end = 0;
-    this.naturalHeights = new WeakMap(); this.measuredWidth = 0; this.contentDirty = true; this.lastPageHeightSync = 0;
-    this.generation = this.editing = this.fallback = false; this.invalidate(true);
+    this.generation = this.editing = this.fallback = false; this.invalidate();
     this.tail = document.createElement('div'); this.tail.className = 'fq-page-tail'; this.tail.setAttribute('aria-hidden', 'true'); chat.append(this.tail);
     const interactive = 'input,textarea,select,button,a,details,dialog,form,canvas,audio,svg,object,embed,[contenteditable="true"],iframe,img,video,pre,table,summary,[role="button"],[role="tab"],[role="slider"],[role="switch"],[role="menuitem"],[tabindex]:not([tabindex="-1"]),[onclick],.mes_button,.mes_edit_buttons';
     const hasCustomOrShadow = (target, event) => {
       if (event?.composedPath?.().some(node => node instanceof ShadowRoot)) return true;
       for (let el = target; el && el !== chat; el = el.parentElement) {
         if (el.tagName?.includes('-')) return true;
-        if (el !== chat && el.closest?.('.mes_text') && el.scrollWidth > el.clientWidth + 2) return true;
+        if (el.closest?.('.mes_text') && (el.scrollWidth > el.clientWidth + 2 ||
+          el.scrollHeight > el.clientHeight + 2 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowY))) return true;
       }
       return false;
     };
@@ -55,9 +55,15 @@ export class ViewportPager {
         if (event.touches.length !== 1) { start = null; return; }
         const touch = event.touches[0], dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y);
         if (!start.horizontal) {
-          if (dy >= 8 && dy >= dx) { start = null; return; }
+          if (dy >= 8 && dy >= dx) {
+            if (event.cancelable) event.preventDefault();
+            return;
+          }
           if (Math.max(dx, dy) < 12) return;
-          if (dx <= dy * 1.5) { start = null; return; }
+          if (dx <= dy * 1.5) {
+            if (event.cancelable) event.preventDefault();
+            return;
+          }
           start.horizontal = true;
         }
         if (event.cancelable) event.preventDefault();
@@ -80,7 +86,10 @@ export class ViewportPager {
         wheelAt = now;
         const x = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
         const y = event.shiftKey ? 0 : event.deltaY;
-        if (!x || Math.abs(x) < Math.abs(y) * 1.35) { wheelX = 0; return; }
+        if (!x || Math.abs(x) < Math.abs(y) * 1.35) {
+          if (event.cancelable) event.preventDefault();
+          wheelX = 0; return;
+        }
         if (event.cancelable) event.preventDefault();
         if (wheelTurned) return;
         if (Math.sign(x) !== Math.sign(wheelX)) wheelX = 0;
@@ -103,8 +112,8 @@ export class ViewportPager {
       this.gestureController = new AbortController(); this.bindGestures(this.gestureController.signal);
     } else { this.gestureController?.abort(); this.gestureController = null; }
   }
-  invalidate(contentChanged = false) { this.dirty = true; this.boundaryCache = null; if (contentChanged) this.contentDirty = true; }
-  invalidateMessage(node) { if (node) this.naturalHeights.delete(node); this.dirty = true; this.boundaryCache = null; }
+  invalidate() { this.dirty = true; this.boundaryCache = null; }
+  invalidateMessage() { this.invalidate(); }
   reset() { clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.clearTurnAnimation(); this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0; this.expectedTop = this.chat.scrollTop; this.fallback = false; this.invalidate(false); this.chat.style.removeProperty('--fq-page-clip'); this.syncPause(); }
   syncPause() { this.chat.toggleAttribute('data-fq-page-fallback', this.generation || this.editing || this.fallback); this.syncGestures(); }
   pauseGeneration(value) { this.generation = value; this.reset(); }
@@ -114,31 +123,17 @@ export class ViewportPager {
     const height = this.chat.clientHeight, width = this.chat.clientWidth;
     if (this.tail.nextElementSibling) { this.chat.append(this.tail); this.dirty = true; }
     if (!this.dirty && this.height === height && this.width === width && this.childCount === this.chat.childElementCount) return;
-    const previous = this.height && this.height !== height ? this.messages?.find(message => message.bottom > this.chat.scrollTop + 2) : null;
+    const previous = this.height && (this.height !== height || this.width !== width) ? this.messages?.find(message => message.bottom > this.chat.scrollTop + 2) : null;
     const ratio = previous ? Math.max(0, (this.chat.scrollTop - previous.top) / Math.max(1, previous.bottom - previous.top)) : 0;
     this.height = height; this.width = width; this.childCount = this.chat.childElementCount; this.dirty = false;
-    const nodes = this.getMessages();
-    const widthChanged = this.measuredWidth !== width;
-    const uncached = widthChanged || this.contentDirty ? nodes : nodes.filter(node => !this.naturalHeights.has(node));
-    if (uncached.length) {
-      // 单次写清零 min-height，随后批量读取自然高度（消除读写交替）。
-      if (this.chat.style.getPropertyValue('--fq-page-height') !== '0px') this.chat.style.setProperty('--fq-page-height', '0px');
-      for (const node of uncached) this.naturalHeights.set(node, node.getBoundingClientRect().height);
-      this.measuredWidth = width; this.contentDirty = false;
-    }
     const pageHeight = `${height}px`;
     if (this.chat.style.getPropertyValue('--fq-page-height') !== pageHeight) this.chat.style.setProperty('--fq-page-height', pageHeight);
-    this.lastPageHeightSync = performance.now();
-    let cursor = nodes.length ? nodes[0].offsetTop : 0, count = 0;
-    this.messages = nodes.map(node => {
-      const natural = this.naturalHeights.get(node) ?? height;
-      const boxHeight = Math.max(natural, height);
-      const pages = Math.max(1, Math.ceil((natural - 2) / Math.max(1, height)));
-      const top = cursor, bottom = top + boxHeight;
-      cursor = bottom;
-      const result = { node, top, bottom, first: count, pages }; count += pages; return result;
-    });
-    this.count = count; this.contentEnd = this.messages.at(-1)?.bottom ?? 0;
+    const origin = this.chat.getBoundingClientRect().top + this.chat.clientTop - this.chat.scrollTop;
+    this.messages = this.getMessages().map(node => {
+      const rect = node.getBoundingClientRect();
+      return { node, top: rect.top - origin, bottom: rect.bottom - origin };
+    }).filter(entry => entry.bottom > entry.top);
+    this.contentEnd = this.messages.at(-1)?.bottom ?? 0;
     if (previous) {
       const current = this.messages.find(message => message.node === previous.node);
       if (current) { this.chat.scrollTop = current.top + ratio * (current.bottom - current.top); this.expectedTop = this.chat.scrollTop; this.starts = [this.chat.scrollTop]; this.index = 0; }
@@ -152,10 +147,11 @@ export class ViewportPager {
     return this.messages[low];
   }
   boundary() {
-    const chat = this.chat, current = this.current(), rect = chat.getBoundingClientRect(), top = chat.scrollTop;
-    if (!current) return this.contentEnd;
-    const bottom = rect.top + chat.clientHeight;
-    let edge = Math.min(top + chat.clientHeight, current.bottom);
+    const chat = this.chat;
+    this.metrics();
+    const rect = chat.getBoundingClientRect(), top = chat.scrollTop, viewTop = rect.top + chat.clientTop;
+    const bottom = viewTop + chat.clientHeight;
+    let edge = Math.min(top + chat.clientHeight, this.contentEnd);
     if (edge < top + chat.clientHeight - 2) return edge;
     // 小卡片和半行不截断；长卡片仍按屏幕继续，不改其 DOM。
     for (const fraction of [.15, .35, .5, .7, .85]) {
@@ -164,7 +160,7 @@ export class ViewportPager {
       const complex = target.closest('pre,table,iframe,img,video,.mes_text > div');
       if (complex) {
         const block = complex.getBoundingClientRect();
-        if (block.height < chat.clientHeight - 24 && block.bottom > bottom - 2 && block.top > rect.top + 32) edge = Math.min(edge, top + block.top - rect.top);
+        if (block.height < chat.clientHeight - 24 && block.bottom > bottom - 2 && block.top > viewTop + 32) edge = Math.min(edge, top + block.top - viewTop);
         continue;
       }
       let range;
@@ -176,7 +172,7 @@ export class ViewportPager {
       const node = range.startContainer, offset = Math.min(range.startOffset, Math.max(0, node.length - 1));
       range.setStart(node, offset); range.setEnd(node, Math.min(node.length, offset + 1));
       const line = range.getBoundingClientRect();
-      if (line.height && line.top > rect.top + 32 && line.bottom > bottom - 3) edge = Math.min(edge, top + line.top - rect.top - 1);
+      if (line.height && line.top > viewTop + 32 && line.bottom > bottom - 3) edge = Math.min(edge, top + line.top - viewTop - 1);
     }
     return Math.max(top + 32, edge);
   }
@@ -195,20 +191,18 @@ export class ViewportPager {
   turn(direction) {
     if (!this.active()) return;
     clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0;
-    if (this.dirty || !this.boundaryCache) this.layout();
+    if (this.dirty || this.boundaryCache?.top !== this.chat.scrollTop) this.layout();
     const chat = this.chat; let next;
     if (direction > 0) {
       if (this.end >= this.contentEnd - 2) { this.announce('已到当前加载内容末尾。'); return; }
       next = this.end; this.starts.splice(this.index + 1); this.starts.push(next); this.index++;
     } else if (this.index > 0) next = this.starts[--this.index];
-    else {
-      const current = this.current(), index = this.messages.indexOf(current);
-      next = current && chat.scrollTop > current.top + 3 ? Math.max(current.top, chat.scrollTop - chat.clientHeight + 24) : Math.max(0, (this.messages[index - 1]?.bottom ?? 0) - chat.clientHeight);
-    }
+    else next = Math.max(0, chat.scrollTop - chat.clientHeight + 24);
     this.clearTurnAnimation();
     chat.scrollTo({ top: next, behavior: 'instant' }); this.expectedTop = chat.scrollTop;
+    this.layout();
     this.animateTurn(direction);
-    this.layout(); chat.dispatchEvent(new Event('fq-page-turn'));
+    chat.dispatchEvent(new Event('fq-page-turn'));
   }
   clearTurnAnimation() { this.animation?.cancel(); this.animation=null; this.paperLayer?.remove(); this.paperLayer=null; }
   animateTurn(direction) {
@@ -232,11 +226,13 @@ export class ViewportPager {
     const cleanup=()=>{layer.remove();if(this.paperLayer===layer)this.paperLayer=null;if(this.animation===animation)this.animation=null;};
     animation.finished.then(cleanup,cleanup);
   }
-  label(resolvedCurrent) {
+  label() {
     if (this.generation) return '生成中'; if (this.editing) return '编辑中';
-    const current = resolvedCurrent === undefined ? this.current() : resolvedCurrent;
-    const page = current ? current.first + Math.min(current.pages, Math.floor(Math.max(0, this.chat.scrollTop - current.top) / Math.max(1, this.height - 24)) + 1) : 1;
-    return `${page} / ${Math.max(1, this.count)}`;
+    this.metrics();
+    const height = Math.max(1, this.height);
+    const total = Math.max(1, Math.ceil(this.contentEnd / height));
+    const page = this.end >= this.contentEnd - 2 ? total : Math.min(total, Math.round(this.chat.scrollTop / height) + 1);
+    return `${page} / ${total}`;
   }
   onScroll() {
     const top = this.chat.scrollTop;

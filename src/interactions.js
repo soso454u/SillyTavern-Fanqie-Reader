@@ -75,22 +75,31 @@ export function installReadingInteractions(reader, signal) {
     const button = event.target.closest('.mes_edit'); if (!button) return;
     const message = button.closest('#chat > .mes'); if (!message || reader.editingMessage === message) return;
     reader.finishEditing?.();
-    const anchor = reader.anchor();
+    const anchor = reader.anchor(), chatKey = reader.chatKey;
     reader.editingMessage = message; reader.pager.setEditing(true);
     reader.attribute(document.body, 'data-fq-editing', ''); reader.updateControls();
-    let seenEditor = !!message.querySelector('.edit_textarea'), frame = 0;
+    let seenEditor = !!message.querySelector('.edit_textarea');
     const finish = () => {
-      observer.disconnect(); clearTimeout(timeout); cancelAnimationFrame(frame);
+      observer.disconnect(); clearTimeout(timeout);
       if (reader.editingMessage !== message) return;
       reader.editingMessage = null; reader.finishEditing = null;
       reader.attribute(document.body, 'data-fq-editing', null); reader.pager.setEditing(false);
       if (reader.active && !signal.aborted) {
-        frame = requestAnimationFrame(() => { if (!reader.active) return; if (anchor) reader.restoreAnchor(anchor); reader.pager.invalidateMessage(message); reader.pager.reset(); reader.queueLayout(false); });
+        requestAnimationFrame(() => {
+          if (!reader.active || signal.aborted || reader.editingMessage || reader.chatKey !== chatKey) return;
+          if (anchor) reader.restoreAnchor(anchor);
+          reader.pager.reset(); reader.queueLayout(false);
+        });
       }
     };
-    const check = () => { const editor = message.querySelector('.edit_textarea'); if (editor) seenEditor = true; else if (seenEditor) finish(); };
+    const check = () => {
+      if (!chat.contains(message)) { finish(); return; }
+      if (message.querySelector('.edit_textarea')) seenEditor = true;
+      else if (seenEditor) finish();
+    };
     const observer = new MutationObserver(check);
     observer.observe(message, { subtree: true, childList: true });
+    observer.observe(chat, { childList: true });
     const timeout = setTimeout(() => { check(); if (!seenEditor) finish(); }, 1500);
     reader.finishEditing = finish;
   }, { signal });
