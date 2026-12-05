@@ -35,11 +35,14 @@ export class ReaderAnnotations {
       if (action === 'underline') this.toggleUnderline('solid');
       if (action === 'wave') this.toggleUnderline('wavy');
       if (action === 'clear') this.toggleUnderline(null);
-      if (action === 'share' || action === 'chapter') this.openShare(action === 'share');
+      if (action === 'share' || action === 'chapter') this.openShare(action === 'share').catch(error => this.reader.notice(error.message));
     }, { signal });
-    document.addEventListener('selectionchange', () => {
+    const queueSelection = () => {
       clearTimeout(this.selectionTimer); this.selectionTimer = setTimeout(() => this.readSelection(), 140);
-    }, { signal });
+    };
+    document.addEventListener('selectionchange', queueSelection, { signal });
+    // 系统长按菜单和选区手柄也可触发一次更新，保留原生选字行为。
+    for (const type of ['touchend', 'contextmenu']) reader.chat.addEventListener(type, queueSelection, { signal, passive: true });
     const reposition = () => {
       if (this.toolbar.hidden || this.positionFrame) return;
       this.positionFrame = requestAnimationFrame(() => { this.positionFrame = 0; if (!signal.aborted) this.positionToolbar(); });
@@ -73,16 +76,19 @@ export class ReaderAnnotations {
     const viewport = window.visualViewport, inset = 8, gap = 12;
     const view = { left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0, width: viewport?.width ?? innerWidth, height: viewport?.height ?? innerHeight };
     const chat = this.reader.chat.getBoundingClientRect();
+    if (matchMedia('(pointer: coarse), (hover: none), (max-width: 768px)').matches) {
+      // 贴在聊天区下缘上方。原生选字菜单出现时，工具条无需依赖选区的屏幕坐标。
+      const edge = Math.min(chat.bottom, view.top + view.height);
+      if (edge <= view.top || chat.top >= view.top + view.height) { this.toolbar.hidden = true; return; }
+      this.toolbar.style.setProperty('--fq-selection-dock-bottom', `${Math.max(0, Math.round(innerHeight - edge))}px`);
+      this.toolbar.style.setProperty('--fq-selection-max-width', `${Math.max(1, view.width - inset * 2)}px`);
+      this.toolbar.dataset.placement = 'dock';
+      return;
+    }
     const cut = this.reader.pager.active() ? parseFloat(getComputedStyle(this.reader.chat).getPropertyValue('--fq-page-clip')) || 0 : 0;
     const topEdge = Math.max(view.top + inset, chat.top), bottomEdge = Math.min(view.top + view.height - inset, chat.bottom - cut);
     const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0 && rect.bottom > topEdge && rect.top < bottomEdge && rect.right > view.left && rect.left < view.left + view.width);
     if (!rects.length) { this.toolbar.hidden = true; return; }
-    if (matchMedia('(pointer: coarse), (hover: none), (max-width: 768px)').matches) {
-      const vvBottom = viewport ? Math.max(0, Math.round(innerHeight - (viewport.offsetTop + viewport.height))) : 0;
-      this.toolbar.style.setProperty('--fq-selection-vv-bottom', `${vvBottom}px`);
-      this.toolbar.dataset.placement = 'dock';
-      return;
-    }
     this.toolbar.style.setProperty('--fq-selection-max-width', `${Math.max(1, view.width - inset * 2)}px`);
     this.toolbar.style.setProperty('--fq-selection-max-height', `${Math.max(1, view.height - inset * 2)}px`);
     const box = this.toolbar.getBoundingClientRect(), first = rects[0], last = rects.at(-1);
@@ -241,5 +247,5 @@ export class ReaderAnnotations {
     });
   }
   story() { const c = this.reader.host.context(); return c.groups?.find(group => String(group.id) === String(c.groupId))?.name || c.characters?.[c.characterId]?.name || '故事摘记'; }
-  openShare(useSelection = false) { return openShareEditor(this, useSelection); }
+  async openShare(useSelection = false) { return openShareEditor(this, useSelection); }
 }

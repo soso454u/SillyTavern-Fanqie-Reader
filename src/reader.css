@@ -422,23 +422,23 @@ body[data-fq-enabled] #fq-composer-head .fq-icon-button { width: 28px; height: 2
   z-index: 45;
   top: auto;
   left: 50%;
-  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 6px) + var(--fq-selection-vv-bottom, 0px));
+  bottom: max(calc(var(--fq-selection-dock-bottom, 0px) + 8px), calc(env(safe-area-inset-bottom, 0px) + 6px));
   transform: translateX(-50%);
-  flex-wrap: nowrap;
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  justify-content: center;
   width: max-content;
-  max-width: calc(100vw - 16px);
-  overflow-x: auto;
-  scrollbar-width: none;
+  max-width: var(--fq-selection-max-width, calc(100vw - 16px));
+  -webkit-user-select: none;
+  user-select: none;
   padding: 5px 8px;
   gap: 2px;
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--fq-panel-surface, var(--fq-panel));
   box-shadow: 0 8px 26px rgb(0 0 0 / .16);
 }
-#fq-selection-tools[data-placement="dock"]::-webkit-scrollbar { display: none; }
 #fq-selection-tools[data-placement="dock"]::after { display: none; }
 #fq-selection-tools[data-placement="dock"] button { flex: 0 0 auto; min-height: 34px; padding: 5px 10px; border-radius: 999px; }
+#fq-selection-tools[data-placement="dock"] [data-selection-action="share"] { color: var(--fq-ui-accent); background: var(--fq-soft); }
 
 /* 分享编辑器：紧凑精致的工作台、清晰层级、桌面与移动端均衡适配。 */
 #fq-share-dialog {
