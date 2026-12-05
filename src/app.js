@@ -201,14 +201,14 @@ export class Reader {
         const keyboardOpen = isInputActive();
         const prev = this.lastViewport;
         // 平时用 CSS 动态视口贴底，只在输入时跟随键盘改变的可见区域。
-        const fitViewport = viewport.scale === 1 && keyboardOpen;
+        const fitViewport = viewport.scale === 1 && keyboardOpen && (inset > 60 || offsetTop > 2);
         const effectiveHeight = fitViewport ? `${height}px` : '';
         const effectiveOffset = fitViewport ? `${offsetTop}px` : '';
         if (!keyboardOpen && prev?.keyboardOpen && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
         if (prev && prev.width === width && prev.effectiveHeight === effectiveHeight && prev.effectiveOffset === effectiveOffset && prev.keyboardOpen === keyboardOpen && prev.inset === (keyboardOpen ? inset : 0)) return;
         const widthChanged = !!prev && prev.width !== width;
         this.lastViewport = { width, height, inset: keyboardOpen ? inset : 0, effectiveHeight, effectiveOffset, keyboardOpen };
-        this.style(sheld, '--fq-keyboard-inset', keyboardOpen ? `${inset}px` : '');
+        this.style(sheld, '--fq-keyboard-inset', fitViewport ? `${inset}px` : '');
         this.style(sheld, '--fq-viewport-offset', effectiveOffset);
         this.style(sheld, '--fq-visible-height', effectiveHeight);
         this.queueLayout(widthChanged);

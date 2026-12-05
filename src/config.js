@@ -114,6 +114,7 @@ export function resolveColors(state, dark) {
     }
   }
   colors.ink = readable(colors.ink, colors.paper);
+  colors.immersivePaper = mix(colors.canvas, colors.paper, state.paperOpacity);
   colors.uiInk = readable(colors.ink, colors.panel);
   colors.uiAccent = readable(colors.accent, colors.panel);
   colors.canvasInk = readable(colors.ink, colors.canvas);

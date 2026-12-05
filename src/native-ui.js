@@ -41,9 +41,10 @@ export class NativeUIColorBridge {
       reader.style(document.documentElement,'--SmartThemeBlurTintColor',value);
       let metas=[...document.querySelectorAll('meta[name="theme-color"]')];
       if(!metas.length){this.ownMeta=document.createElement('meta');this.ownMeta.name='theme-color';document.head.append(this.ownMeta);metas=[this.ownMeta];}
-      // 顶部必须使用不透明面板色，避免浏览器把透明主题色回退为粉色。
-      for(const meta of metas)reader.attribute(meta,'content',hex);
-      this.appliedMeta=hex;
+      // 浏览器主题色始终不透明，沉浸时与纸页一致。
+      const themeColor=reader.state.mode==='immersive'&&reader.state.background!=='native'?colors.immersivePaper:hex;
+      for(const meta of metas)reader.attribute(meta,'content',themeColor);
+      this.appliedMeta=themeColor;
     }finally{this.updating=false;}
   }
   restore(){
