@@ -327,7 +327,7 @@ export class Reader {
     this.onNative('GENERATION_STOPPED', () => this.generating(false));
     window.addEventListener('pagehide', () => { this.capturePosition(); this.flush(); }, { signal });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.capturePosition(); this.flush(); } }, { signal });
-    this.attribute(document.documentElement, 'data-fq-enabled', ''); this.attribute(document.body, 'data-fq-enabled', '');
+    this.attribute(document.documentElement, 'data-fq-active', ''); this.attribute(document.body, 'data-fq-active', '');
     this.apply(); this.restorePosition(); this.annotations.render();
     const nativeStop = document.getElementById('mes_stop');
     if (nativeStop && !nativeStop.hidden && getComputedStyle(nativeStop).display !== 'none') this.generating(true);
@@ -392,9 +392,7 @@ export class Reader {
       this.style(document.documentElement, `--fq-${name}`, color);
     }
     this.style(document.documentElement, '--fq-on-accent', colors.onAccent);
-    // 全局组件以面板为基准；正文的 ink 单独应用于阅读区。
-    this.style(document.documentElement, '--SmartThemeBodyColor', colors.uiInk);
-    this.style(document.documentElement, '--SmartThemeQuoteColor', colors.quote);
+    // 原生主题变量由书籍外观的作用域 CSS 提供，不写入宿主内联变量。
     this.nativeUI?.sync(colors);
   }
   syncGlobalFont() {
@@ -403,20 +401,26 @@ export class Reader {
     this.attribute(document.body, 'data-fq-global-font', enabled ? '' : null);
   }
   apply(changed, layoutChanged = true) {
-    const s = this.state; this.applyColors();
-    const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? this.customization.readingFamily() : fonts[s.font] };
+    const s = this.state, appearance = s.mode !== 'native';
+    this.attribute(document.documentElement, 'data-fq-enabled', appearance ? '' : null);
+    this.attribute(document.body, 'data-fq-enabled', appearance ? '' : null);
+    this.applyColors();
+    const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? this.customization.readingFamily() : s.font === 'system' && !appearance && !s.globalFont ? 'var(--mainFontFamily, system-ui)' : fonts[s.font] };
     for (const [name, value] of Object.entries(vars)) this.style(this.chat, `--fq-${name}`, String(value));
     for (const node of [this.controls, this.readerTop]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(12px, 2vw, 24px)');
     const body = document.body;
     for (const key of ['mode', 'method', 'separator']) this.attribute(body, `data-fq-${key}`, s[key]);
     this.attribute(body, 'data-fq-user-style', s.userStyle);
+    for (const [key, value] of [['gutter', s.gutter], ['width', s.width], ['gap', s.floorGap]]) {
+      this.attribute(body, `data-fq-native-${key}`, !appearance && value > 0 ? '' : null);
+    }
     for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']) {
-      const value = s[key] === 'auto' ? (s.mode === 'standard' || s.mode === 'illustrated' || key === 'chapter' || key === 'prompt' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
+      const value = s[key] === 'auto' ? (s.mode === 'native' || s.mode === 'standard' || s.mode === 'illustrated' || key === 'chapter' || key === 'prompt' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
       this.attribute(body, `data-fq-${key}`, value);
     }
     if (s.mode !== 'immersive' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }
     if (changed === 'mode') this.closeDirectory();
-    if (!changed || ['background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
+    if (!changed || ['mode', 'background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
     this.customization.applyFont().catch(e => this.notice(e.message));
     this.syncGlobalFont();
     if (!s.selectionTools) this.annotations.toolbar.hidden = true;
@@ -429,6 +433,14 @@ export class Reader {
   }
   async applyBackground() {
     const s = this.state;
+    if (s.mode === 'native') {
+      this.readingBg.hidden = this.globalBg.hidden = true;
+      // 取消尚未完成的背景解码；重新进入书籍模式时按保存配置加载。
+      this.bgToken++; this.bgSignature = null; this.bgImage = 'none';
+      if (this.bgURL) { URL.revokeObjectURL(this.bgURL); this.bgURL = null; }
+      for (const node of [this.readingBg, this.globalBg]) this.setLayerStyle(node, '--fq-bg-image', 'none');
+      return;
+    }
     this.attribute(document.body, 'data-fq-background', s.background);
     this.attribute(document.body, 'data-fq-bg-scope', s.bgScope);
     this.readingBg.hidden = s.bgScope !== 'reading' || s.background === 'native';

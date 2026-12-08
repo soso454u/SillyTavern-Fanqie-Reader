@@ -37,3 +37,14 @@ test('自定义彩色对比度修正保留原色相主通道而不退化为纯�
   assert.ok(contrast(light.quote, light.paper) >= 4.5 && qb > qr && qb >= qg);
   assert.ok(contrast(light.uiAccent, light.panel) >= 4.5 && ar > ag);
 });
+
+test('默认原生外观并保留既有阅读模式和字体配置', () => {
+  assert.equal(normalize().mode, 'native');
+  for (const mode of ['native', 'standard', 'illustrated', 'light', 'immersive']) {
+    const state = normalize({ mode, font: 'custom', customFont: 'Test Font', globalFont: true });
+    assert.equal(state.mode, mode);
+    assert.equal(state.customFont, 'Test Font');
+    assert.equal(state.globalFont, true);
+    assert.equal(themeSnapshot(state).mode, mode);
+  }
+});

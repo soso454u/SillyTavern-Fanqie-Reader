@@ -125,7 +125,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     const importStatus = element('p', { class: 'fq-manager-note', hidden: '', role: 'status', 'aria-live': 'polite' });
     const managerDetails = element('div', { id: 'fq-manager-details', class: 'inline-drawer-content' }, [
       element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用书籍模式' })]),
-      element('p', { class: 'fq-manager-note', text: '通过顶栏书本图标调整外观与阅读。' }),
+      element('p', { class: 'fq-manager-note', text: '通过顶栏书本图标调整阅读模式、字体与分享，无需导入美化。下方导入仅供需要独立酒馆主题的用户。' }),
       element('div', { class: 'fq-manager-import' }, [importButton]), importStatus,
       element('div', { class: 'fq-manager-footer', style: 'text-align: right' }, [element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` })]),
     ]);

@@ -33,7 +33,7 @@ const schema = {
     ['bgScope', '背景区域', options('reading:阅读区域|global:全局背景')],
   ],
   reading: [
-    ['mode', '阅读模式', options('standard:标准模式|illustrated:插画阅读|light:轻阅读模式|immersive:沉浸模式')],
+    ['mode', '阅读模式', options('native:保留酒馆外观|standard:标准模式|illustrated:插画阅读|light:轻阅读模式|immersive:沉浸模式')],
     ['method', '阅读方式', options('scroll:上下滑动|pages:左右翻页')],
     ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
     ['remember', '记忆阅读位置', 'check'],
@@ -62,7 +62,7 @@ const groups = {
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
-const modeNotes = { standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
+const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
 const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'modelIcon', 'prompt'];
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
@@ -117,6 +117,7 @@ export function buildPanel(signal, onAction, onSetting) {
     }
     panes[tab].append(group(title, content, tab === 'interface' ? 'fq-compact-group' : ''));
   }
+  panes.theme.prepend(note('外观在「阅读 → 阅读模式」切换。保留酒馆外观时，此处配色仅用于本插件面板。'));
   panes.theme.querySelector('[data-group="自己的配色"]').append(note('点选任一色块即自动启用；点上方预设可一键切回。'));
   panes.typography.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机名称、字体直链、含 @font-face 的 CSS 接口及上传 WOFF2 / WOFF / TTF / OTF。最多保存 12 款，仅加载当前字体；上传文件保存在本设备。'));
   panes.interface.querySelector('[data-group="正文操作"]').append(note('单击编辑支持 user 和 char，延迟 350 毫秒确认；双击仍打开阅读设置。滑动、长按选字和收起面板不触发。'));
@@ -134,14 +135,14 @@ export function buildPanel(signal, onAction, onSetting) {
     if (key === 'custom') frame.append(element('img', { id: 'fq-custom-thumb', alt: '', hidden: '' }));
     gallery.append(element('button', { type: 'button', 'data-background': key, 'aria-pressed': 'false' }, [frame, element('span', { class: 'fq-bg-name', text: key === 'native' ? '原生背景' : title })]));
   }
-  panes.background.prepend(group('书页背景', [gallery]));
+  panes.background.prepend(group('书页背景', [note('书页背景仅在书籍阅读模式生效；保留酒馆外观时继续使用酒馆背景。'), gallery]));
   panes.background.append(group('我的图库', [
     element('select', { id: 'fq-image-library', 'data-setting': 'customImage', 'aria-label': '选择之前上传的背景' }), note('支持 JPG、PNG、WebP。上传会保留旧图，可随时切换。'),
     element('p', { id: 'fq-library-info', class: 'fq-note' }), element('div', { class: 'fq-actions' }, [button('upload', '上传图片'), button('delete-image', '删除选中图片'), button('reset-background', '重置背景')]),
     element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }),
   ]));
   panes.typography.append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
-  panes.reading.append(note('沉浸：双击正文打开设置，中间的笔展开输入。单击编辑可在界面页关闭或用于所有模式。'), group('章节与分享', [element('div', { class: 'fq-actions' }, [button('directory', '打开章节目录'), button('share', '生成分享图')])]));
+  panes.reading.append(note('保留酒馆外观：不覆盖原生主题，正文排版、字体、目录、划线与分享仍可使用。其他阅读模式直接使用插件自带外观，无需导入主题。'), note('沉浸：双击正文打开设置，中间的笔展开输入。单击编辑可在界面页关闭或用于所有模式。'), group('章节与分享', [element('div', { class: 'fq-actions' }, [button('directory', '打开章节目录'), button('share', '生成分享图')])]));
   panes.interface.append(group('管理', [element('div', { class: 'fq-actions' }, [button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), note('恢复默认保留图库、主题库、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
@@ -191,6 +192,8 @@ export function syncPanel(panel, state) {
   panel.querySelector('[data-field="colors.canvas"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-field="colors.panel"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';
+  for (const key of ['nativeUI', 'separator', 'chapter', 'userStyle']) panel.querySelector(`[data-field="${key}"]`).hidden = state.mode === 'native';
+
   for (const key of ['paper', 'ink', 'accent', 'quote', 'canvas', 'panel']) {
     const input = panel.querySelector(`[data-setting="colors.${key}"]`);
     if (input && !state.customColors && panel.fqResolvedColors?.[key]) input.value = panel.fqResolvedColors[key];
