@@ -103,7 +103,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
         appearanceSelect.value = state.mode === 'native' ? 'native' : state.appearancePolicy;
         appearanceNote.textContent = {
           native: '保留酒馆外观，只启用排版、字体、分享等功能。',
-          full: '临时隔离酒馆主题自定义 CSS，由书籍模式接管外观；切回融合或关闭后自动恢复。',
+          full: '书籍配色与布局独立于酒馆主题，切换酒馆美化仍保持书籍外观；切回原生、融合或关闭时恢复当前酒馆主题。',
           fusion: '保留酒馆背景、装饰与配色，叠加阅读排版；可在背景页另选书页背景。',
         }[appearanceSelect.value];
       },

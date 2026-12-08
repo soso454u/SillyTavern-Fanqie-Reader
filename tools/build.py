@@ -31,6 +31,10 @@ css = read_source(root / 'standalone.css')
 css = re.sub(r'body :is\(#bg1, #bg_custom\)\s*\{[^}]*\}', '', css)
 css = css.replace(':root', ':root[data-fq-enabled]').replace('body', 'body[data-fq-enabled]')
 style = css + '\n' + re.sub(r'^@import[^\n]*\n', '', read_source(root / 'src/reader.css'))
+# 隔离运行时变量与原生可导入的独立美化（含旧版已导入的主题）。
+# 保持 standalone.css 和主题 JSON 的自定义属性接口，不让原生主题与插件互相覆盖。
+style = style.replace('--fq-', '--fqr-')
+sources = {name: source.replace('--fq-', '--fqr-') for name, source in sources.items()}
 version = hashlib.sha256((author_header + manifest['version'] + style + ''.join(sources.values())).encode())
 for asset in sorted([*(root / 'assets').glob('*.jpg'), *(root / 'assets').glob('*.png'), *(root / 'assets').glob('*.webp'), *(root / 'themes').glob('*.json')]):
     version.update(asset.read_bytes())

@@ -10,7 +10,7 @@ const options = text => text.split('|').map(s => s.split(':'));
 const schema = {
   theme: [
     ['theme', '主题', [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
-    ['nativeUI', '联动原生 UI 背景与手机顶部', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
+    ['nativeUI', '同步手机顶部颜色（全覆盖）', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
     ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
     ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],
     ...Object.entries({ paper: '阅读底色', ink: '正文文字', canvas: '全局底色', panel: '面板底色', accent: '界面强调', quote: '引用对话' }).map(([k, v]) => [`colors.${k}`, v, 'color']),
@@ -117,7 +117,7 @@ export function buildPanel(signal, onAction, onSetting) {
     }
     panes[tab].append(group(title, content, tab === 'interface' ? 'fq-compact-group' : ''));
   }
-  panes.theme.prepend(note('外观在「阅读 → 阅读模式」切换。保留酒馆外观时，此处配色仅用于本插件面板。'));
+  panes.theme.prepend(note('书籍配色独立于酒馆 UI 主题。全覆盖使用这里的配色；保留酒馆外观时，仅用于本插件面板。'));
   panes.theme.querySelector('[data-group="自己的配色"]').append(note('点选任一色块即自动启用；点上方预设可一键切回。'));
   panes.typography.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机名称、字体直链、含 @font-face 的 CSS 接口及上传 WOFF2 / WOFF / TTF / OTF。最多保存 12 款，仅加载当前字体；上传文件保存在本设备。'));
   panes.interface.querySelector('[data-group="正文操作"]').append(note('单击编辑支持 user 和 char，延迟 350 毫秒确认；双击仍打开阅读设置。滑动、长按选字和收起面板不触发。'));

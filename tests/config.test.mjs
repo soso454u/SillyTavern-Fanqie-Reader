@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NativeThemeIsolation } from '../src/native-ui.js';
+import { NativeThemeIsolation, NativeUIColorBridge } from '../src/native-ui.js';
 import { normalize, resolveColors, contrast, themeSnapshot, effectiveBackground, effectiveImage } from '../src/config.js';
 
 test('导入配置只接受已知字段、有效颜色及有限范围，拒绝原型污染', () => {
@@ -63,10 +63,21 @@ test('两种接管方式分别记忆背景和图片，升级保留旧配置', ()
   assert.equal(normalize({ appearancePolicy: 'invalid' }).appearancePolicy, 'full');
 });
 
-test('全覆盖只暂停原生样式表；主题重建、退出融合及卸载恢复原状态', () => {
+
+function mockElement(attributes = {}) {
+  const attrs = new Map(Object.entries(attributes));
+  return {
+    getAttribute: name => attrs.get(name) ?? null,
+    setAttribute: (name, value) => attrs.set(name, value),
+    removeAttribute: name => attrs.delete(name),
+  };
+}
+test('全覆盖在反复切换主题、重建样式及修改 media 后持续隔离，退出恢复最新原生状态', () => {
   const previousDoc = globalThis.document, previousObserver = globalThis.MutationObserver;
-  const first = { disabled: false }, second = { disabled: false }, original = { disabled: true };
-  let node = { sheet: first };
+  const first = mockElement(), second = mockElement({ media: 'screen' });
+  first.textContent = 'theme A'; first.sheet = { disabled: false };
+  second.textContent = 'theme D'; second.sheet = { disabled: true };
+  let node = first;
   globalThis.document = { head: {}, querySelector: selector => {
     assert.equal(selector, 'style#custom-style'); return node;
   } };
@@ -74,12 +85,54 @@ test('全覆盖只暂停原生样式表；主题重建、退出融合及卸载�
   globalThis.MutationObserver = class { constructor(fn) { callback = fn; } observe() {} disconnect() {} };
   try {
     const controller = new AbortController(), isolation = new NativeThemeIsolation(controller.signal);
-    isolation.sync(true); assert.equal(first.disabled, true);
-    node.sheet = second; callback();
-    assert.equal(first.disabled, false); assert.equal(second.disabled, true);
-    isolation.sync(false); assert.equal(second.disabled, false);
-    node = { sheet: original }; isolation.sync(true);
-    controller.abort(); assert.equal(original.disabled, true);
+    isolation.sync(true); assert.equal(first.getAttribute('media'), 'not all');
+    // 切换主题直接重写 CSS、CSSOM 重建，不需要等待观察器即保持禁用。
+    first.textContent = 'theme B'; first.sheet = { disabled: false };
+    assert.equal(first.getAttribute('media'), 'not all');
+    first.textContent = 'theme C'; callback();
+    assert.equal(first.getAttribute('media'), 'not all');
+    node = second; callback();
+    assert.equal(first.getAttribute('media'), null);
+    assert.equal(first.textContent, 'theme C');
+    assert.equal(second.getAttribute('media'), 'not all');
+    // 原生后来修改 media 时，隔离结束应保留新值；从不改原生 sheet.disabled。
+    second.setAttribute('media', 'print'); callback();
+    assert.equal(second.getAttribute('media'), 'not all');
+    isolation.sync(false);
+    assert.equal(second.getAttribute('media'), 'print');
+    assert.equal(second.sheet.disabled, true);
+    isolation.sync(true); controller.abort();
+    assert.equal(second.getAttribute('media'), 'print');
+    assert.equal(second.textContent, 'theme D');
+  } finally {
+    globalThis.document = previousDoc; globalThis.MutationObserver = previousObserver;
+  }
+});
+
+test('全覆盖切换原生主题不读写原生颜色选择器、不改变书籍配色，手机顶部退出时恢复新主题', () => {
+  const previousDoc = globalThis.document, previousObserver = globalThis.MutationObserver;
+  const meta = mockElement({ content: '#ffffff' });
+  globalThis.document = {
+    head: {},
+    querySelectorAll: selector => { assert.equal(selector, 'meta[name="theme-color"]'); return [meta]; },
+    getElementById: () => assert.fail('不应接触原生色板'),
+  };
+  let callback;
+  globalThis.MutationObserver = class { constructor(fn) { callback = fn; } observe() {} disconnect() {} };
+  try {
+    const state = normalize({ mode: 'standard', theme: 'bamboo', nativeUI: true });
+    const reader = { state, apply: () => assert.fail('不可反向修改书籍外观'), persist: () => assert.fail('不可自动保存原生颜色') };
+    const before = structuredClone(state), controller = new AbortController();
+    const bridge = new NativeUIColorBridge(reader, controller.signal);
+    bridge.sync(resolveColors(state, false));
+    assert.equal(meta.getAttribute('content'), '#f5f8ef');
+    meta.setAttribute('content', '#000000'); callback();
+    assert.equal(meta.getAttribute('content'), '#f5f8ef');
+    assert.deepEqual(state, before);
+    state.appearancePolicy = 'fusion'; bridge.sync(resolveColors(state, false));
+    assert.equal(meta.getAttribute('content'), '#000000');
+    state.appearancePolicy = 'full'; bridge.sync(resolveColors(state, false));
+    controller.abort(); assert.equal(meta.getAttribute('content'), '#000000');
   } finally {
     globalThis.document = previousDoc; globalThis.MutationObserver = previousObserver;
   }
