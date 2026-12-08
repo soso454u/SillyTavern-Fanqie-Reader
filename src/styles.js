@@ -17,6 +17,8 @@ export const MANAGER_STYLES = `
 #fq-extension-switch > .inline-drawer-content { padding: 10px 5px 5px; }
 #fq-extension-switch .fq-manager-import { display: flex; flex-flow: row wrap; align-items: center; min-width: 0; margin-top: 10px; }
 #fq-extension-switch .fq-manager-import button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; box-sizing: border-box; width: max-content !important; min-width: max-content; max-width: 100%; height: auto !important; min-height: 32px; aspect-ratio: auto !important; margin: 0; padding: 7px 12px; font-size: 12px; line-height: 1.5; white-space: nowrap !important; word-break: keep-all; writing-mode: horizontal-tb !important; }
+#fq-extension-switch .fq-manager-policy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 0; font-size: 12px; }
+#fq-extension-switch .fq-manager-policy select { flex: 1 1 180px; min-width: 0; max-width: 100%; margin: 0; }
 #fq-extension-switch .fq-manager-note:empty { display: none; }
 #fq-extension-switch .fq-manager-toggle { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
 #fq-extension-switch .fq-manager-note { margin: 6px 0 0; color: var(--fq-muted, var(--SmartThemeEmColor, inherit)); font-size: 12px; line-height: 1.6; }

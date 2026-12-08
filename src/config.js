@@ -30,13 +30,21 @@ export const DEFAULTS = Object.freeze({
   size: 18, leading: 1.95, paragraph: 0.9, letter: 0, gutter: 0, floorGap: 0,
   indent: 'none', align: 'left', width: 0, font: 'system', globalFont: false, customFont: '', fontSource: 'local', fontURL: '', fontAsset: '', separator: 'line',
   background: 'none', customImage: 'custom', bgOpacity: 0.18, mask: 0.55, fit: 'cover', attachment: 'fixed', bgScope: 'reading',
+  appearancePolicy: 'full', fusionBackground: 'native', fusionCustomImage: 'custom',
   mode: 'native', method: 'pages', animation: 'none', userStyle: 'line',
   avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto', prompt: 'auto', modelIcon: 'auto',
   textEdit: 'immersive', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
   remember: true, themes: [], records: {}, annotations: {},
 });
 const ranges = { size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600], bgOpacity: [0, 1], mask: [0, 1], paperOpacity: [0, 1], panelOpacity: [0, 1] };
-const choices = { theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
+const choices = { appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
+// 融合与独立外观分别保存背景选择。
+export function backgroundKey(state) {
+  return state.appearancePolicy === 'fusion' && state.mode !== 'native' ? 'fusionBackground' : 'background';
+}
+export function effectiveBackground(state) { return state[backgroundKey(state)]; }
+export function imageKey(state) { return backgroundKey(state) === 'fusionBackground' ? 'fusionCustomImage' : 'customImage'; }
+export function effectiveImage(state) { return state[imageKey(state)]; }
 export function normalize(input = {}, includeLibrary = true) {
   const value = structuredClone(DEFAULTS);
   if (!input || typeof input !== 'object' || Array.isArray(input)) return value;
@@ -48,7 +56,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
   for (const key of ['enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont']) if (typeof input[key] === 'boolean') value[key] = input[key];
-  if (typeof input.customImage === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input.customImage)) value.customImage = input.customImage;
+  for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   if (typeof input.customFont === 'string') value.customFont = input.customFont.replace(/[;{}<>\n\r]/g, '').slice(0, 100);
   if (typeof input.fontURL === 'string') { try { const url = new URL(input.fontURL); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.fontURL = url.href.slice(0, 2048); } catch { /* 空链接继续用系统字体。 */ } }
   if (typeof input.fontAsset === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(input.fontAsset)) value.fontAsset = input.fontAsset;

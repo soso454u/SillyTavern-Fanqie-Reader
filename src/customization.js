@@ -133,7 +133,7 @@ export class ReaderCustomization {
             const blob = await image.blob(), file = new File([blob], entry.name, { type: blob.type });
             const prepared = await prepareImage(file); if (this.signal.aborted) return;
             prepared.name = entry.name; const id = await imageStore('put', prepared); if (this.signal.aborted) return;
-            this.reader.state.customImage = id; await this.reader.showCustomThumbnail(); this.reader.setting('background', 'custom'); dialog.close(); this.reader.notice('已复用并优化酒馆背景，原图保留。');
+            this.reader.setting('customImage', id); await this.reader.showCustomThumbnail(); dialog.close(); this.reader.notice('已复用并优化酒馆背景，原图保留。');
           } catch (error) { if (!this.signal.aborted) status.textContent = error.message; }
           finally { button.disabled = false; }
         }, { signal: this.signal }); grid.append(button);

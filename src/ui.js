@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { DEFAULTS, PALETTES, BACKGROUNDS } from './config.js';
+import { DEFAULTS, PALETTES, BACKGROUNDS, effectiveBackground, effectiveImage } from './config.js';
 import { assetURL } from './assets.js';
 
 const options = text => text.split('|').map(s => s.split(':'));
@@ -135,7 +135,7 @@ export function buildPanel(signal, onAction, onSetting) {
     if (key === 'custom') frame.append(element('img', { id: 'fq-custom-thumb', alt: '', hidden: '' }));
     gallery.append(element('button', { type: 'button', 'data-background': key, 'aria-pressed': 'false' }, [frame, element('span', { class: 'fq-bg-name', text: key === 'native' ? '原生背景' : title })]));
   }
-  panes.background.prepend(group('书页背景', [note('书页背景仅在书籍阅读模式生效；保留酒馆外观时继续使用酒馆背景。'), gallery]));
+  panes.background.prepend(group('书页背景', [note('融合模式默认跟随酒馆背景，也可自选书页或全局背景；两种接管方式分别记忆背景。原生外观继续使用酒馆背景。'), gallery]));
   panes.background.append(group('我的图库', [
     element('select', { id: 'fq-image-library', 'data-setting': 'customImage', 'aria-label': '选择之前上传的背景' }), note('支持 JPG、PNG、WebP。上传会保留旧图，可随时切换。'),
     element('p', { id: 'fq-library-info', class: 'fq-note' }), element('div', { class: 'fq-actions' }, [button('upload', '上传图片'), button('delete-image', '删除选中图片'), button('reset-background', '重置背景')]),
@@ -174,7 +174,7 @@ export function buildPanel(signal, onAction, onSetting) {
 }
 export function syncPanel(panel, state) {
   for (const input of panel.querySelectorAll('[data-setting]')) {
-    const [key, sub] = input.dataset.setting.split('.'), value = sub ? state[key][sub] : state[key];
+    const [key, sub] = input.dataset.setting.split('.'), value = sub ? state[key][sub] : key === 'customImage' ? effectiveImage(state) : state[key];
     if (input.type === 'checkbox') { if (input.checked !== value) input.checked = value; } else if (input.value !== String(value)) input.value = value;
   }
   for (const button of panel.querySelectorAll('[data-choice]')) {
@@ -184,7 +184,7 @@ export function syncPanel(panel, state) {
     button.tabIndex = (key === 'theme' ? match : selected) ? 0 : -1;
   }
   for (const output of panel.querySelectorAll('[data-output]')) output.value = `${state[output.dataset.output]} ${output.dataset.unit}`;
-  for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === state.background));
+  for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === effectiveBackground(state)));
   panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
   for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
   panel.querySelector('[data-field="surfaces"]').hidden = state.unified;
@@ -192,7 +192,8 @@ export function syncPanel(panel, state) {
   panel.querySelector('[data-field="colors.canvas"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-field="colors.panel"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';
-  for (const key of ['nativeUI', 'separator', 'chapter', 'userStyle']) panel.querySelector(`[data-field="${key}"]`).hidden = state.mode === 'native';
+  panel.querySelector('[data-field="chapter"]').hidden = state.mode === 'native';
+  for (const key of ['nativeUI', 'separator', 'userStyle']) panel.querySelector(`[data-field="${key}"]`).hidden = state.mode === 'native' || state.appearancePolicy === 'fusion';
 
   for (const key of ['paper', 'ink', 'accent', 'quote', 'canvas', 'panel']) {
     const input = panel.querySelector(`[data-setting="colors.${key}"]`);
@@ -218,7 +219,7 @@ export function buildReadingSheet(signal, onSetting, onAction) {
     element('div', { class: 'fq-sheet-heading' }, [element('span', { text: '阅读设置' }), btn('close', '收起')]),
     row('字体', [element('div', { class: 'fq-sheet-size' }, [btn('smaller', 'A−'), element('output', { 'data-sheet-output': 'size', 'aria-label': '正文字号' }), btn('larger', 'A＋')]), element('select', { 'data-sheet-setting': 'font', 'aria-label': '正文字体' }, schema.typography.find(field => field[0] === 'font')[2].map(([value, text]) => element('option', { value, text })))]),
     row('颜色', [element('div', { class: 'fq-sheet-colors' }, Object.entries(PALETTES).map(([value, palette]) => element('button', { type: 'button', 'data-sheet-choice': 'theme', 'data-value': value, 'aria-label': palette[0], title: palette[0], 'aria-pressed': 'false', style: `--fq-swatch:${palette[1]}` })))]),
-    row('背景', [element('div', { class: 'fq-sheet-backgrounds' }, BACKGROUNDS.filter(([key]) => !['native', 'custom'].includes(key)).map(([value, title]) => element('button', { type: 'button', 'data-sheet-choice': 'background', 'data-value': value, 'aria-label': title, title, 'aria-pressed': 'false' }, value === 'none' ? [element('span', { text: '无' })] : [element('img', { src: assetURL(value, true), alt: '', loading: 'lazy' })])))]),
+    row('背景', [element('div', { class: 'fq-sheet-backgrounds' }, BACKGROUNDS.filter(([key]) => key !== 'custom').map(([value, title]) => element('button', { type: 'button', 'data-sheet-choice': 'background', 'data-value': value, 'aria-label': title, title, 'aria-pressed': 'false' }, ['none', 'native'].includes(value) ? [element('span', { text: value === 'native' ? '原生' : '无' })] : [element('img', { src: assetURL(value, true), alt: '', loading: 'lazy' })])))]),
     row('行距', [element('input', { type: 'range', min: '1.3', max: '3', step: '.05', 'data-sheet-setting': 'leading', 'aria-label': '行间距' }), element('output', { 'data-sheet-output': 'leading' })]),
     row('翻页', [choices('method', [['pages', '左右'], ['scroll', '上下']]), choices('animation', [['none', '无动画'], ['slide', '平移'], ['paper', '纸张']])]),
     element('div', { class: 'fq-sheet-footer' }, [btn('directory', '目录'), btn('night', '夜间'), btn('advanced', '更多设置')]),
@@ -238,7 +239,7 @@ export function syncReadingSheet(sheet, state) {
   for (const input of sheet.querySelectorAll('[data-sheet-setting]')) input.value = state[input.dataset.sheetSetting];
   for (const output of sheet.querySelectorAll('[data-sheet-output]')) output.value = state[output.dataset.sheetOutput];
   for (const button of sheet.querySelectorAll('[data-sheet-choice]')) {
-    const key = button.dataset.sheetChoice, pressed = key === 'theme' ? !state.customColors && state.theme === button.dataset.value : state[key] === button.dataset.value;
+    const key = button.dataset.sheetChoice, pressed = key === 'theme' ? !state.customColors && state.theme === button.dataset.value : (key === 'background' ? effectiveBackground(state) : state[key]) === button.dataset.value;
     button.setAttribute('aria-pressed', String(pressed));
   }
   sheet.querySelector('[data-sheet-action="night"]').textContent = state.theme === 'night' ? '日间' : '夜间';

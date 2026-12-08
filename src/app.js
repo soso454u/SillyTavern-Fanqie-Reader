@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { DEFAULTS, normalize, resolveColors, themeSnapshot } from './config.js';
+import { DEFAULTS, normalize, resolveColors, themeSnapshot, backgroundKey, effectiveBackground, imageKey, effectiveImage } from './config.js';
 import { assetURL, imageStore, prepareImage } from './assets.js';
 import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element } from './ui.js';
 import { ViewportPager } from './pager.js';
@@ -11,7 +11,7 @@ import { loadReaderStyles } from './styles.js';
 import { installReadingInteractions } from './interactions.js';
 import { ReaderCustomization } from './customization.js';
 import { ReaderAnnotations } from './annotations.js';
-import { NativeUIColorBridge } from './native-ui.js';
+import { NativeUIColorBridge, NativeThemeIsolation } from './native-ui.js';
 
 const setValue = (node, key, value) => { if (node[key] !== value) node[key] = value; };
 const fonts = {
@@ -20,7 +20,7 @@ const fonts = {
   hei: '"Heiti SC", SimHei, "Microsoft YaHei", sans-serif',
   kai: '"Kaiti SC", KaiTi, STKaiti, serif',
 };
-const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'mode', 'method', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']);
+const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'mode', 'appearancePolicy', 'method', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']);
 export class Reader {
   constructor(host) {
     this.host = host; this.state = normalize(host.load());
@@ -77,6 +77,7 @@ export class Reader {
     try { await loaded; } catch (e) { this.disable(); throw e; }
     if (!this.active || signal.aborted) return;
     this.nativeUI = new NativeUIColorBridge(this, signal);
+    this.themeIsolation = new NativeThemeIsolation(signal);
     const ui = buildPanel(signal, a => this.action(a).catch(e => this.notice(e.message)), (k, v) => this.setting(k, v));
     Object.assign(this, ui);
     const near = document.getElementById('user-settings-button');
@@ -350,7 +351,7 @@ export class Reader {
     if (!this.active) return;
     this.pendingSettings ??= new Set(); this.pendingSettings.add(key);
     if (this.pendingAnchor === undefined && typographyKeys.has(key)) this.pendingAnchor = this.anchor();
-    const [name, sub] = key.split('.');
+    const [name, sub] = (key === 'background' ? backgroundKey(this.state) : key === 'customImage' ? imageKey(this.state) : key).split('.');
     if (name === 'colors' && sub && value === '__FQ_PALETTE_RESET__') {
       const base = resolveColors({ ...this.state, customColors: false }, this.media.matches);
       value = base[sub] ?? DEFAULTS.colors[sub];
@@ -364,7 +365,7 @@ export class Reader {
     if (key === 'fontSource' || key === 'fontAsset' || key === 'fontURL' || key === 'customFont') this.state.font = 'custom';
     if (key === 'mode' && value === 'immersive' && this.state.mode !== 'immersive') this.returnMode = this.state.mode;
     if (sub) this.state[name][sub] = value; else this.state[name] = value;
-    if (key === 'customImage') this.state.background = 'custom';
+    if (key === 'customImage') this.state[backgroundKey(this.state)] = 'custom';
     if (key === 'fontAsset') { this.state.fontSource = 'upload'; this.customization.syncFontName(); }
     // 设置面板只规范化外观字段；聊天数据与主题库已经验证，不随滑块重复复制。
     this.state = { ...normalize(this.state, false), records: this.state.records, annotations: this.state.annotations, themes: this.state.themes };
@@ -401,9 +402,14 @@ export class Reader {
     this.attribute(document.body, 'data-fq-global-font', enabled ? '' : null);
   }
   apply(changed, layoutChanged = true) {
-    const s = this.state, appearance = s.mode !== 'native';
-    this.attribute(document.documentElement, 'data-fq-enabled', appearance ? '' : null);
-    this.attribute(document.body, 'data-fq-enabled', appearance ? '' : null);
+    const s = this.state, reading = s.mode !== 'native', appearance = reading && s.appearancePolicy === 'full';
+    for (const node of [document.documentElement, document.body]) {
+      this.attribute(node, 'data-fq-enabled', appearance ? '' : null);
+      this.attribute(node, 'data-fq-reading', reading ? '' : null);
+      this.attribute(node, 'data-fq-fusion', reading && !appearance ? '' : null);
+    }
+    this.themeIsolation.sync(appearance);
+    this.host.syncAppearance?.();
     this.applyColors();
     const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? this.customization.readingFamily() : s.font === 'system' && !appearance && !s.globalFont ? 'var(--mainFontFamily, system-ui)' : fonts[s.font] };
     for (const [name, value] of Object.entries(vars)) this.style(this.chat, `--fq-${name}`, String(value));
@@ -420,7 +426,7 @@ export class Reader {
     }
     if (s.mode !== 'immersive' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }
     if (changed === 'mode') this.closeDirectory();
-    if (!changed || ['mode', 'background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
+    if (!changed || ['mode', 'appearancePolicy', 'background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope'].includes(changed)) this.applyBackground().catch(e => this.notice(e.message));
     this.customization.applyFont().catch(e => this.notice(e.message));
     this.syncGlobalFont();
     if (!s.selectionTools) this.annotations.toolbar.hidden = true;
@@ -429,10 +435,10 @@ export class Reader {
     syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s);
     if (layoutChanged) this.queueLayout(true);
     else this.updateControls();
-    if (changed === 'customImage') this.showCustomThumbnail().catch(e => this.notice(e.message));
+    if (!changed || ['customImage', 'appearancePolicy', 'mode'].includes(changed)) this.showCustomThumbnail().catch(e => this.notice(e.message));
   }
   async applyBackground() {
-    const s = this.state;
+    const s = this.state, background = effectiveBackground(s);
     if (s.mode === 'native') {
       this.readingBg.hidden = this.globalBg.hidden = true;
       // 取消尚未完成的背景解码；重新进入书籍模式时按保存配置加载。
@@ -441,29 +447,29 @@ export class Reader {
       for (const node of [this.readingBg, this.globalBg]) this.setLayerStyle(node, '--fq-bg-image', 'none');
       return;
     }
-    this.attribute(document.body, 'data-fq-background', s.background);
+    this.attribute(document.body, 'data-fq-background', background);
     this.attribute(document.body, 'data-fq-bg-scope', s.bgScope);
-    this.readingBg.hidden = s.bgScope !== 'reading' || s.background === 'native';
-    this.globalBg.hidden = s.bgScope !== 'global' || s.background === 'native';
+    this.readingBg.hidden = s.bgScope !== 'reading' || background === 'native';
+    this.globalBg.hidden = s.bgScope !== 'global' || background === 'native';
     const layer = s.bgScope === 'global' ? this.globalBg : this.readingBg;
     for (const [name, value] of Object.entries({ opacity: s.bgOpacity, size: s.fit === 'cover' || s.fit === 'contain' ? s.fit : 'auto', repeat: s.fit === 'tile' ? 'repeat' : 'no-repeat' })) this.setLayerStyle(layer, `--fq-bg-${name}`, value);
     this.setLayerStyle(layer, '--fq-mask', s.mask); this.style(this.chat, '--fq-mask', String(s.mask));
     this.updateBackgroundScroll();
     // 切换背景作用域只移动已解码资源，不重新读图库或解码。
-    const signature = `${s.background}:${s.customImage}:${this.imageRevision ?? 0}`;
+    const signature = `${background}:${effectiveImage(s)}:${this.imageRevision ?? 0}`;
     if (signature === this.bgSignature) { this.setLayerStyle(layer, '--fq-bg-image', this.bgImage ?? 'none'); this.queueLayout(); return; }
     this.bgSignature = signature; this.bgImage = 'none';
     const token = ++this.bgToken;
     for (const node of [this.readingBg, this.globalBg]) this.setLayerStyle(node, '--fq-bg-image', 'none');
     if (this.bgURL) { URL.revokeObjectURL(this.bgURL); this.bgURL = null; }
-    if (['none', 'native'].includes(s.background)) return;
+    if (['none', 'native'].includes(background)) return;
     let url;
-    if (s.background === 'custom') {
-      const data = await imageStore('get', null, s.customImage);
+    if (background === 'custom') {
+      const data = await imageStore('get', null, effectiveImage(s));
       if (token !== this.bgToken || !this.active) return;
       if (!data?.blob) { this.bgSignature = null; this.notice('尚未上传图片，当前使用阅读底色。'); return; }
       url = URL.createObjectURL(data.blob); this.bgURL = url;
-    } else url = assetURL(s.background);
+    } else url = assetURL(background);
     const image = new Image(); image.src = url;
     try { await image.decode(); } catch {
       if (token === this.bgToken) {
@@ -479,7 +485,7 @@ export class Reader {
     this.setLayerStyle(currentLayer, '--fq-bg-image', this.bgImage); this.updateBackgroundScroll();
   }
   updateBackgroundScroll() {
-    const s = this.state; if (['none', 'native'].includes(s.background)) return;
+    const s = this.state, background = effectiveBackground(s); if (['none', 'native'].includes(background)) return;
     const layer = s.bgScope === 'global' ? this.globalBg : this.readingBg;
     if (!layer.hidden) this.setLayerStyle(layer, '--fq-bg-y', s.attachment === 'scroll' ? `${-this.chat.scrollTop}px` : '50%');
   }
@@ -869,16 +875,16 @@ export class Reader {
     if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
   }
   async showCustomThumbnail() {
-    const signature = `${this.state.customImage}:${this.imageRevision ?? 0}`;
+    const signature = `${effectiveImage(this.state)}:${this.imageRevision ?? 0}`;
     if (signature === this.thumbnailSignature) return;
     const token = this.thumbnailToken = (this.thumbnailToken ?? 0) + 1;
     const entries = await imageStore('list');
-    const data = await imageStore('get', null, this.state.customImage);
+    const data = await imageStore('get', null, effectiveImage(this.state));
     if (!this.active || token !== this.thumbnailToken) return;
     this.thumbnailSignature = signature;
     const select = this.panel.querySelector('#fq-image-library');
     select.replaceChildren(element('option', { value: '', text: '选择已上传背景' }), ...entries.map(entry => element('option', { value: entry.id, text: `${entry.name} · ${(entry.bytes / 1024 / 1024).toFixed(2)} MB` })));
-    select.value = this.state.customImage;
+    select.value = effectiveImage(this.state);
     select.disabled = !entries.length;
     this.panel.querySelector('#fq-library-info').textContent = `图库 ${entries.length} 张 · ${(entries.reduce((n, entry) => n + entry.bytes, 0) / 1024 / 1024).toFixed(2)} / 50 MB。旧图保留，可随时切换。`;
     if (this.thumbURL) URL.revokeObjectURL(this.thumbURL);
@@ -897,7 +903,7 @@ export class Reader {
       data.name = file.name;
       const id = await imageStore('put', data);
       if (!this.active) return;
-      this.state.customImage = id;
+      this.state[imageKey(this.state)] = id;
       this.imageRevision = (this.imageRevision ?? 0) + 1;
       await this.showCustomThumbnail(); this.setting('background', 'custom');
       const size = bytes => bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(2)} MB`;
@@ -910,7 +916,7 @@ export class Reader {
     const data = JSON.parse(await file.text());
     if (data.format !== 'fanqie-reader-theme' || data.version !== 1 || !data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new Error('不是支持的书籍模式主题文件。');
     const anchor = this.anchor();
-    this.state = normalize({ ...data.settings, enabled: true, records: this.state.records, annotations: this.state.annotations, themes: this.state.themes });
+    this.state = normalize({ ...data.settings, appearancePolicy: this.state.appearancePolicy, enabled: true, records: this.state.records, annotations: this.state.annotations, themes: this.state.themes });
     this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); this.persist(); this.notice('主题已导入；自定义图片需在本设备重新上传。');
   }
   async action(action) {
@@ -935,9 +941,17 @@ export class Reader {
     if (action === 'upload') this.panel.querySelector('#fq-upload').click();
     if (action === 'import') this.panel.querySelector('#fq-import').click();
     if (action === 'images') await this.showCustomThumbnail();
-    if (action === 'delete-image') { await imageStore('delete', null, this.state.customImage); this.state.customImage = 'custom'; this.imageRevision = (this.imageRevision ?? 0) + 1; await this.showCustomThumbnail(); this.setting('background', 'none'); }
+    if (action === 'delete-image') {
+      const id = effectiveImage(s);
+      await imageStore('delete', null, id);
+      for (const [image, background] of [['customImage', 'background'], ['fusionCustomImage', 'fusionBackground']]) {
+        if (this.state[image] === id) { this.state[image] = DEFAULTS[image]; if (this.state[background] === 'custom') this.state[background] = DEFAULTS[background]; }
+      }
+      this.imageRevision = (this.imageRevision ?? 0) + 1;
+      this.apply(); this.persist();
+    }
     if (action === 'reset-background') {
-      for (const k of ['background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope']) s[k] = DEFAULTS[k];
+      for (const k of [backgroundKey(s), imageKey(s), 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope']) s[k] = DEFAULTS[k];
       this.apply(); this.persist();
     }
     if (action === 'save-theme') {
@@ -952,7 +966,7 @@ export class Reader {
       const index = Number(this.panel.querySelector('#fq-saved-themes').value); const item = s.themes[index];
       if (!item) return;
       if (action === 'delete-theme') s.themes.splice(index, 1);
-      else { const anchor = this.anchor(); this.state = normalize({ ...item.settings, enabled: true, records: s.records, annotations: s.annotations, themes: s.themes }); this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); }
+      else { const anchor = this.anchor(); this.state = normalize({ ...item.settings, appearancePolicy: s.appearancePolicy, enabled: true, records: s.records, annotations: s.annotations, themes: s.themes }); this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); }
       syncPanel(this.panel, this.state); this.persist();
     }
     if (action === 'export') {

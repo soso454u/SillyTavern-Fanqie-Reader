@@ -11,7 +11,7 @@ export class NativeUIColorBridge {
     this.picker=document.getElementById('blur-tint-color-picker');
     this.picker?.addEventListener('change', event=>{
       const value=event.detail?.rgba;
-      if(this.updating||signal.aborted||!reader.state.nativeUI||reader.state.mode==='native'||typeof value!=='string')return;
+      if(this.updating||signal.aborted||!reader.state.nativeUI||reader.state.mode==='native'||reader.state.appearancePolicy!=='full'||typeof value!=='string')return;
       const color=this.parse(value);if(!color||color.hex===this.lastHex&&Math.abs(color.alpha-this.lastAlpha)<.005)return;
       if(this.original)this.original.picker=value;
       const current=reader.panel.fqResolvedColors;
@@ -29,7 +29,7 @@ export class NativeUIColorBridge {
     return {hex:'#'+[...c.slice(0,3)].map(n=>n.toString(16).padStart(2,'0')).join(''),alpha:c[3]/255};
   }
   sync(colors){
-    if(!this.reader.state.nativeUI||this.reader.state.mode==='native'){this.restore();return;}
+    if(!this.reader.state.nativeUI||this.reader.state.mode==='native'||this.reader.state.appearancePolicy!=='full'){this.restore();return;}
     const reader=this.reader;
     if(this.original===undefined)this.original={picker:this.picker?.getAttribute('color')??null,meta:[...document.querySelectorAll('meta[name="theme-color"]')].map(node=>[node,node.getAttribute('content')])};
     const hex=colors.panel, channels=hex.match(/[\da-f]{2}/gi).map(n=>parseInt(n,16));
@@ -57,5 +57,49 @@ export class NativeUIColorBridge {
       for(const [node,content] of meta)if(node.getAttribute('content')===this.appliedMeta){if(content===null)node.removeAttribute('content');else node.setAttribute('content',content);}
       this.ownMeta?.remove();this.ownMeta=null;this.original=undefined;
     }finally{this.updating=false;}
+  }
+}
+
+// ST 的自定义主题 CSS 由 #custom-style 挂载。只暂停 CSSOM，不修改主题内容或宿主设置。
+export class NativeThemeIsolation {
+  constructor(signal) {
+    this.active = false;
+    this.observer = new MutationObserver(() => this.refresh());
+    signal.addEventListener('abort', () => this.sync(false), { once: true });
+  }
+  sync(active) {
+    if (!active) {
+      this.active = false;
+      this.observer.disconnect();
+      this.restore();
+      this.node = null;
+      return;
+    }
+    if (!this.active) {
+      this.active = true;
+      this.observer.observe(document.head, { childList: true });
+    }
+    this.refresh();
+  }
+  restore() {
+    if (this.sheet) this.sheet.disabled = this.wasDisabled;
+    this.sheet = null;
+  }
+  refresh() {
+    if (!this.active) return;
+    const node = document.querySelector('style#custom-style');
+    if (node !== this.node) {
+      this.observer.disconnect();
+      this.observer.observe(document.head, { childList: true });
+      if (node) this.observer.observe(node, { childList: true, characterData: true, subtree: true });
+      this.node = node;
+    }
+    // 应用另一主题时 CSSStyleSheet 可能被重建。
+    const sheet = node?.sheet ?? null;
+    if (sheet !== this.sheet) {
+      this.restore();
+      if (sheet) { this.sheet = sheet; this.wasDisabled = sheet.disabled; }
+    }
+    if (this.sheet && !this.sheet.disabled) this.sheet.disabled = true;
   }
 }

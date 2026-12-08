@@ -76,6 +76,12 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     if (document.querySelector('#fq-extension-switch, #fq-reader-drawer, #fq-reading-controls')) throw new Error('仍有旧版阅读扩展实例，请先停用旧副本或刷新一次。');
     let reader;
     const checkbox = element('input', { type: 'checkbox', 'aria-label': '启用书籍模式' });
+    const appearanceSelect = element('select', { id: 'fq-appearance-policy', 'aria-label': '美化接管方式' }, [
+      element('option', { value: 'native', text: '保留酒馆原生外观' }),
+      element('option', { value: 'full', text: '全覆盖模式 · 独立书籍外观' }),
+      element('option', { value: 'fusion', text: '融合模式 · 保留酒馆美化' }),
+    ]);
+    const appearanceNote = element('p', { class: 'fq-manager-note', role: 'status', 'aria-live': 'polite' });
     const controller = new AbortController();
     const showMore = core?.showMoreMessages ?? context.showMoreMessages;
     let toggleChain = Promise.resolve(), toggleSeq = 0;
@@ -91,10 +97,21 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
       loadMore: typeof showMore === 'function'
         ? count => showMore(count)
         : document.getElementById('show_more_messages') ? () => document.getElementById('show_more_messages')?.click() : null,
+      syncAppearance() {
+        const state = reader.state;
+        appearanceSelect.disabled = !state.enabled;
+        appearanceSelect.value = state.mode === 'native' ? 'native' : state.appearancePolicy;
+        appearanceNote.textContent = {
+          native: '保留酒馆外观，只启用排版、字体、分享等功能。',
+          full: '临时隔离酒馆主题自定义 CSS，由书籍模式接管外观；切回融合或关闭后自动恢复。',
+          fusion: '保留酒馆背景、装饰与配色，叠加阅读排版；可在背景页另选书页背景。',
+        }[appearanceSelect.value];
+      },
       setEnabled(value) {
         const seq = ++toggleSeq;
         const next = Boolean(value);
         checkbox.checked = next;
+        appearanceSelect.disabled = true;
         toggleChain = toggleChain.catch(() => {}).then(async () => {
           if (token !== epoch || seq !== toggleSeq || controller.signal.aborted) return;
           reader.state.enabled = next;
@@ -109,12 +126,12 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
             reader.disable();
           }
           if (token !== epoch || seq !== toggleSeq || controller.signal.aborted) return;
-          host.save(reader.state); checkbox.checked = reader.state.enabled;
+          host.save(reader.state); checkbox.checked = reader.state.enabled; host.syncAppearance();
         });
         return toggleChain;
       },
     };
-    reader = new Reader(host); checkbox.checked = reader.state.enabled;
+    reader = new Reader(host); checkbox.checked = reader.state.enabled; host.syncAppearance();
     const chevron = element('div', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down', 'aria-hidden': 'true' });
     const disclosure = element('div', { class: 'inline-drawer-toggle inline-drawer-header', role: 'button', tabindex: '0', 'aria-expanded': 'false', 'aria-controls': 'fq-manager-details' }, [
       element('div', { class: 'fq-manager-title' }, [
@@ -125,6 +142,8 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     const importStatus = element('p', { class: 'fq-manager-note', hidden: '', role: 'status', 'aria-live': 'polite' });
     const managerDetails = element('div', { id: 'fq-manager-details', class: 'inline-drawer-content' }, [
       element('label', { class: 'checkbox_label fq-manager-toggle' }, [checkbox, element('span', { text: '启用书籍模式' })]),
+      element('label', { class: 'fq-manager-policy' }, [element('span', { text: '美化接管方式' }), appearanceSelect]),
+      appearanceNote,
       element('p', { class: 'fq-manager-note', text: '通过顶栏书本图标调整阅读模式、字体与分享，无需导入美化。下方导入仅供需要独立酒馆主题的用户。' }),
       element('div', { class: 'fq-manager-import' }, [importButton]), importStatus,
       element('div', { class: 'fq-manager-footer', style: 'text-align: right' }, [element('small', { class: 'fq-manager-version', text: `v${RELEASE_VERSION}`, title: `构建 ${BUILD_VERSION}` })]),
@@ -133,7 +152,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
       element('style', { text: MANAGER_STYLES }), disclosure, managerDetails,
     ]);
     // 评估 ST 1.19.0+ MessageFormatter：该接口作用于 DOMPurify 前的 HTML 字符串，与纯 CSS 排版及渲染后文本划线偏移语义不一致，且关闭插件会残留标签；故不注入重复转换，仅在 CSS/交互层兼容第三方格式化节点。
-    // 启动时不自动覆盖酒馆全局 #customCSS 主题，避免关闭 Reader 后残留无作用域样式或影响其他插件；仍保留下方手动导入按钮。
+    // 启动时不自动覆盖酒馆全局自定义 CSS 主题，避免关闭 Reader 后残留无作用域样式或影响其他插件；仍保留下方手动导入按钮。
     current = { reader, manager, controller };
     settings.append(manager);
     // 点击折叠完全交给酒馆的原生事件委托，不叠加第二套点击切换。
@@ -152,6 +171,14 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
         importStatus.textContent = result.source === 'online' ? `已导入并应用 ${result.name}。` : `已应用本机 v${result.version} 美化；在线版本暂不可用。`;
       } catch (error) { if (!controller.signal.aborted) importStatus.textContent = error.message; }
       finally { if (!controller.signal.aborted) importButton.disabled = false; }
+    }, { signal: controller.signal });
+    appearanceSelect.addEventListener('change', () => {
+      const value = appearanceSelect.value;
+      if (value === 'native') reader.setting('mode', 'native');
+      else {
+        reader.setting('appearancePolicy', value);
+        if (reader.state.mode === 'native') reader.setting('mode', 'standard');
+      }
     }, { signal: controller.signal });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
     if (token !== epoch) return;

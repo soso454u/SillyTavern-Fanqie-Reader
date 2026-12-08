@@ -5,7 +5,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, resolveColors, contrast, themeSnapshot } from '../src/config.js';
+import { NativeThemeIsolation } from '../src/native-ui.js';
+import { normalize, resolveColors, contrast, themeSnapshot, effectiveBackground, effectiveImage } from '../src/config.js';
 
 test('导入配置只接受已知字段、有效颜色及有限范围，拒绝原型污染', () => {
   const state = normalize(JSON.parse('{"size":900,"leading":0,"theme":"bad","method":"pages","enabled":"false","colors":{"ink":"url(x)"},"records":{"__proto__":{"id":2,"ratio":999,"bookmarks":[2,2,-1,"3"]}}}'));
@@ -46,5 +47,40 @@ test('默认原生外观并保留既有阅读模式和字体配置', () => {
     assert.equal(state.customFont, 'Test Font');
     assert.equal(state.globalFont, true);
     assert.equal(themeSnapshot(state).mode, mode);
+  }
+});
+
+test('两种接管方式分别记忆背景和图片，升级保留旧配置', () => {
+  const old = normalize({ mode: 'standard', background: 'custom', customImage: 'old' });
+  assert.equal(old.appearancePolicy, 'full');
+  assert.equal(effectiveBackground(old), 'custom');
+  assert.equal(effectiveImage(old), 'old');
+  const fusion = normalize({ ...old, appearancePolicy: 'fusion' });
+  assert.equal(effectiveBackground(fusion), 'native');
+  const configured = normalize({ ...fusion, fusionBackground: 'custom', fusionCustomImage: 'new' });
+  assert.equal(effectiveImage(configured), 'new');
+  assert.equal(effectiveImage({ ...configured, appearancePolicy: 'full' }), 'old');
+  assert.equal(normalize({ appearancePolicy: 'invalid' }).appearancePolicy, 'full');
+});
+
+test('全覆盖只暂停原生样式表；主题重建、退出融合及卸载恢复原状态', () => {
+  const previousDoc = globalThis.document, previousObserver = globalThis.MutationObserver;
+  const first = { disabled: false }, second = { disabled: false }, original = { disabled: true };
+  let node = { sheet: first };
+  globalThis.document = { head: {}, querySelector: selector => {
+    assert.equal(selector, 'style#custom-style'); return node;
+  } };
+  let callback;
+  globalThis.MutationObserver = class { constructor(fn) { callback = fn; } observe() {} disconnect() {} };
+  try {
+    const controller = new AbortController(), isolation = new NativeThemeIsolation(controller.signal);
+    isolation.sync(true); assert.equal(first.disabled, true);
+    node.sheet = second; callback();
+    assert.equal(first.disabled, false); assert.equal(second.disabled, true);
+    isolation.sync(false); assert.equal(second.disabled, false);
+    node = { sheet: original }; isolation.sync(true);
+    controller.abort(); assert.equal(original.disabled, true);
+  } finally {
+    globalThis.document = previousDoc; globalThis.MutationObserver = previousObserver;
   }
 });
