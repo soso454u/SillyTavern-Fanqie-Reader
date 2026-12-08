@@ -11,7 +11,7 @@
   --SmartThemeQuoteColor: var(--fq-quote) !important;
   --SmartThemeEmColor: var(--fq-muted) !important;
   --SmartThemeUnderlineColor: var(--fq-accent) !important;
-  --SmartThemeBlurTintColor: var(--fq-panel-surface, var(--fq-panel)) !important;
+  --SmartThemeBlurTintColor: var(--fq-panel) !important;
   --SmartThemeChatTintColor: var(--fq-paper-surface, var(--fq-paper)) !important;
   --SmartThemeUserMesBlurTintColor: var(--fq-soft) !important;
   --SmartThemeBotMesBlurTintColor: var(--fq-paper) !important;
@@ -1474,28 +1474,74 @@ html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion]) #chat .m
 }
 html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion]) #chat .edit_textarea { font-family: var(--fq-reading-font); }
 
-/* 完整书籍外观独立于酒馆主题 JSON：原生面板与控件使用同一套运行时纸色和对比色。
-   不修改原生主题预设，不重置自定义 CSS；只覆盖原生面板，避开第三方扩展设置。 */
-html[data-fq-enabled] body[data-fq-enabled] :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
+/* 全覆盖统一酒馆原生浮层。设置面板必须不透明，避免正文与控件重叠；
+   阅读纸色及顶栏透明度仍由各自的设置控制。只接管原生 UI 外壳与通用控件。 */
+html[data-fq-enabled] body[data-fq-enabled] :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
   --SmartThemeBodyColor: var(--fq-ui-ink) !important;
   --SmartThemeEmColor: var(--fq-muted) !important;
-  --SmartThemeBlurTintColor: var(--fq-panel-surface, var(--fq-panel)) !important;
+  --SmartThemeBlurTintColor: var(--fq-panel) !important;
+  --SmartThemeBorderColor: var(--fq-line) !important;
+  --SmartThemeCheckboxTickColor: var(--fq-panel) !important;
   color: var(--fq-ui-ink) !important;
-  background: var(--fq-panel-surface, var(--fq-panel)) !important;
+  background: var(--fq-panel) !important;
+  background-image: none !important;
   border-color: var(--fq-line) !important;
   box-shadow: none !important;
   text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+  filter: none !important;
 }
-html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(h4, .standoutHeader, .inline-drawer-toggle.inline-drawer-header, .inline-drawer-header, .userSettingsInnerExpandable) {
+/* 原生扩展折叠标题自带 background-image 渐变，不能只设置背景色。 */
+html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(h4, .standoutHeader, .inline-drawer-toggle.inline-drawer-header, .inline-drawer-header, .userSettingsInnerExpandable) {
   color: var(--fq-ui-ink) !important;
   background: var(--fq-soft) !important;
+  background-image: none !important;
   border-color: var(--fq-line) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
 }
-html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(.menu_button, .text_pole, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select):not(#chat .mes_text *, #extensions_settings *, #extensions_settings2 *) {
+html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(.menu_button, .text_pole, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select):not(#chat .mes_text *) {
   color: var(--fq-ui-ink) !important;
   background-color: var(--fq-panel) !important;
   border-color: var(--fq-line) !important;
   text-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) select option {
+  color: var(--fq-ui-ink) !important;
+  background-color: var(--fq-panel) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] :is(#rm_extensions_block, #extensions_settings, #extensions_settings2) :is(.inline-drawer-toggle.inline-drawer-header, .inline-drawer-header) :is(b, strong, h3, h4, .inline-drawer-icon, .custom-drawer-icon) {
+  color: var(--fq-ui-ink) !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block :is(.extensions_block > div > h3, .checkbox_label, .checkbox_label > span, .fq-manager-policy, .fq-manager-policy > span, #extensions_details, #third_party_extension_button) {
+  color: var(--fq-ui-ink) !important;
+  text-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block :is(.standoutHeader ~ .inline-drawer-content, #fq-manager-details) {
+  color: var(--fq-ui-ink) !important;
+  background-color: var(--fq-panel) !important;
+  border-color: var(--fq-line) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block .menu_button {
+  background-image: none !important;
+  filter: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block input[type="checkbox"] {
+  background-color: var(--fq-panel) !important;
+  border-color: var(--fq-line) !important;
+  accent-color: var(--fq-ui-accent) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block input[type="checkbox"]:checked {
+  background-color: var(--fq-ui-accent) !important;
+  border-color: var(--fq-ui-accent) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block input[type="checkbox"]::before {
+  box-shadow: inset 1em 1em var(--fq-panel) !important;
 }
 
 body[data-fq-active]:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-native-gutter] #chat > .mes > .mes_block { padding-inline: var(--fq-gutter); }
@@ -1648,3 +1694,16 @@ html[data-fq-active] body[data-fq-fusion][data-fq-mode="light"]:not([data-fq-cha
   text-align: center;
 }
 body[data-fq-active][data-fq-fusion][data-fq-chapter="hide"] #chat .mesIDDisplay { display: none !important; }
+
+/* 融合顶栏：只替换自身实心图标为细线书本，沿用宿主 icon 尺寸和 currentColor。
+   不改其它顶部图标，也不替换第三方主题的按钮背景、边框及布局。 */
+body[data-fq-fusion] #fq-reader-drawer .drawer-icon::before {
+  content: "";
+  display: inline-block;
+  width: .95em;
+  height: .95em;
+  vertical-align: -.04em;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C9.3 4.2 6 3.7 2.5 4.5v14.7c3.5-.8 6.8-.3 9.5 2 2.7-2.3 6-2.8 9.5-2V4.5c-3.5-.8-6.8-.3-9.5 2Z M12 6.5v14.7 M5.5 8.5c1.2-.1 2.4.2 3.5.8 M5.5 12.1c1.2-.1 2.4.2 3.5.8 M15 9.3c1.1-.6 2.3-.9 3.5-.8 M15 12.9c1.1-.6 2.3-.9 3.5-.8'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C9.3 4.2 6 3.7 2.5 4.5v14.7c3.5-.8 6.8-.3 9.5 2 2.7-2.3 6-2.8 9.5-2V4.5c-3.5-.8-6.8-.3-9.5 2Z M12 6.5v14.7 M5.5 8.5c1.2-.1 2.4.2 3.5.8 M5.5 12.1c1.2-.1 2.4.2 3.5.8 M15 9.3c1.1-.6 2.3-.9 3.5-.8 M15 12.9c1.1-.6 2.3-.9 3.5-.8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
