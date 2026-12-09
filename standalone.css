@@ -623,6 +623,15 @@ body :is(#top-settings-holder > .drawer > .drawer-content, #left-nav-panel, #rig
   -webkit-backdrop-filter: none;
 }
 
+/* 原生面板仍使用书籍浅色外壳时，其内部 SmartTheme 控件也使用可读配色。 */
+body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
+  --SmartThemeBodyColor: var(--fq-ink) !important;
+  --SmartThemeEmColor: var(--fq-muted) !important;
+  --SmartThemeBlurTintColor: var(--fq-panel) !important;
+  --SmartThemeBorderColor: var(--fq-line) !important;
+  --SmartThemeCheckboxTickColor: var(--fq-panel) !important;
+}
+
 /* 两个原生菜单直接展开，优先使用可用高度，不增加分组翻页。 */
 body :is(#options, #extensionsMenu) {
   box-sizing: border-box;

@@ -1479,6 +1479,11 @@ html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion]) #chat .e
 /* 全覆盖统一酒馆原生浮层。设置面板必须不透明，避免正文与控件重叠；
    阅读纸色及顶栏透明度仍由各自的设置控制。只接管原生 UI 外壳与通用控件。 */
 html[data-fq-enabled] body[data-fq-enabled] :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
+  --SmartThemeBodyColor: var(--fq-ui-ink) !important;
+  --SmartThemeEmColor: var(--fq-muted) !important;
+  --SmartThemeBlurTintColor: var(--fq-panel) !important;
+  --SmartThemeBorderColor: var(--fq-line) !important;
+  --SmartThemeCheckboxTickColor: var(--fq-panel) !important;
   color: var(--fq-ui-ink) !important;
   background: var(--fq-panel) !important;
   background-image: none !important;
@@ -2271,7 +2276,7 @@ mark[data-fq-search-hit="1"].is-fading { opacity: 0; transition: opacity .35s ea
 .fq-report-preview canvas { display: block; }
 .fq-directory-tabs, .fq-directory-shortcuts { flex-wrap: wrap; }
 
-/* 原生编辑框保留酒馆自身主题变量；阅读器只接管面板外壳，不改写 textarea。 */
+/* 原生编辑框使用面板作用域内的配色，避免继承宿主白字后落在浅色背景上。 */
 html[data-fq-enabled] body[data-fq-enabled] :is(#PersonaManagement, #completion_prompt_manager_popup, #floatingPrompt, #WorldInfo, #AdvancedFormatting, #user-settings-block, #Backgrounds, #left-nav-panel, #right-nav-panel, #rm_api_block, #cfgConfig, #logprobsViewer) textarea:not(#chat .mes_text *) {
   color: var(--SmartThemeBodyColor) !important;
   background-color: var(--SmartThemeBlurTintColor) !important;

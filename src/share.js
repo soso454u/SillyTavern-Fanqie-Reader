@@ -94,7 +94,8 @@ export function shareGeometry(s) {
     christmas: { x: x + 16, width: width - 32, titleX: 400, titleWidth: width - 64, titleY: s.marginY + 44, titleSize: 34, titleAlign: 'center', titleFont: SHARE_FONTS.kai, gap: 64, footer: 88 },
     dialogue: { x: Math.max(66, x + 8), width: shareWidth - Math.max(66, x + 8) * 2, titleX: 400, titleWidth: shareWidth - Math.max(66, x + 8) * 2 - 24, titleY: Math.max(82, s.marginY + 34), titleSize: 30, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 40, footer: 96 },
   };
-  return variants[layout];
+  // 独立渲染器不需要通用几何配置；电影字幕条等通用分页模型回退到纸张基线。
+  return variants[layout] ?? variants.paper;
 }
 export function wrapShareTokens(ctx, tokens, width, s, family, size = s.size, indent = s.indent) {
   ctx.font = `${size}px ${family}`;
@@ -2429,7 +2430,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   if (model.s.layout === 'cinema-strip') {
     const pageLines = model.pages[page] ?? [];
     const text = pageLines.map(line => (line.tokens ?? []).map(token => token.value ?? '').join('')).join('\n');
-    const title = (model.titleLines ?? []).map(line => line.map(token => token.value ?? '').join('')).join(' ');
+    const title = (model.titleLines ?? []).map(line => (line.tokens ?? []).map(token => token.value ?? '').join('')).join(' ');
     const subtitle = (model.name ?? []).map(token => token.value ?? '').join('');
     const rendered = renderCinemaStrip({ text, title, subtitle, bgImage: resources.background, scale, subtitleColor: model.s.accent || '#f5d97e' });
     canvas.width = rendered.width; canvas.height = rendered.height;
