@@ -13,6 +13,10 @@ import { ReaderCustomization } from './customization.js';
 import { ReaderAnnotations } from './annotations.js';
 import { NativeUIColorBridge, NativeThemeIsolation } from './native-ui.js';
 import { openEbookDialog } from './ebook.js';
+import { AmbientSoundEngine } from './ambient.js';
+import { ReadingTimeTracker, openReadingReportDialog } from './stats-card.js';
+import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword } from './radar-timeline.js';
+import { installDesktopShortcuts } from './ergonomics.js';
 
 const setValue = (node, key, value) => { if (node[key] !== value) node[key] = value; };
 const fonts = {
@@ -281,9 +285,18 @@ export class Reader {
       if (!this.readingOptions.hidden && !this.controls.contains(e.target)) this.toggleReadingOptions(false);
       if (!this.messageTools.hidden && !this.composerHead.contains(e.target) && !this.messageTools.contains(e.target)) { this.messageTools.hidden = true; this.moreMessageButton.setAttribute('aria-expanded', 'false'); }
     }, { signal });
-    this.pager = new ViewportPager(chat, () => this.state, text => this.notice(text), signal, () => this.getMessages());
+    this.pager = new ViewportPager(chat, () => this.state, text => this.notice(text), signal, () => this.getMessages(), () => { if (this.state.mode === 'immersive') this.showReaderTools(true); else this.host.toggleDrawer(this.toggle).catch(error => this.notice(error.message)); });
     this.customization = new ReaderCustomization(this, signal);
     this.annotations = new ReaderAnnotations(this, signal);
+    this.ambient = new AmbientSoundEngine(text => this.notice(text));
+    this.startReadingTracker();
+    this.removeDesktopShortcuts = installDesktopShortcuts({
+      isActive: () => this.active && this.state.desktopShortcuts,
+      prevPage: () => this.pager.active() ? this.pager.turn(-1) : this.chat.scrollBy({ top: -this.chat.clientHeight * 0.85, behavior: 'smooth' }),
+      nextPage: () => this.pager.active() ? this.pager.turn(1) : this.chat.scrollBy({ top: this.chat.clientHeight * 0.85, behavior: 'smooth' }),
+      toggleToc: () => this.tocVisible() ? this.closeDirectory() : this.openDirectory().catch(error => this.notice(error.message)),
+      openShare: () => this.annotations.openShare().catch(error => this.notice(error.message)),
+    }, signal);
     document.addEventListener('keydown', e => {
       if (e.defaultPrevented || e.isComposing || e.composedPath?.().some(node => node instanceof ShadowRoot)) return;
       if (e.key === 'Escape' && !this.directorySheet.hidden) this.closeDirectory();
@@ -423,8 +436,9 @@ export class Reader {
     this.resizeObserver.observe(chat); this.resizeObserver.observe(sheld);
     this.eventCleanup = [];
     this.onNative('CHAT_CHANGED', () => {
+      this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.(); if (this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
-      this.tocRevision = (this.tocRevision ?? 0) + 1; this.annotations.reset(); this.restorePosition(); this.loadChatData(); this.queueLayout(true); this.queueToc();
+      this.tocRevision = (this.tocRevision ?? 0) + 1; this.annotations.reset(); this.restorePosition(); this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc();
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
       this.onNative(name, id => {
@@ -500,6 +514,7 @@ export class Reader {
       const anchor = this.pendingAnchor; this.pendingAnchor = undefined;
       const layoutChanged = [...(keys ?? [])].some(k => typographyKeys.has(k));
       this.apply(keys?.size === 1 ? [...keys][0] : undefined, layoutChanged);
+      if (['ambientPreset', 'ambientVolume', 'ambientSleepMin'].some(key => keys?.has(key))) this.syncAmbient();
       if (anchor) this.restoreAnchor(anchor);
       if (layoutChanged) { this.pager.reset(); this.queueLayout(true); }
     });
@@ -951,6 +966,25 @@ export class Reader {
     if (!this.tocVisible() || this.tocFrame) return;
     this.tocFrame = requestAnimationFrame(() => { this.tocFrame = 0; if (this.active && this.tocVisible()) this.renderToc(); });
   }
+  syncAmbient() {
+    if (!this.ambient) return;
+    this.ambient.play(this.state.ambientPreset || 'off', this.state.ambientVolume, this.state.ambientSleepMin);
+  }
+  startReadingTracker() {
+    this.readingTracker?.stop();
+    this.readingTracker = new ReadingTimeTracker(seconds => {
+      if (!this.active || !this.chatKey || seconds <= 0) return;
+      const record = this.record();
+      this.writeRecord({ ...record, readingSeconds: Math.min(31536000, (record.readingSeconds || 0) + seconds) });
+    });
+    this.readingTracker.start();
+    if (!this.readingActivityBound) {
+      const activity = () => this.readingTracker?.markActive();
+      for (const type of ['scroll', 'wheel', 'pointerdown', 'touchstart']) this.chat.addEventListener(type, activity, { signal: this.abort.signal, passive: true });
+      document.addEventListener('keydown', activity, { signal: this.abort.signal, capture: true });
+      this.readingActivityBound = true;
+    }
+  }
   renderToc() {
     const query = this.directorySheet.querySelector('#fq-search').value.trim().toLowerCase();
     const list = this.directorySheet.querySelector('#fq-toc');
@@ -958,6 +992,29 @@ export class Reader {
     this.directorySheet.querySelector('[data-action="all-chapters"]').setAttribute('aria-pressed', String(this.tocTab === 'all'));
     this.directorySheet.querySelector('[data-action="bookmarks"]').setAttribute('aria-pressed', String(this.tocTab === 'bookmarks'));
     this.directorySheet.querySelector('[data-action="annotations"]')?.setAttribute('aria-pressed', String(this.tocTab === 'annotations'));
+    for (const tab of ['volumes', 'timeline', 'radar']) this.directorySheet.querySelector('[data-action="' + tab + '"]')?.setAttribute('aria-pressed', String(this.tocTab === tab));
+    if (this.tocTab === 'radar') {
+      const chat = this.host.context().chat ?? [];
+      const hits = searchKeywordRadar(chat, query, 80);
+      if (this.tocDescending) hits.reverse();
+      const rows = hits.map(hit => {
+        const row = element('button', { type: 'button', class: 'fq-radar-result' });
+        const heading = element('span', { class: 'fq-radar-heading', text: '#' + (hit.id + 1) + (hit.speaker ? ' · ' + hit.speaker : '') });
+        const excerpt = element('span', { class: 'fq-radar-excerpt' }, [document.createTextNode(hit.before), element('mark', { text: hit.match }), document.createTextNode(hit.after)]);
+        row.append(heading, excerpt);
+        row.addEventListener('click', () => {
+          this.radarCleanup?.();
+          this.jump(hit.id).then(() => { this.radarCleanup = highlightTempKeyword(this.chat, hit.id, hit.match); }).catch(error => this.notice(error.message));
+        });
+        return row;
+      });
+      list.replaceChildren(...(rows.length ? rows : [element('p', { class: 'fq-excerpt-empty', text: query ? '没有找到匹配内容。' : '输入人物、地点或关键词，检索本书正文与伏笔。' })]));
+      this.tocIds = hits.map(hit => hit.id); this.tocCount = hits.length; this.tocOffset = 0;
+      this.directorySheet.querySelector('#fq-directory-total').textContent = hits.length ? '找到 ' + hits.length + ' 处（最多显示 80 处）' : '关键词检索';
+      this.directorySheet.querySelector('#fq-toc-count').textContent = hits.length ? '最多显示 80 处' : '等待检索';
+      if (paging) paging.hidden = true;
+      return;
+    }
     if (this.tocTab === 'annotations') {
       const allMarks = this.annotations.marks();
       const filtered = allMarks.map((mark, index) => ({ mark, index })).filter(({ mark }) => {
@@ -1000,6 +1057,7 @@ export class Reader {
         if (this.tocTab === 'bookmarks' && !bookmarks.has(id)) continue;
         const message = chat[id]; if (!message) continue;
         const custom = titles[String(id)];
+        if (this.tocTab === 'timeline' && !bookmarks.has(id) && !custom?.title && !custom?.tag) continue;
         if (query && !(numeric != null ? id === Number(numeric) : `${custom?.title ?? ''} ${custom?.tag ?? ''} ${message.name ?? ''} ${(message.mes ?? '').slice(0, 160)}`.toLowerCase().includes(query))) continue;
         ids.push(id);
       }
@@ -1009,6 +1067,19 @@ export class Reader {
     this.tocIds = ids;
     this.tocOffset = Math.min(this.tocOffset, Math.max(0, Math.floor((ids.length - 1) / 60) * 60));
     const current = this.directoryAnchor ?? this.anchor()?.id;
+    if (this.tocTab === 'volumes' || this.tocTab === 'timeline') {
+      const pageIds = ids.slice(this.tocOffset, this.tocOffset + 60), selected = new Set(pageIds);
+      const pageChat = chat.map((message, id) => selected.has(id) ? message : null);
+      const content = this.tocTab === 'volumes'
+        ? buildVolumeGroups(pageChat, titles, { currentId: current, onJump: id => this.jump(id) })
+        : buildTimelineNodes(pageChat, record, { onJump: id => this.jump(id) });
+      list.replaceChildren(content);
+      this.tocCount = ids.length;
+      this.directorySheet.querySelector('#fq-toc-count').textContent = ids.length ? (this.tocOffset + 1) + '–' + Math.min(this.tocOffset + 60, ids.length) + ' / ' + ids.length : '没有匹配内容';
+      this.directorySheet.querySelector('#fq-directory-total').textContent = this.tocTab === 'volumes' ? '分卷目录 · ' + ids.length + ' 章' : '剧情节点 · ' + ids.length + ' 处';
+      this.directorySheet.querySelector('[data-action="toc-order"]').textContent = this.tocDescending ? '正序' : '倒序';
+      return;
+    }
     const oldRows = new Map([...list.children].filter(node => node.classList.contains('fq-chapter')).map(node => [Number(node.firstChild?.dataset?.jump), node]));
     const nodes = ids.slice(this.tocOffset, this.tocOffset + 60).map(id => {
       const name = String(chat[id].name ?? '');
@@ -1231,19 +1302,24 @@ export class Reader {
     if (action === 'toc') this.renderToc();
     if (action === 'latest') await this.jump(Math.max(0, (this.host.context().chat?.length ?? 1) - 1));
     if (action === 'position') { const record = this.record(); await this.jump(record.id, record.ratio); }
-    if (action === 'bookmarks' || action === 'all-chapters' || action === 'annotations') {
-      this.tocTab = action === 'bookmarks' ? 'bookmarks' : action === 'annotations' ? 'annotations' : 'all';
+    if (['bookmarks', 'all-chapters', 'annotations', 'volumes', 'timeline', 'radar'].includes(action)) {
+      this.tocTab = action === 'bookmarks' ? 'bookmarks' : action === 'annotations' ? 'annotations' : action === 'volumes' ? 'volumes' : action === 'timeline' ? 'timeline' : action === 'radar' ? 'radar' : 'all';
       this.onlyBookmarks = this.tocTab === 'bookmarks'; this.tocOffset = 0; this.renderToc();
     }
     if (action === 'toc-order') { this.tocDescending = !this.tocDescending; this.tocOffset = 0; this.renderToc(); }
     if (action === 'toc-next') { this.tocOffset = Math.min(Math.max(0, this.tocCount - 1), this.tocOffset + 60); this.renderToc(); }
     if (action === 'toc-prev') { this.tocOffset = Math.max(0, this.tocOffset - 60); this.renderToc(); }
     if (action === 'share') await this.annotations.openShare();
+    if (action === 'reading-stats') {
+      const context = this.host.context();
+      const bookTitle = context.groups?.find(g => String(g.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '未命名故事';
+      openReadingReportDialog({ bookTitle, messages: context.chat ?? [], record: this.record(), annotations: this.annotations.marks(), colors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
+    }
     if (action === 'export-ebook') {
       this.closeDirectory();
       const context = this.host.context();
       const bookTitle = context.groups?.find(g => String(g.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '未命名故事';
-      openEbookDialog({ context, messages: context.chat ?? [], bookTitle, authorName: context.name1 || '', record: this.record(), annotations: this.annotations.marks(), onToast: text => this.notice(text) });
+      openEbookDialog({ context, messages: context.chat ?? [], bookTitle, authorName: context.name1 || '', record: this.record(), annotations: this.annotations.marks(), coverColors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
     }
     if (action === 'export-notes') this.annotations.exportAnnotationsMarkdown();
     if (action === 'toggle-autoscroll') this.toggleAutoScroll();
@@ -1299,6 +1375,9 @@ export class Reader {
   }
   disable() {
     if (!this.active) return;
+    this.readingTracker?.stop(); this.readingTracker = null; this.readingActivityBound = false;
+    this.ambient?.destroy(); this.ambient = null;
+    this.radarCleanup?.(); this.radarCleanup = null;
     this.stopAutoScroll(); this.capturePosition(); this.flush(); this.flushPendingChatData().catch(() => {}); this.active = false; this.bgToken++; this.thumbnailToken = (this.thumbnailToken ?? 0) + 1; this.thumbnailSignature = null;
     this.abort.abort(); this.drawerObserver?.disconnect(); this.resizeObserver?.disconnect(); this.messageResizeObserver?.disconnect();
     for (const unsubscribe of this.eventCleanup ?? []) unsubscribe();
@@ -1316,6 +1395,7 @@ export class Reader {
     this.downloads?.clear();
     this.annotations?.clearDialogue?.();
     document.getElementById('fq-ebook-dialog')?.remove();
+    document.getElementById('fq-report-dialog')?.remove();
     document.getElementById('fq-chapter-rename-dialog')?.remove();
     this.pager?.destroy(); this.sheetAnimation?.cancel(); this.directoryAnimation?.cancel();
     for (const node of [this.drawer, this.sheet, this.readingBg, this.globalBg, this.eyeCareOverlay, this.autoScrollPill, this.controls, this.readerTop, this.readingSheet, this.composerHead, this.messageTools, this.directorySheet, this.directoryBackdrop]) node?.remove();

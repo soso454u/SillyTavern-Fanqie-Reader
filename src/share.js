@@ -5,6 +5,7 @@
 
 import { readable, contrast } from './config.js';
 import { SHARE_LAYOUTS, SHARE_LAYOUT_ALIASES, SHARE_IMAGE_DECORATIONS } from './share-settings.js';
+import { renderCinemaStrip } from './cinema-strip.js';
 import { SHARE_STATIONERY_ART } from './share-stationery.js';
 import { privateTokens, privateHeader, privacyFindings } from './share-privacy.js';
 
@@ -2425,6 +2426,17 @@ function drawUserStickers(ctx, s, height, page, totalPages, userStickers, target
   }
 }
 export function renderShareImage(canvas, model, page = 0, resources = {}, scale = 1) {
+  if (model.s.layout === 'cinema-strip') {
+    const pageLines = model.pages[page] ?? [];
+    const text = pageLines.map(line => (line.tokens ?? []).map(token => token.value ?? '').join('')).join('\n');
+    const title = (model.titleLines ?? []).map(line => line.map(token => token.value ?? '').join('')).join(' ');
+    const subtitle = (model.name ?? []).map(token => token.value ?? '').join('');
+    const rendered = renderCinemaStrip({ text, title, subtitle, bgImage: resources.background, scale, subtitleColor: model.s.accent || '#f5d97e' });
+    canvas.width = rendered.width; canvas.height = rendered.height;
+    const context = canvas.getContext('2d');
+    if (context) context.drawImage(rendered, 0, 0);
+    return;
+  }
   if (artLayouts.has(model.s.layout)) return renderArtShare(canvas, model, page, resources, scale);
   const {s,g,height,family}=model;
   if(800*height*scale*scale>MAX_CANVAS_PIXELS+800 || height*scale>MAX_CANVAS_SIDE+1)throw new Error('图片超过设备安全尺寸，请使用分页图。');

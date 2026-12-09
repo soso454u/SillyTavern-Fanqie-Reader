@@ -4,11 +4,12 @@
  */
 
 import { playPageTurnSound } from './sound.js';
+import { resolveTapZone } from './ergonomics.js';
 
 /* 在原生消息流上分页，按可见正文边界裁切。 */
 export class ViewportPager {
-  constructor(chat, getState, announce, signal, getMessages) {
-    this.chat = chat; this.getState = getState; this.announce = announce;
+  constructor(chat, getState, announce, signal, getMessages, onMenu = null) {
+    this.chat = chat; this.getState = getState; this.announce = announce; this.onMenu = onMenu;
     this.getMessages = getMessages ?? (() => [...chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')]);
     this.signal = signal; this.starts = [chat.scrollTop]; this.expectedTop = chat.scrollTop; this.index = 0; this.end = 0;
     this.generation = this.editing = this.fallback = false; this.invalidate();
@@ -25,7 +26,14 @@ export class ViewportPager {
     };
     this.fastSafe = (target, event) => target instanceof Element && !target.closest(interactive) && !hasCustomOrShadow(target, event) && window.getSelection()?.isCollapsed !== false && !document.body.matches('[data-fq-composing],[data-fq-tools]') && !document.getElementById('fq-directory-sheet')?.matches(':not([hidden])') && !document.getElementById('fq-share-dialog')?.open;
     this.safe = (target, event) => this.fastSafe(target, event) && !document.querySelector('.popup:not([hidden]):not([style*="display: none"])');
-    this.edge = event => { const rect = chat.getBoundingClientRect(), x = event.clientX - rect.left, jjwxc = document.body.dataset.fqReaderStyle === 'jjwxc', zone = jjwxc ? Math.min(140, Math.max(48, rect.width * .28)) : 24; return x < zone ? -1 : x > rect.width - zone ? 1 : 0; };
+    this.edge = event => {
+      const rect = chat.getBoundingClientRect(), mode = this.getState().tapZoneMode || 'edge';
+      if (mode === 'edge' && document.body.dataset.fqReaderStyle === 'jjwxc') {
+        const x = event.clientX - rect.left, zone = Math.min(140, Math.max(48, rect.width * .28));
+        return x < zone ? 'prev' : x > rect.width - zone ? 'next' : 'none';
+      }
+      return resolveTapZone(event.clientX, event.clientY, rect, mode);
+    };
     // window 捕获早于酒馆 document 的键盘／手势处理，不依赖按钮是否可见。
     const stopSwipe = event => {
       if (!this.active() || !event.target.closest?.('#chat') || !this.safe(event.target, event)) return;
@@ -41,8 +49,9 @@ export class ViewportPager {
     if (jq) { jq(chat).on('click.fqReaderSwipe', '.swipe_left,.swipe_right,.swipeRightBlock', blockButton); signal.addEventListener('abort', () => jq(chat).off('.fqReaderSwipe'), { once: true }); }
     chat.addEventListener('click', event => {
       if (!this.active() || !this.safe(event.target, event) || performance.now() < (this.suppressUntil ?? 0)) return;
-      const direction = this.edge(event);
-      if (direction) { event.preventDefault(); event.stopPropagation(); this.turn(direction); }
+      const zone = this.edge(event);
+      if (zone === 'prev' || zone === 'next') { event.preventDefault(); event.stopPropagation(); this.turn(zone === 'next' ? 1 : -1); }
+      else if (zone === 'menu') { event.preventDefault(); event.stopPropagation(); this.onMenu?.(); }
     }, { signal });
     this.bindGestures = gestureSignal => {
       const signal = gestureSignal;

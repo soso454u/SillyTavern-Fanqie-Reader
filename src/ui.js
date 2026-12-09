@@ -41,6 +41,10 @@ const schema = {
     ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
     ['twoPage', '宽屏双页摊开', 'check'], ['pageSound', '翻页轻音效', 'check'],
     ['autoScrollSpeed', '自动滚屏速度', [1, 10, 1], '档'],
+    ['ambientPreset', '阅读环境音', options('off:关闭|rain:窗外细雨|fireplace:壁炉暖声|nightwind:深夜微风|cafe:咖啡馆白噪音')],
+    ['ambientVolume', '环境音音量', [0, 1, 0.05]], ['ambientSleepMin', '定时渐弱', [0, 240, 5], '分钟 / 0 不限时'],
+    ['tapZoneMode', '单手点击热区', options('edge:仅边缘翻页|onehand-right:右手单手|onehand-left:左手单手|swipe-only:仅滑动翻页')],
+    ['desktopShortcuts', '启用桌面快捷键', 'check'],
     ['remember', '记忆阅读位置', 'check'],
   ],
   interface: [
@@ -64,7 +68,7 @@ const groups = {
   theme: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
   typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
-  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['阅读记忆', 'remember']],
+  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['环境音', 'ambientPreset ambientVolume ambientSleepMin'], ['单手操作', 'tapZoneMode desktopShortcuts'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
 const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
@@ -90,7 +94,7 @@ export function buildPanel(signal, onAction, onSetting) {
   }
   panel.append(tabs, ...Object.values(panes));
   for (const entries of Object.values(schema)) for (const [key, title, kind, unit = ''] of entries) {
-    const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['readerStyle', 'theme', 'mode', 'method', 'animation', 'indent', 'align'].includes(key);
+    const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['readerStyle', 'theme', 'mode', 'method', 'animation', 'indent', 'align', 'tapZoneMode'].includes(key);
     const label = element(isChoice ? 'div' : 'label', { ...(isChoice ? { id: `${id}-label` } : { for: id }), text: title });
     let control;
     if (isChoice) {
@@ -263,10 +267,10 @@ export function buildDirectorySheet(signal, onAction) {
     element('p', { id: 'fq-directory-story' }),
     element('input', { type: 'search', id: 'fq-search', placeholder: '搜索章节、角色或正文片段', 'aria-label': '搜索章节' }),
     element('div', { class: 'fq-directory-toolbar' }, [
-      element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' }), button('annotations', '摘录本', { 'aria-pressed': 'false' })]),
+      element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' }), button('annotations', '摘录本', { 'aria-pressed': 'false' }), button('volumes', '分卷', { 'aria-pressed': 'false' }), button('timeline', '时间线', { 'aria-pressed': 'false' }), button('radar', '检索雷达', { 'aria-pressed': 'false' })]),
       element('span', { id: 'fq-directory-total' }), button('toc-order', '倒序'),
     ]),
-    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录')]),
+    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计')]),
     element('p', { id: 'fq-directory-status', role: 'status', 'aria-live': 'polite' }),
     element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }),
     element('div', { class: 'fq-directory-paging' }, [button('toc-prev', '上一组'), element('span', { id: 'fq-toc-count' }), button('toc-next', '下一组')]),

@@ -6,6 +6,7 @@
 import { element } from './ui.js';
 import { openShareEditor } from './share-editor.js';
 import { MARK_STYLES } from './config.js';
+import { copyCleanSelection } from './ergonomics.js';
 
 const emptyMarks = Object.freeze([]);
 const STYLE_LABELS = {
@@ -43,6 +44,7 @@ export class ReaderAnnotations {
     const hlDot = (style, label) => element('button', { type: 'button', class: `fq-hl-dot-btn fq-${style}`, 'data-selection-action': style, 'data-hl-swatch': style, title: `荧光笔·${label}`, 'aria-label': `荧光笔·${label}` });
     this.toolbar = element('div', { id: 'fq-selection-tools', hidden: '', role: 'toolbar', 'aria-label': '选中文字操作' }, [
       button('copy', '复制'),
+      button('copy-clean', '复制纯文'),
       button('underline', '直线'),
       button('wave', '波浪线'),
       element('span', { class: 'fq-hl-group', role: 'group', 'aria-label': '荧光笔' }, [
@@ -73,6 +75,7 @@ export class ReaderAnnotations {
       pressedSelection = null;
       if (!action || !selected?.root.isConnected || !this.reader.state.selectionTools) return;
       if (action === 'copy') navigator.clipboard.writeText(selected.quote).catch(() => this.reader.notice('复制失败，请使用系统复制菜单。'));
+      if (action === 'copy-clean') copyCleanSelection(window.getSelection(), text => this.reader.notice(text));
       if (action === 'underline') this.toggleUnderline('solid', selected);
       if (action === 'wave') this.toggleUnderline('wavy', selected);
       if (action.startsWith('hl-')) this.toggleUnderline(action, selected);

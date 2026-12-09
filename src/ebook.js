@@ -4,6 +4,7 @@
  */
 
 import { sharePeople, privateTokens } from './share-privacy.js';
+import { generateEpubCoverBytes, injectEpubCover } from './epub-cover.js';
 
 const encoder = new TextEncoder();
 function el(tag, props = {}, ...children) {
@@ -284,7 +285,7 @@ function buildZip(files) {
   return new Blob([...localParts, ...centralParts, eocd], { type: 'application/epub+zip' });
 }
 
-function buildEpub(title, author, chapters, notes) {
+async function buildEpub(title, author, chapters, notes, includeCover = true, coverColors = {}) {
   const uid = `urn:uuid:fqr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const modified = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const files = [
@@ -330,9 +331,11 @@ function buildEpub(title, author, chapters, notes) {
     name: 'OEBPS/nav.xhtml',
     data: `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh-CN"><head><meta charset="utf-8"/><title>目录</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body><nav epub:type="toc"><h1>${escapeHtml(title)}</h1><ol>${navItems.join('')}</ol></nav></body></html>`,
   });
+  const coverBytes = includeCover ? await generateEpubCoverBytes({ title, author, colors: coverColors }) : null;
+  const coverMeta = injectEpubCover({ files, manifest, spine, coverBytes, title });
   files.push({
     name: 'OEBPS/content.opf',
-    data: `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${uid}</dc:identifier><dc:title>${escapeHtml(title)}</dc:title><dc:creator>${escapeHtml(author || '书籍模式')}</dc:creator><dc:language>zh-CN</dc:language><meta property="dcterms:modified">${modified}</meta></metadata><manifest>${manifest.join('')}</manifest><spine>${spine.join('')}</spine></package>`,
+    data: `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${uid}</dc:identifier><dc:title>${escapeHtml(title)}</dc:title><dc:creator>${escapeHtml(author || '书籍模式')}</dc:creator><dc:language>zh-CN</dc:language><meta property="dcterms:modified">${modified}</meta>${coverMeta}</metadata><manifest>${manifest.join('')}</manifest><spine>${spine.join('')}</spine></package>`,
   });
   return buildZip(files);
 }
@@ -346,7 +349,7 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export function openEbookDialog({ context = null, messages = [], bookTitle = '未命名故事', authorName = '', record = {}, annotations = [], shareSettings = null, onToast = () => {} }) {
+export function openEbookDialog({ context = null, messages = [], bookTitle = '未命名故事', authorName = '', record = {}, annotations = [], shareSettings = null, coverColors = {}, onToast = () => {} }) {
   document.getElementById('fq-ebook-dialog')?.remove();
   const dialog = el('div', { id: 'fq-ebook-dialog', className: 'fq-ebook-overlay', role: 'dialog', ariaModal: 'true', ariaLabel: '导出电子书' });
   const card = el('div', { className: 'fq-ebook-card' });
@@ -371,11 +374,15 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
   const useCustomTitles = el('input', { type: 'checkbox', checked: true });
   const includeNotes = el('input', { type: 'checkbox', checked: annotations.length > 0 });
   const applyPrivacy = el('input', { type: 'checkbox', checked: Boolean(shareSettings?.privacy?.enabled) });
+  const includeEpubCover = el('input', { type: 'checkbox', checked: true });
 
   const checkRow = (input, label) => el('label', { className: 'fq-ebook-check' }, input, el('span', { textContent: label }));
+  const coverOption = checkRow(includeEpubCover, 'EPUB 自动生成精美封面');
+  coverOption.hidden = formatSelect.value !== 'epub';
+  formatSelect.addEventListener('change', () => { coverOption.hidden = formatSelect.value !== 'epub'; });
   const exportBtn = el('button', {
     className: 'fq-button fq-primary', type: 'button', textContent: '立即导出',
-    onclick: () => {
+    onclick: async () => {
       const title = titleInput.value.trim() || '未命名故事';
       const author = authorInput.value.trim();
       const privacyPeople = applyPrivacy.checked
@@ -399,7 +406,14 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
       } else if (fmt === 'html') {
         downloadBlob(new Blob([buildHtml(title, author, chapters, notes)], { type: 'text/html;charset=utf-8' }), `${safeName}.html`);
       } else {
-        downloadBlob(buildEpub(title, author, chapters, notes), `${safeName}.epub`);
+        let epubBlob;
+        try { epubBlob = await buildEpub(title, author, chapters, notes, includeEpubCover.checked, coverColors); }
+        catch (error) {
+          if (!includeEpubCover.checked) throw error;
+          onToast('封面生成失败，正在尝试无封面导出。');
+          epubBlob = await buildEpub(title, author, chapters, notes, false, coverColors);
+        }
+        downloadBlob(epubBlob, `${safeName}.epub`);
       }
       onToast(`已导出 ${fmt.toUpperCase()}（共 ${chapters.length} 章${notes.length ? `，含 ${notes.length} 条摘录` : ''}）`);
       close();
@@ -417,6 +431,7 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
       el('label', { className: 'fq-ebook-field' }, el('span', { textContent: '导出格式' }), formatSelect),
       el('div', { className: 'fq-ebook-checks' },
         checkRow(cleanOOC, '自动过滤思考过程 / 折叠块 / 代码块 / OOC 行'),
+        coverOption,
         el('label', { className: 'fq-ebook-filter-field' },
           el('span', { textContent: '自定义排除标签' }),
           excludeTagsInput,

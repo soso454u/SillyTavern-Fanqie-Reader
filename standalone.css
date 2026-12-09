@@ -69,11 +69,11 @@
 
 /* 03 · 画布与顶栏 */
 body {
-  color-scheme: var(--fq-scheme);
   background: var(--fq-canvas) !important;
   color: var(--fq-ink);
   font-family: var(--fq-font);
 }
+body :is(#fq-reader-panel, #fq-directory-sheet, #fq-share-dialog, #fq-selection-tools, .fq-ebook-overlay, #fq-note-popover) { color-scheme: var(--fq-scheme); }
 
 body :is(#bg1, #bg_custom) {
   background: var(--fq-canvas) !important;
@@ -695,7 +695,7 @@ body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-
   filter: none;
 }
 
-body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) :is(.menu_button, .text_pole, textarea, select):not(#chat .mes_text *) {
+body :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #form_sheld, #fq-extension-switch) :is(.menu_button, .text_pole:not(textarea), select):not(#chat .mes_text *) {
   color: var(--fq-ink);
   background-color: var(--fq-panel);
   border-color: var(--fq-line);

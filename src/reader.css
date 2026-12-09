@@ -1512,7 +1512,7 @@ html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, 
   text-shadow: none !important;
   filter: none !important;
 }
-html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(.menu_button, .text_pole, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select):not(#chat .mes_text *) {
+html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(.menu_button, .text_pole:not(textarea), input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select):not(#chat .mes_text *) {
   color: var(--fq-ui-ink) !important;
   background-color: var(--fq-panel) !important;
   border-color: var(--fq-line) !important;
@@ -2243,3 +2243,35 @@ body[data-fq-active][data-fq-drop-cap] #chat > .mes .mes_text > p:first-of-type:
   background: var(--fq-ui-accent);
   color: var(--fq-on-accent);
 }
+
+
+/* v2.1 阅读增强：分卷、时间线、检索雷达与纪念卡 */
+.fq-volume-group { margin: 6px 0; border: 1px solid var(--fq-line); border-radius: 10px; background: color-mix(in srgb, var(--fq-panel) 72%, transparent); overflow: hidden; }
+.fq-volume-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; cursor: pointer; color: var(--fq-ui-ink); font-weight: 600; }
+.fq-volume-count, .fq-volume-idx, .fq-timeline-meta { color: var(--fq-muted); font-size: 11px; }
+.fq-volume-list { list-style: none; margin: 0; padding: 0 8px 8px; }
+.fq-volume-item { display: flex; gap: 10px; align-items: baseline; padding: 8px; border-radius: 7px; cursor: pointer; color: var(--fq-ui-ink); }
+.fq-volume-item:hover, .fq-volume-item.is-current { background: var(--fq-soft); color: var(--fq-ui-accent); }
+.fq-volume-title { min-width: 0; overflow-wrap: anywhere; }
+.fq-timeline { position: relative; display: grid; gap: 7px; padding: 4px 0 4px 12px; }
+.fq-timeline::before { content: ""; position: absolute; left: 18px; top: 14px; bottom: 14px; width: 1px; background: var(--fq-line); }
+.fq-timeline-node { position: relative; display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 9px; border: 1px solid transparent; border-radius: 9px; text-align: left; background: transparent; color: var(--fq-ui-ink); cursor: pointer; }
+.fq-timeline-node:hover { background: var(--fq-soft); border-color: var(--fq-line); }
+.fq-timeline-dot { position: relative; z-index: 1; flex: 0 0 12px; width: 12px; height: 12px; margin-top: 4px; border: 2px solid var(--fq-ui-accent); border-radius: 50%; background: var(--fq-panel); }
+.fq-timeline-node.is-bookmark .fq-timeline-dot { background: var(--fq-ui-accent); }
+.fq-timeline-body { display: grid; min-width: 0; gap: 3px; }
+.fq-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fq-timeline-title { font-weight: 600; overflow-wrap: anywhere; }
+.fq-timeline-tag { padding: 1px 6px; border-radius: 99px; background: var(--fq-soft); color: var(--fq-ui-accent); font-size: 10px; }
+.fq-timeline-excerpt { color: var(--fq-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.fq-timeline-empty { padding: 20px 10px; text-align: center; color: var(--fq-muted); font-size: 12px; }
+.fq-radar-result { display: grid; gap: 5px; width: 100%; padding: 10px 12px; border: 1px solid var(--fq-line); border-radius: 9px; background: var(--fq-panel); color: var(--fq-ui-ink); text-align: left; cursor: pointer; margin-bottom: 7px; }
+.fq-radar-result:hover { border-color: var(--fq-ui-accent); background: var(--fq-soft); }
+.fq-radar-heading { color: var(--fq-muted); font-size: 11px; }
+.fq-radar-excerpt { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.fq-radar-excerpt mark, mark[data-fq-search-hit="1"] { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--fq-ui-accent) 26%, transparent); color: inherit; }
+mark[data-fq-search-hit="1"].is-fading { opacity: 0; transition: opacity .35s ease; }
+.fq-report-preview { max-height: min(62vh, 680px); overflow: auto; border: 1px solid var(--fq-line); border-radius: 9px; background: var(--fq-panel); }
+.fq-report-card { width: min(520px, 100%); }
+.fq-report-preview canvas { display: block; }
+.fq-directory-tabs, .fq-directory-shortcuts { flex-wrap: wrap; }

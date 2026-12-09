@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NativeThemeIsolation, NativeUIColorBridge } from '../src/native-ui.js';
+import { resolveTapZone } from '../src/ergonomics.js';
+import { computeBookStats } from '../src/stats-card.js';
 import { normalize, normalizeRecord, mergeRecords, mergeMarks, resolveColors, contrast, themeSnapshot, effectiveBackground, effectiveImage } from '../src/config.js';
 
 test('导入配置只接受已知字段、有效颜色及有限范围，拒绝原型污染', () => {
@@ -170,4 +172,27 @@ test('旧划线与 IndexedDB 划线合并，重复项以较新批注为准', () 
   assert.equal(merged.length, 2);
   assert.equal(merged.find(x => x.start === 2).style, 'hl-sage');
   assert.equal(merged.find(x => x.start === 8).quote, '留存');
+});
+
+
+test('阅读时长记录兼容旧数据，并在聊天记录合并时保留较大累计值', () => {
+  const old = normalizeRecord({ id: 2, bookmarks: [1] });
+  const current = normalizeRecord({ id: 3, readingSeconds: 3661 });
+  assert.equal(old.readingSeconds, 0);
+  assert.equal(current.readingSeconds, 3661);
+  assert.equal(normalizeRecord({ readingSeconds: -12 }).readingSeconds, 0);
+  assert.equal(mergeRecords(current, { id: 1, readingSeconds: 7200 }).readingSeconds, 7200);
+  const stats = computeBookStats([{ mes: '第一章正文' }, { mes: '第二章正文' }], { id: 0, ratio: 0.5, readingSeconds: 3661 }, []);
+  assert.equal(stats.readingSeconds, 3661);
+  assert.equal(stats.totalChapters, 2);
+  assert.ok(stats.readChars > 0 && stats.readChars < stats.totalChars);
+});
+
+test('单手翻页热区区分左右翻页、中间菜单与纯滑动模式', () => {
+  const rect = { left: 0, top: 0, width: 1000, height: 800 };
+  assert.equal(resolveTapZone(8, 400, rect, 'edge'), 'prev');
+  assert.equal(resolveTapZone(992, 400, rect, 'edge'), 'next');
+  assert.equal(resolveTapZone(500, 400, rect, 'onehand-right'), 'menu');
+  assert.equal(resolveTapZone(500, 400, rect, 'onehand-left'), 'menu');
+  assert.equal(resolveTapZone(500, 400, rect, 'swipe-only'), 'none');
 });

@@ -11,7 +11,7 @@ export const SHARE_LAYOUTS = {
   editorial: '瑞士画报', director: '银幕金句', bauhaus: '艺术馆签', moonlit: '月影诗签',
   polaroid: '胶片画报', cinnabar: '宣纸朱砂', ticket: '黑金票根', auroraglass: '暮色流光', botanical: '植物标本',
   forestquote: '森间油画', inkletter: '手稿批注', berlin: '柏林红笺', bookspread: '杂志跨页',
-  paper: '纸上故事', journal: '文学期刊', landscape: '山水之间', cinema: '电影独白',
+  paper: '纸上故事', journal: '文学期刊', landscape: '山水之间', cinema: '电影独白', 'cinema-strip': '电影三格字幕条',
   archive: '藏书票签', starlight: '蓝梦兔影', butterfly: '蝶栖书页',
   clipping: '报刊剪报', airmail: '航空信笺', vinyl: '黑胶唱片', vertical: '竖排诗笺',
   calendar: '日签台历', sticky: '软木便签墙', radio: '深夜电台', library: '图书借阅卡',
@@ -20,10 +20,10 @@ export const SHARE_LAYOUTS = {
 };
 export const SHARE_LAYOUT_GROUPS = Object.freeze([
   ['all', '全部', null],
-  ['featured', '精选', ['dialogue', 'vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
+  ['featured', '精选', ['dialogue', 'vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'cinema-strip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
   ['magazine', '杂志', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'lookbook', 'editorial', 'bookspread', 'journal', 'clipping']],
   ['literary', '书卷', ['dialogue', 'broadsheet', 'kinfolk', 'editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread', 'airmail', 'vertical', 'library', 'typewriter']],
-  ['cinema', '光影', ['dialogue', 'filmstrip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight', 'vinyl', 'radio', 'starchart']],
+  ['cinema', '光影', ['dialogue', 'filmstrip', 'cinema-strip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight', 'vinyl', 'radio', 'starchart']],
   ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat', 'calendar', 'sticky', 'airmail']],
 ]);
 // 合并同题材重复模板与旧版移除键，确保用户已保存模板自动无缝映射。
@@ -56,6 +56,7 @@ export const SHARE_LAYOUT_PRESETS = Object.freeze({
   journal: { palette: 'apricot', paper: '#f6f1e5', ink: '#35322c', accent: '#9e563d', lineColor: '#9e563d', overlay: '#f6f1e5', size: 27, letter: .3, leading: 1.78, paragraph: .62, marginX: 66, marginY: 54, align: 'justify' },
   landscape: { palette: 'bamboo', paper: '#f3efe4', ink: '#363b34', accent: '#8e5141', lineColor: '#8e5141', overlay: '#f3efe4', size: 27, letter: .35, leading: 1.82, paragraph: .62, marginX: 66, marginY: 54, align: 'justify' },
   cinema: { palette: 'night', paper: '#202928', ink: '#e5e2d5', accent: '#b8aa88', lineColor: '#b8aa88', overlay: '#202928', size: 26, letter: .3, leading: 1.78, paragraph: .6, marginX: 66, marginY: 50, align: 'justify' },
+  'cinema-strip': { palette: 'night', paper: '#0e0f12', ink: '#f5efe1', accent: '#f5d97e', lineColor: '#393b40', overlay: '#0e0f12', size: 24, letter: .1, leading: 1.55, paragraph: .4, marginX: 32, marginY: 32, align: 'center' },
   archive: { palette: 'apricot', paper: '#f2eadb', ink: '#2f271f', accent: '#9a3d2e', lineColor: '#9a3d2e', overlay: '#f2eadb', size: 26, letter: .25, leading: 1.76, paragraph: .58, marginX: 64, marginY: 52, align: 'justify' },
   starlight: { palette: 'indigo', paper: '#0e285a', ink: '#f2f6ff', accent: '#9ecbff', lineColor: '#9ecbff', overlay: '#0e285a', size: 27, letter: .35, leading: 1.8, paragraph: .6, marginX: 66, marginY: 50, align: 'center' },
   butterfly: { palette: 'lilac', paper: '#f8f7fb', ink: '#2b2536', accent: '#7a6b99', lineColor: '#7a6b99', overlay: '#f8f7fb', size: 26, letter: .35, leading: 1.78, paragraph: .58, marginX: 66, marginY: 48, align: 'justify' },
@@ -78,9 +79,9 @@ export const SHARE_LAYOUT_PRESETS = Object.freeze({
 });
 export const SHARE_ART_PRESETS = SHARE_LAYOUT_PRESETS;
 export const SHARE_ART_ASSETS = Object.freeze({ editorial: 'share-pages', director: 'share-architect', filmstrip: 'share-architect', lookbook: 'share-architect', vogue: 'share-magazine', kinfolk: 'share-magazine', brutalist: 'share-architect', broadsheet: 'share-pages', forestquote: 'share-forest', inkletter: 'share-crumpled', berlin: 'share-pages', bookspread: 'share-pages', cat: 'share-kitten', butterfly: 'share-butterfly', clipping: 'share-architect', airmail: 'share-cinema', vinyl: 'share-magazine', sticky: 'share-cinema' });
-export const SHARE_SCENE_ASSETS = Object.freeze({ director: 'share-cinema', filmstrip: 'share-cinema', lookbook: 'share-magazine', polaroid: 'share-cinema', cinema: 'share-cinema', landscape: 'mountain', cinnabar: 'paper' });
+export const SHARE_SCENE_ASSETS = Object.freeze({ director: 'share-cinema', filmstrip: 'share-cinema', 'cinema-strip': 'share-cinema', lookbook: 'share-magazine', polaroid: 'share-cinema', cinema: 'share-cinema', landscape: 'mountain', cinnabar: 'paper' });
 export const SHARE_DUAL_PHOTO_LAYOUTS = Object.freeze(['director', 'filmstrip', 'lookbook']);
-export const SHARE_SINGLE_PHOTO_LAYOUTS = Object.freeze(['vogue', 'kinfolk', 'brutalist', 'editorial', 'polaroid', 'cinema', 'bookspread', 'berlin', 'cat', 'butterfly', 'landscape', 'clipping', 'airmail', 'vinyl', 'sticky']);
+export const SHARE_SINGLE_PHOTO_LAYOUTS = Object.freeze(['vogue', 'kinfolk', 'brutalist', 'editorial', 'polaroid', 'cinema', 'cinema-strip', 'bookspread', 'berlin', 'cat', 'butterfly', 'landscape', 'clipping', 'airmail', 'vinyl', 'sticky']);
 export const SHARE_BUILTIN_PHOTOS = Object.freeze([
   ['auto', '跟随版式默认'], ['none', '无配图（纯色渐层）'],
   ['share-cinema', '落日列车 · 胶片'], ['share-magazine', '玉兰陶器 · 静物'],

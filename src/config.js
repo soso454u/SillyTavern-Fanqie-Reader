@@ -38,14 +38,17 @@ export const DEFAULTS = Object.freeze({
   textEdit: 'immersive', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
   dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
   eyeCareWarmth: 0, eyeCareDim: 0, autoScrollSpeed: 3,
+  ambientPreset: 'off', ambientVolume: 0.25, ambientSleepMin: 0,
+  tapZoneMode: 'edge', desktopShortcuts: false,
   remember: true, themes: [], records: {}, annotations: {},
 });
 const ranges = {
   size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600],
   bgOpacity: [0, 1], mask: [0, 1], paperOpacity: [0, 1], panelOpacity: [0, 1],
   eyeCareWarmth: [0, 0.4], eyeCareDim: [0, 0.45], autoScrollSpeed: [1, 10],
+  ambientVolume: [0, 1], ambientSleepMin: [0, 240],
 };
-const choices = { appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
+const choices = { ambientPreset: ['off', 'rain', 'fireplace', 'nightwind', 'cafe'], tapZoneMode: ['edge', 'onehand-right', 'onehand-left', 'swipe-only'], appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
 // 融合与独立外观分别保存背景选择。
 export function backgroundKey(state) {
   return state.appearancePolicy === 'fusion' && state.mode !== 'native' ? 'fusionBackground' : 'background';
@@ -66,7 +69,7 @@ export function normalizeMarks(entries) {
     });
 }
 export function normalizeRecord(record) {
-  if (!record || typeof record !== 'object') return { id: 0, ratio: 0, bookmarks: [], titles: {} };
+  if (!record || typeof record !== 'object') return { id: 0, ratio: 0, readingSeconds: 0, bookmarks: [], titles: {} };
   const n = Number(record.id);
   const ratio = Number(record.ratio);
   const titles = {};
@@ -87,6 +90,7 @@ export function normalizeRecord(record) {
     id: Number.isSafeInteger(n) ? Math.max(0, n) : 0,
     ratio: Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0,
     bookmarks: Array.isArray(record.bookmarks) ? [...new Set(record.bookmarks.filter(x => Number.isSafeInteger(x) && x >= 0))].slice(0, 500) : [],
+    readingSeconds: Number.isSafeInteger(record.readingSeconds) ? Math.max(0, Math.min(31536000, record.readingSeconds)) : 0,
     titles,
   };
   if (Number.isSafeInteger(record.updatedAt) && record.updatedAt > 0) normalized.updatedAt = record.updatedAt;
@@ -103,6 +107,7 @@ export function mergeRecords(primary, secondary) {
   return {
     ...fallback, ...preferred,
     bookmarks: [...new Set([...fallback.bookmarks, ...preferred.bookmarks])].slice(-500),
+    readingSeconds: Math.max(a.readingSeconds, b.readingSeconds),
     titles: { ...fallback.titles, ...preferred.titles },
   };
 }
