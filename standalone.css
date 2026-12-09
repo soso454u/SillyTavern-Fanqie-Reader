@@ -49,10 +49,12 @@
   }
 }
 
-/* 02 · 接入酒馆原生主题变量 */
+/* 02 · 原生主题变量仅作用于聊天阅读区，不污染酒馆编辑器 */
 :root {
-  --mainFontFamily: var(--fq-font);
   --topBarBlockSize: 40px;
+}
+body #chat {
+  --mainFontFamily: var(--fq-font);
   --SmartThemeBodyColor: var(--fq-ink) !important;
   --SmartThemeEmColor: var(--fq-muted) !important;
   --SmartThemeQuoteColor: var(--fq-quote, var(--fq-accent)) !important;
