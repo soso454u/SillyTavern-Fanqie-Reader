@@ -40,7 +40,7 @@ export class ReaderAnnotations {
     this.observer = new MutationObserver(records => this.changed(records));
     this.observe();
     const button = (action, text, extra = {}) => element('button', { type: 'button', 'data-selection-action': action, text, ...extra });
-    const hlDot = (style, label) => element('button', { type: 'button', class: 'fq-hl-dot-btn', 'data-selection-action': style, 'data-hl-swatch': style, title: `荧光笔·${label}`, 'aria-label': `荧光笔·${label}` });
+    const hlDot = (style, label) => element('button', { type: 'button', class: `fq-hl-dot-btn fq-${style}`, 'data-selection-action': style, 'data-hl-swatch': style, title: `荧光笔·${label}`, 'aria-label': `荧光笔·${label}` });
     this.toolbar = element('div', { id: 'fq-selection-tools', hidden: '', role: 'toolbar', 'aria-label': '选中文字操作' }, [
       button('copy', '复制'),
       button('underline', '直线'),

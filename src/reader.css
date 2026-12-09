@@ -2187,11 +2187,13 @@ body[data-fq-active][data-fq-drop-cap] #chat > .mes .mes_text > p:first-of-type:
 }
 .fq-ebook-check input[type="checkbox"]::after {
   content: "";
-  width: 8px;
-  height: 4px;
-  border: solid #fff;
-  border-width: 0 0 2px 2px;
-  transform: rotate(-45deg) translate(1px, -1px);
+  display: block;
+  width: 10px;
+  height: 7px;
+  border: 0;
+  background: #fff;
+  clip-path: polygon(14% 45%, 0 65%, 40% 100%, 100% 20%, 82% 0, 38% 66%);
+  transform: none;
   opacity: 0;
 }
 .fq-ebook-check input[type="checkbox"]:checked {
