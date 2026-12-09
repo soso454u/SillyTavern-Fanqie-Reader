@@ -1546,18 +1546,7 @@ html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block .menu_button {
   background-image: none !important;
   filter: none !important;
 }
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block input[type="checkbox"] {
-  background-color: var(--fq-panel) !important;
-  border-color: var(--fq-line) !important;
-  accent-color: var(--fq-ui-accent) !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block input[type="checkbox"]:checked {
-  background-color: var(--fq-ui-accent) !important;
-  border-color: var(--fq-ui-accent) !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block input[type="checkbox"]::before {
-  box-shadow: inset 1em 1em var(--fq-panel) !important;
-}
+
 
 body[data-fq-active]:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-native-gutter] #chat > .mes > .mes_block { padding-inline: var(--fq-gutter); }
 body[data-fq-active]:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-native-width] #chat > .mes { max-width: var(--fq-text-width); margin-inline: auto; }
@@ -2171,8 +2160,11 @@ body[data-fq-active][data-fq-drop-cap] #chat > .mes .mes_text > p:first-of-type:
   border-color: color-mix(in srgb, var(--fq-ui-accent) 38%, var(--fq-line));
 }
 .fq-ebook-check input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: transparent;
   display: grid;
   place-content: center;
   flex: 0 0 18px;
@@ -2185,6 +2177,7 @@ body[data-fq-active][data-fq-drop-cap] #chat > .mes .mes_text > p:first-of-type:
   cursor: pointer;
   transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
+.fq-ebook-check input[type="checkbox"]::before { content: none !important; display: none !important; }
 .fq-ebook-check input[type="checkbox"]::after {
   content: "";
   display: block;
