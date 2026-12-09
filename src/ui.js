@@ -10,9 +10,10 @@ const options = text => text.split('|').map(s => s.split(':'));
 const schema = {
   theme: [
     ['readerStyle', '阅读风格', options('fanqie:番茄阅读|jjwxc:晋江文学城')],
-    ['theme', '主题',  [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
+    ['theme', '主题', [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
     ['nativeUI', '同步手机顶部颜色（全覆盖）', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
     ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
+    ['eyeCareWarmth', '暖色护眼', [0, 0.4, 0.02]], ['eyeCareDim', '柔光调暗', [0, 0.45, 0.02]],
     ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],
     ...Object.entries({ paper: '阅读底色', ink: '正文文字', canvas: '全局底色', panel: '面板底色', accent: '界面强调', quote: '引用对话' }).map(([k, v]) => [`colors.${k}`, v, 'color']),
   ],
@@ -24,6 +25,7 @@ const schema = {
     ['width', '正文宽度', [0, 1600, 20], 'px / 0 自适应'],
     ['font', '正文字体', options('system:系统字体|song:宋体|hei:黑体|kai:楷体|custom:自定义字体')],
     ['globalFont', '应用到整个酒馆', 'check'],
+    ['dialogueHighlight', '对话轻染色', 'check'], ['dropCap', '章节首字下沉', 'check'],
     ['fontSource', '字体来源', options('local:本机字体名称|url:字体直链 / CSS 接口|upload:字体库')],
     ['customFont', '本机字体名称', 'text'], ['fontURL', '字体直链 / CSS 接口', 'url'], ['fontAsset', '已保存字体', []], ['separator', '楼层分隔', options('none:无|line:细线|chapter:章节标题|ornament:简洁装饰')],
   ],
@@ -37,6 +39,8 @@ const schema = {
     ['mode', '阅读模式', options('native:保留酒馆外观|standard:标准模式|illustrated:插画阅读|light:轻阅读模式|immersive:沉浸模式')],
     ['method', '阅读方式', options('scroll:上下滑动|pages:左右翻页')],
     ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
+    ['twoPage', '宽屏双页摊开', 'check'], ['pageSound', '翻页轻音效', 'check'],
+    ['autoScrollSpeed', '自动滚屏速度', [1, 10, 1], '档'],
     ['remember', '记忆阅读位置', 'check'],
   ],
   interface: [
@@ -57,10 +61,10 @@ export function element(tag, props = {}, children = []) {
 }
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
-  theme: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
-  typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align separator']],
+  theme: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
+  typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
-  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
+  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
 const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
@@ -144,9 +148,10 @@ export function buildPanel(signal, onAction, onSetting) {
     element('p', { id: 'fq-library-info', class: 'fq-note' }), element('div', { class: 'fq-actions' }, [button('upload', '上传图片'), button('delete-image', '删除选中图片'), button('reset-background', '重置背景')]),
     element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }),
   ]));
+  panes.reading.querySelector('[data-group="自动滚屏"]').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note('上下滑动时生效；触摸、滚轮或生成回复时自动暂停。'));
   panes.typography.append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
-  panes.reading.append(note('保留酒馆外观：不覆盖原生主题，正文排版、字体、目录、划线与分享仍可使用。其他阅读模式直接使用插件自带外观，无需导入主题。'), note('沉浸：双击正文打开设置，中间的笔展开输入。单击编辑可在界面页关闭或用于所有模式。'), group('章节与分享', [element('div', { class: 'fq-actions' }, [button('directory', '打开章节目录'), button('share', '生成分享图')])]));
-  panes.interface.append(group('管理', [element('div', { class: 'fq-actions' }, [button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), note('恢复默认保留图库、主题库、收藏与阅读位置。')]));
+  panes.reading.append(note('保留酒馆外观：不覆盖原生主题，正文排版、字体、目录、划线与分享仍可使用。其他阅读模式直接使用插件自带外观，无需导入主题。'), note('沉浸：双击正文打开设置，中间的笔展开输入。单击编辑可在界面页关闭或用于所有模式。'), group('章节与分享', [element('div', { class: 'fq-actions' }, [button('directory', '打开章节目录'), button('share', '生成分享图'), button('export-ebook', '导出电子书')])]));
+  panes.interface.append(group('管理', [element('div', { class: 'fq-actions' }, [button('export-all-data', '备份全部数据'), button('import-all-data', '恢复全部数据'), button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import-all', hidden: '' }), note('备份包含主题、配色、排版、所有聊天的阅读进度、收藏、自定义章节名及划线批注。恢复默认保留图库、主题库、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
   const emitSetting = input => onSetting(input.dataset.setting, input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value);
@@ -258,10 +263,10 @@ export function buildDirectorySheet(signal, onAction) {
     element('p', { id: 'fq-directory-story' }),
     element('input', { type: 'search', id: 'fq-search', placeholder: '搜索章节、角色或正文片段', 'aria-label': '搜索章节' }),
     element('div', { class: 'fq-directory-toolbar' }, [
-      element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' })]),
+      element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' }), button('annotations', '摘录本', { 'aria-pressed': 'false' })]),
       element('span', { id: 'fq-directory-total' }), button('toc-order', '倒序'),
     ]),
-    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置')]),
+    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录')]),
     element('p', { id: 'fq-directory-status', role: 'status', 'aria-live': 'polite' }),
     element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }),
     element('div', { class: 'fq-directory-paging' }, [button('toc-prev', '上一组'), element('span', { id: 'fq-toc-count' }), button('toc-next', '下一组')]),

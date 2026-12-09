@@ -3,12 +3,10 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { ART_BACKGROUNDS } from './config.js';
-
 const DB = 'fanqie-reader-assets';
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 4);
+    const request = indexedDB.open(DB, 5);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains('images')) db.createObjectStore('images');
@@ -26,6 +24,7 @@ function database() {
           if (data?.blob) metadata.put({ id: 'custom', name: '原有背景', bytes: data.blob.size + (data.thumb?.size ?? 0), createdAt: 0 });
         };
       }
+      if (!db.objectStoreNames.contains('chatData')) db.createObjectStore('chatData', { keyPath: 'key' });
     };
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
@@ -140,7 +139,7 @@ export async function prepareImage(file) {
   } finally { bitmap.close(); }
 }
 export function assetURL(name, thumb = false) {
-  const extension = !thumb && ART_BACKGROUNDS.some(([key]) => key === name) ? 'webp' : 'jpg';
+  const extension = !thumb && ['piano-shadow', 'rain-moon', 'velvet-rose'].includes(name) ? 'webp' : 'jpg';
   return new URL(`assets/${name}${thumb ? '-thumb' : ''}.${extension}`, import.meta.url).href;
 }
 export function stickerURL(name) { return new URL(`assets/${name}.png`, import.meta.url).href; }
@@ -163,6 +162,42 @@ export async function fontStore(action, value, id) {
       }
       request.onsuccess = () => { result = request.result; };
       tx.oncomplete = () => resolve(result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error ?? new Error('字体保存失败'));
+    });
+  } finally { db.close(); }
+}
+
+// 不限聊天数量的阅读记录、自定义章节名与划线批注持久化存储。
+export async function chatDataStore(action, key, value) {
+  const db = await database();
+  try {
+    return await new Promise((resolve, reject) => {
+      const writing = ['put', 'delete', 'bulkPut'].includes(action);
+      const tx = db.transaction(['chatData'], writing ? 'readwrite' : 'readonly');
+      const store = tx.objectStore('chatData');
+      let result;
+      if (action === 'list') {
+        const req = store.getAll();
+        req.onsuccess = () => { result = req.result ?? []; };
+      } else if (action === 'get') {
+        const req = store.get(key);
+        req.onsuccess = () => { result = req.result ?? null; };
+      } else if (action === 'getMany' && Array.isArray(key)) {
+        const rows = []; let remaining = key.length;
+        if (!remaining) result = rows;
+        for (const chatKey of key) {
+          const req = store.get(chatKey);
+          req.onsuccess = () => { if (req.result) rows.push(req.result); if (--remaining === 0) result = rows; };
+        }
+      } else if (action === 'delete') {
+        store.delete(key);
+      } else if (action === 'bulkPut' && Array.isArray(value)) {
+        for (const item of value) if (typeof item?.key === 'string' && item.key.length > 0 && item.key.length <= 512) store.put({ ...item, updatedAt: item.updatedAt ?? Date.now() });
+      } else if (action === 'put' && key) {
+        store.put({ key, record: value?.record ?? null, annotations: value?.annotations ?? [], updatedAt: value?.updatedAt ?? Date.now() });
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('阅读数据保存失败'));
     });
   } finally { db.close(); }
 }

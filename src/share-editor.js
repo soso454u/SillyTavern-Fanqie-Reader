@@ -6,7 +6,7 @@
 import { BUILTIN_BACKGROUNDS } from './config.js';
 import { element } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
-import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, shareBackgroundDefaults, shareBackgroundValues, safeSharePolicies } from './share-settings.js';
+import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_BUILTIN_STICKERS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, shareBackgroundDefaults, shareBackgroundValues, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
@@ -61,13 +61,20 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   const zoom=btn('放大',()=>{previewZoom=!previewZoom;preview.dataset.fit=previewZoom?'width':'page';zoom.textContent=previewZoom?'整页':'放大';zoom.setAttribute('aria-pressed',String(previewZoom));},{class:'fq-share-zoom','aria-pressed':'false'});
   preview.dataset.fit='page';
   const previous = btn('‹', () => changePage(-1), { 'aria-label': '上一张' }), next = btn('›', () => changePage(1), { 'aria-label': '下一张' });
-  const sources = [['chapter', '整章']];
+  const sources = [['chapter', '整章'], ['dialogue', '双人对话（多楼）']];
   if (selected) sources.push(['selection', '选中文字']);
   sources.push(['paste', '粘贴摘录']);
   const source = make('select', { 'aria-label': '分享范围' }, sources.map(([value,text]) => make('option',{value,text})));
   source.value = useSelection && selected ? 'selection' : 'chapter';
-  const chapter = make('select', { 'aria-label': '分享章节' }, messages.map(m => make('option', { value: m.getAttribute('mesid'), text: `第 ${m.getAttribute('mesid')} 章 · ${m.getAttribute('is_user') === 'true' ? 'User' : '角色'}` })));
+  const customTitles = reader.state.records?.[reader.chatKey]?.titles ?? {};
+  const chapter = make('select', { 'aria-label': '分享章节' }, messages.map(m => {
+    const id = m.getAttribute('mesid');
+    const custom = customTitles[id]?.title;
+    return make('option', { value: id, text: custom ? `第 ${id} 章 · ${custom}` : `第 ${id} 章 · ${m.getAttribute('is_user') === 'true' ? 'User' : '角色'}` });
+  }));
   chapter.value = String(selected?.id ?? (reader.pager.active() ? reader.pager.current()?.node.getAttribute('mesid') : reader.anchor(.5)?.id) ?? messages.at(-1).getAttribute('mesid'));
+  const dialogueSpan = make('select', { 'aria-label': '连选楼层数', hidden: '' }, [2, 3, 4, 5, 6].map(n => make('option', { value: String(n), text: `连选 ${n} 层` })));
+  dialogueSpan.value = '4';
   const tabs = make('div', { class: 'fq-share-tabs', role: 'tablist', 'aria-label': '分享设置' });
   const editor = make('div', { class: 'fq-share-controls' });
   const tabLabels = { layout:'版式', appearance:'外观', typography:'排版', elements:'元素', content:'内容', favorites:'收藏' };
@@ -88,7 +95,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   const dialog = annotations.dialog = make('dialog', { id:'fq-share-dialog', tabindex:'-1', 'aria-label':'分享图编辑器' }, [
     make('header',{class:'fq-share-heading'},[
       make('strong',{text:'分享图'}),
-      make('div',{class:'fq-share-source'},[source,chapter]),
+      make('div',{class:'fq-share-source'},[source,chapter,dialogueSpan]),
       btn('×',()=>dialog.close(),{class:'fq-share-close','aria-label':'关闭分享编辑器'}),
     ]),
     make('div',{class:'fq-share-workspace'},[
@@ -244,12 +251,13 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   field(decorGroup, 'decorOpacity', '元素浓度', 'range', { min: .15, max: 1, step: .05 });
   decorGroup.append(make('div', { class: 'fq-share-actions' }, [btn('清空元素', () => { settings.decorations = ''; settings = normalizeShare(settings); sync(); schedule(); })]));
 
-  const stickerGroup = group(panels.elements, '自定义透明贴图', '支持上传透明底 PNG / WebP 贴纸、印章或插画（最多叠放 4 张）。');
+  const stickerGroup = group(panels.elements, '贴纸与透明贴图', '可选内置贴纸或上传透明底 PNG / WebP（最多叠放 4 张），添加后可直接在右侧预览画布上拖拽摆放。');
   let activeSticker = 0;
   const stickerUpload = make('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', hidden: '' });
-  const stickerSelect = make('select', { 'aria-label': '选择已上传贴图' }, [make('option', { value: '', text: '从图库选贴图…' })]);
+  const builtinOptGroup = make('optgroup', { label: '内置透明贴纸' }, SHARE_BUILTIN_STICKERS.map(([v, t]) => make('option', { value: v, text: t })));
+  const stickerSelect = make('select', { 'aria-label': '选择贴纸或已上传贴图' }, [make('option', { value: '', text: '选择内置贴纸或图库…' }), builtinOptGroup]);
   const addStickerFromAsset = asset => {
-    if (!asset || !/^(img-[\w-]+|custom)$/.test(asset)) return;
+    if (!asset || !/^(img-[\w-]+|custom|sticker:[\w-]+)$/.test(asset)) return;
     const layers = [...(settings.stickerLayers || [])];
     const preset = [
       { x: 84, y: 14, size: 22, rotate: -6 },
@@ -558,12 +566,24 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   }
   function content(){
     const message=messages.find(m=>m.getAttribute('mesid')===chapter.value)||messages.at(-1),root=message.querySelector('.mes_text'), role=message.getAttribute('is_user')==='true'?'user':'char';
-    const baseText=source.value==='paste'?'':source.value==='selection'&&selected?selected.quote:root?.innerText??'';
+    let baseText='';
+    if(source.value==='paste') baseText='';
+    else if(source.value==='selection'&&selected) baseText=selected.quote;
+    else if(source.value==='dialogue'){
+      const startIdx=Math.max(0,messages.indexOf(message));
+      const count=Math.max(2,Math.min(6,Number(dialogueSpan.value)||4));
+      const slice=messages.slice(startIdx,startIdx+count);
+      baseText=slice.map(m=>{
+        const sp=m.getAttribute('ch_name')||m.querySelector('.name_text')?.textContent?.trim()||(m.getAttribute('is_user')==='true'?'我':'角色');
+        const body=(m.querySelector('.mes_text')?.innerText??'').trim();
+        return `〔${sp}〕\n${body}`;
+      }).filter(Boolean).join('\n\n');
+    } else baseText=root?.innerText??'';
     lastBaseText=baseText;
     if(!draftDirty&&document.activeElement!==draftBody)draftBody.value=baseText;
     const text=draftDirty?draftBody.value:baseText;
     const marks=[];
-    if(!draftDirty){
+    if(!draftDirty&&source.value!=='dialogue'){
       // 将 DOM textContent 的笔记坐标映射到 innerText 的段落换行，不使用 indexOf 匹配重复句。
       const raw=root?.textContent??'', positions=[];let cursor=0;
       for(let i=0;i<baseText.length;i++){const char=baseText[i];if(raw[cursor]===char){positions[cursor++]=i;}else if(!/\s/.test(char)){const at=raw.indexOf(char,cursor);if(at>=cursor){while(cursor<=at)positions[cursor++]=i;}}}
@@ -575,7 +595,8 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       }
     }
     const name=message.getAttribute('ch_name')||message.querySelector('.name_text')?.textContent?.trim()||context.chat?.[Number(chapter.value)]?.name||'';
-    return {text,marks,title:annotations.story(),chapter:chapter.value,role,name,time:message.querySelector('.timestamp')?.textContent?.trim()||'',avatar:message.querySelector('.avatar img')?.getAttribute('src')||''};
+    const customTitle=customTitles[chapter.value]?.title;
+    return {text,marks,title:customTitle||annotations.story(),chapter:chapter.value,role,name,time:message.querySelector('.timestamp')?.textContent?.trim()||'',avatar:message.querySelector('.avatar img')?.getAttribute('src')||''};
   }
   let resources={};
   function setExportDisabled(disabled){save.disabled=copyPNG.disabled=saveAll.disabled=disabled;}
@@ -583,6 +604,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     const token=++job;busy=true;setExportDisabled(true);status.textContent='正在排版…';
     try{
       chapter.hidden=chapter.disabled=source.value==='selection';if(chapter.disabled&&selected)chapter.value=String(selected.id);
+      dialogueSpan.hidden=source.value!=='dialogue';
       const snapshot=normalizeShare(settings),data=content();
       if (source.value === 'paste' && !data.text.trim()) {
         model = null; canvas.width = canvas.height = 1; sync();
@@ -700,8 +722,51 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const pending of faces.values())pending.then(resource=>resource.dispose()).catch(()=>{});faces.clear();
     reader.abort?.signal.removeEventListener('abort',cleanup);annotations.signal.removeEventListener('abort',cleanup);if(annotations.closeShare===cleanup)annotations.closeShare=null;annotations.dialog=null;
   };
+  // 支持直接在预览画布上拖拽当前选中的贴纸图层。
+  let draggingSticker = null;
+  listen(canvas, 'pointerdown', event => {
+    const layers = settings.stickerLayers;
+    if (!model || !layers?.length) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
+    const py = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
+    let hit = -1, bestDist = 18;
+    layers.forEach((layer, idx) => {
+      const d = Math.hypot(layer.x - px, layer.y - py);
+      if (d < bestDist) { bestDist = d; hit = idx; }
+    });
+    if (hit >= 0) activeSticker = hit;
+    draggingSticker = { pointerId: event.pointerId, idx: activeSticker };
+    canvas.setPointerCapture?.(event.pointerId);
+    canvas.style.cursor = 'grabbing';
+    event.preventDefault();
+  });
+  listen(canvas, 'pointermove', event => {
+    if (!draggingSticker || event.pointerId !== draggingSticker.pointerId || !model) return;
+    const layer = settings.stickerLayers?.[draggingSticker.idx];
+    if (!layer) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    layer.x = Math.round(Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)));
+    layer.y = Math.round(Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100)));
+    if (model.s?.stickerLayers?.[draggingSticker.idx]) {
+      model.s.stickerLayers[draggingSticker.idx].x = layer.x;
+      model.s.stickerLayers[draggingSticker.idx].y = layer.y;
+    }
+    draw();
+  });
+  const stopDrag = event => {
+    if (!draggingSticker || event.pointerId !== draggingSticker.pointerId) return;
+    draggingSticker = null;
+    canvas.style.cursor = settings.stickerLayers?.length ? 'grab' : '';
+    settings = normalizeShare(settings);
+    persist(); sync();
+  };
+  listen(canvas, 'pointerup', stopDrag);
+  listen(canvas, 'pointercancel', stopDrag);
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
-  for(const node of [source,chapter])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;if(node===source)revealPaste();schedule();});
+  for(const node of [source,chapter,dialogueSpan])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;if(node===source){revealPaste();if(source.value==='dialogue'&&settings.layout!=='dialogue')chooseLayout('dialogue');}schedule();});
   document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
   revealPaste();
   Promise.all([

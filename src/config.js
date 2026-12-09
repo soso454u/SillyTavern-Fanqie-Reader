@@ -25,6 +25,7 @@ export const BACKGROUNDS = [
   ['none', '无背景'], ['native', '跟随酒馆原生背景'],
   ...BUILTIN_BACKGROUNDS, ['custom', '自定义上传'],
 ];
+export const MARK_STYLES = ['solid', 'wavy', 'hl-amber', 'hl-sage', 'hl-rose', 'hl-slate'];
 export const DEFAULTS = Object.freeze({
   version: VERSION, enabled: true, nativeUI: true, readerStyle: 'fanqie', theme: 'auto', customColors: false, unified: true,
   colors: { paper: '#f6f0e3', ink: '#39372f', canvas: '#e9e3d7', panel: '#fbf7ef', accent: '#af452f', quote: '#af452f' },
@@ -35,9 +36,15 @@ export const DEFAULTS = Object.freeze({
   mode: 'native', method: 'pages', animation: 'none', userStyle: 'line',
   avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto', prompt: 'auto', modelIcon: 'auto',
   textEdit: 'immersive', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
+  dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
+  eyeCareWarmth: 0, eyeCareDim: 0, autoScrollSpeed: 3,
   remember: true, themes: [], records: {}, annotations: {},
 });
-const ranges = { size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600], bgOpacity: [0, 1], mask: [0, 1], paperOpacity: [0, 1], panelOpacity: [0, 1] };
+const ranges = {
+  size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600],
+  bgOpacity: [0, 1], mask: [0, 1], paperOpacity: [0, 1], panelOpacity: [0, 1],
+  eyeCareWarmth: [0, 0.4], eyeCareDim: [0, 0.45], autoScrollSpeed: [1, 10],
+};
 const choices = { appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
 // 融合与独立外观分别保存背景选择。
 export function backgroundKey(state) {
@@ -46,6 +53,68 @@ export function backgroundKey(state) {
 export function effectiveBackground(state) { return state[backgroundKey(state)]; }
 export function imageKey(state) { return backgroundKey(state) === 'fusionBackground' ? 'fusionCustomImage' : 'customImage'; }
 export function effectiveImage(state) { return state[imageKey(state)]; }
+export function normalizeMarks(entries) {
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .filter(mark => Number.isSafeInteger(mark?.id) && mark.id >= 0 && Number.isSafeInteger(mark.start) && Number.isSafeInteger(mark.end) && mark.start >= 0 && mark.end > mark.start && typeof mark.quote === 'string' && mark.quote.length > 0 && mark.quote.length <= 10000)
+    .slice(-500)
+    .map(({ id, start, end, quote, style, note, updatedAt }) => {
+      const clean = { id, start, end, quote, style: MARK_STYLES.includes(style) ? style : 'solid' };
+      if (typeof note === 'string' && note.trim()) clean.note = note.trim().slice(0, 1000);
+      if (Number.isSafeInteger(updatedAt) && updatedAt > 0) clean.updatedAt = updatedAt;
+      return clean;
+    });
+}
+export function normalizeRecord(record) {
+  if (!record || typeof record !== 'object') return { id: 0, ratio: 0, bookmarks: [], titles: {} };
+  const n = Number(record.id);
+  const ratio = Number(record.ratio);
+  const titles = {};
+  if (record.titles && typeof record.titles === 'object' && !Array.isArray(record.titles)) {
+    for (const [floorKey, entry] of Object.entries(record.titles).slice(0, 500)) {
+      if (!/^\d+$/.test(floorKey) || !entry) continue;
+      if (typeof entry === 'string') {
+        const title = entry.trim().slice(0, 60);
+        if (title) titles[floorKey] = { title, tag: '' };
+      } else if (typeof entry === 'object') {
+        const title = typeof entry.title === 'string' ? entry.title.trim().slice(0, 60) : '';
+        const tag = typeof entry.tag === 'string' ? entry.tag.trim().slice(0, 20) : '';
+        if (title || tag) titles[floorKey] = { title, tag };
+      }
+    }
+  }
+  const normalized = {
+    id: Number.isSafeInteger(n) ? Math.max(0, n) : 0,
+    ratio: Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0,
+    bookmarks: Array.isArray(record.bookmarks) ? [...new Set(record.bookmarks.filter(x => Number.isSafeInteger(x) && x >= 0))].slice(0, 500) : [],
+    titles,
+  };
+  if (Number.isSafeInteger(record.updatedAt) && record.updatedAt > 0) normalized.updatedAt = record.updatedAt;
+  return normalized;
+}
+export function mergeRecords(primary, secondary) {
+  const a = primary ? normalizeRecord(primary) : null;
+  const b = secondary ? normalizeRecord(secondary) : null;
+  if (!a) return b ?? normalizeRecord({});
+  if (!b) return a;
+  const aTime = a.updatedAt ?? 0, bTime = b.updatedAt ?? 0;
+  const preferred = aTime !== bTime ? aTime > bTime ? a : b : a.id !== b.id ? a.id > b.id ? a : b : a.ratio !== b.ratio ? a.ratio > b.ratio ? a : b : a;
+  const fallback = preferred === a ? b : a;
+  return {
+    ...fallback, ...preferred,
+    bookmarks: [...new Set([...fallback.bookmarks, ...preferred.bookmarks])].slice(-500),
+    titles: { ...fallback.titles, ...preferred.titles },
+  };
+}
+export function mergeMarks(primary, secondary) {
+  const map = new Map();
+  for (const mark of [...normalizeMarks(secondary), ...normalizeMarks(primary)]) {
+    const key = `${mark.id}:${mark.start}:${mark.end}:${mark.quote}`;
+    const previous = map.get(key);
+    if (!previous || (mark.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) map.set(key, mark);
+  }
+  return [...map.values()].sort((a, b) => a.id - b.id || a.start - b.start).slice(-500);
+}
 export function normalize(input = {}, includeLibrary = true) {
   const value = structuredClone(DEFAULTS);
   if (!input || typeof input !== 'object' || Array.isArray(input)) return value;
@@ -56,7 +125,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
-  for (const key of ['enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const key of ['enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   if (typeof input.customFont === 'string') value.customFont = input.customFont.replace(/[;{}<>\n\r]/g, '').slice(0, 100);
   if (typeof input.fontURL === 'string') { try { const url = new URL(input.fontURL); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.fontURL = url.href.slice(0, 2048); } catch { /* 空链接继续用系统字体。 */ } }
@@ -66,21 +135,14 @@ export function normalize(input = {}, includeLibrary = true) {
     if (input.annotations && typeof input.annotations === 'object') {
       for (const [key, entries] of Object.entries(input.annotations).slice(-30)) {
         if (!Array.isArray(entries)) continue;
-        const marks = entries.filter(mark => Number.isSafeInteger(mark?.id) && mark.id >= 0 && Number.isSafeInteger(mark.start) && Number.isSafeInteger(mark.end) && mark.start >= 0 && mark.end > mark.start && typeof mark.quote === 'string' && mark.quote.length > 0 && mark.quote.length <= 10000).slice(-300).map(({ id, start, end, quote, style }) => ({ id, start, end, quote, style: style === 'wavy' ? 'wavy' : 'solid' }));
-        Object.defineProperty(value.annotations, key, { value: marks, enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(value.annotations, key, { value: normalizeMarks(entries), enumerable: true, writable: true, configurable: true });
       }
     }
     if (Array.isArray(input.themes)) value.themes = input.themes.slice(0, 20).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0, 40), settings: normalize(t.settings, false) }));
     if (input.records && typeof input.records === 'object') {
       for (const [key, record] of Object.entries(input.records).slice(-30)) {
         if (!record || typeof record !== 'object') continue;
-        const n = Number(record.id);
-        const ratio = Number(record.ratio);
-        Object.defineProperty(value.records, key, { value: {
-          id: Number.isSafeInteger(n) ? Math.max(0, n) : 0,
-          ratio: Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0,
-          bookmarks: Array.isArray(record.bookmarks) ? [...new Set(record.bookmarks.filter(x => Number.isSafeInteger(x) && x >= 0))].slice(0, 300) : [],
-        }, enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(value.records, key, { value: normalizeRecord(record), enumerable: true, writable: true, configurable: true });
       }
     }
   }

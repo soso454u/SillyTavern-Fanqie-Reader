@@ -3,6 +3,8 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { playPageTurnSound } from './sound.js';
+
 /* 在原生消息流上分页，按可见正文边界裁切。 */
 export class ViewportPager {
   constructor(chat, getState, announce, signal, getMessages) {
@@ -202,6 +204,7 @@ export class ViewportPager {
     chat.scrollTo({ top: next, behavior: 'instant' }); this.expectedTop = chat.scrollTop;
     this.layout();
     this.animateTurn(direction);
+    if (this.getState().pageSound) playPageTurnSound();
     chat.dispatchEvent(new Event('fq-page-turn'));
   }
   clearTurnAnimation() { this.animation?.cancel(); this.animation=null; this.paperLayer?.remove(); this.paperLayer=null; }

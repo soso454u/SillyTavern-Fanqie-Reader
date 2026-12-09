@@ -66,10 +66,6 @@ export function installReadingInteractions(reader, signal) {
   chat.addEventListener('click', event => {
     if (!plain(event.target, event) || event.defaultPrevented || event.detail > 1 || !down || down.selected || performance.now() - down.time > 300 || Math.abs(chat.scrollTop - down.top) > 2 || reader.pager.active() && reader.pager.edge(event)) return;
     if (!quiet() || window.getSelection()?.isCollapsed === false) return;
-    if (reader.pager.active() && reader.state.readerStyle === 'jjwxc' && !reader.pager.edge(event)) {
-      if (settings()) { event.preventDefault(); event.stopPropagation(); }
-      return;
-    }
     const target = event.target, top = chat.scrollTop;
     // 先给双击／选字和卡片自己的事件处理留出时间，再执行一次单击编辑。
     singleTimer = setTimeout(() => { if (target.isConnected && !event.defaultPrevented && Math.abs(chat.scrollTop - top) < 2) edit(target); }, 350);

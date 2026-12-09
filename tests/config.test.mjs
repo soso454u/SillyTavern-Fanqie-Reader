@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NativeThemeIsolation, NativeUIColorBridge } from '../src/native-ui.js';
-import { normalize, resolveColors, contrast, themeSnapshot, effectiveBackground, effectiveImage } from '../src/config.js';
+import { normalize, normalizeRecord, mergeRecords, mergeMarks, resolveColors, contrast, themeSnapshot, effectiveBackground, effectiveImage } from '../src/config.js';
 
 test('导入配置只接受已知字段、有效颜色及有限范围，拒绝原型污染', () => {
   const state = normalize(JSON.parse('{"size":900,"leading":0,"theme":"bad","method":"pages","enabled":"false","colors":{"ink":"url(x)"},"records":{"__proto__":{"id":2,"ratio":999,"bookmarks":[2,2,-1,"3"]}}}'));
@@ -63,17 +63,6 @@ test('两种接管方式分别记忆背景和图片，升级保留旧配置', ()
   assert.equal(normalize({ appearancePolicy: 'invalid' }).appearancePolicy, 'full');
 });
 
-
-test('晋江阅读风格可选，旧配置仍默认番茄并使用对应自动配色', () => {
-  assert.equal(normalize().readerStyle, 'fanqie');
-  assert.equal(normalize({ readerStyle: 'invalid' }).readerStyle, 'fanqie');
-  const jjwxc = normalize({ readerStyle: 'jjwxc' });
-  assert.equal(jjwxc.readerStyle, 'jjwxc');
-  assert.equal(resolveColors(jjwxc, false).accent, '#566e5c');
-  assert.equal(resolveColors(jjwxc, true).accent, '#efaa85');
-  assert.equal(resolveColors(normalize(), false).accent, '#af452f');
-  assert.equal(themeSnapshot(jjwxc).readerStyle, 'jjwxc');
-});
 
 function mockElement(attributes = {}) {
   const attrs = new Map(Object.entries(attributes));
@@ -147,4 +136,38 @@ test('全覆盖切换原生主题不读写原生颜色选择器、不改变书�
   } finally {
     globalThis.document = previousDoc; globalThis.MutationObserver = previousObserver;
   }
+});
+
+
+test('晋江阅读风格可选，旧配置继续默认番茄且自动配色正确', () => {
+  assert.equal(normalize().readerStyle, 'fanqie');
+  assert.equal(normalize({ readerStyle: 'unknown' }).readerStyle, 'fanqie');
+  const jjwxc = normalize({ readerStyle: 'jjwxc' });
+  assert.equal(jjwxc.readerStyle, 'jjwxc');
+  assert.equal(resolveColors(jjwxc, false).accent, '#566e5c');
+  assert.equal(resolveColors(jjwxc, true).accent, '#efaa85');
+  assert.equal(resolveColors(normalize(), false).accent, '#af452f');
+  assert.equal(themeSnapshot(jjwxc).readerStyle, 'jjwxc');
+});
+
+test('旧聊天记录迁移合并时保留收藏、章节名与较新的阅读位置', () => {
+  const legacy = normalizeRecord({ id: 12, ratio: .4, bookmarks: [2, 4], titles: { 2: { title: '旧标题' } } });
+  const indexed = normalizeRecord({ id: 18, ratio: .7, updatedAt: 200, bookmarks: [4, 6], titles: { 6: { title: '新标题' } } });
+  const merged = mergeRecords(indexed, legacy);
+  assert.equal(merged.id, 18);
+  assert.equal(merged.ratio, .7);
+  assert.deepEqual(merged.bookmarks, [2, 4, 6]);
+  assert.deepEqual(Object.keys(merged.titles).sort(), ['2', '6']);
+  assert.equal(merged.updatedAt, 200);
+  const olderV2 = mergeRecords({ id: 8, ratio: .8 }, { id: 12, ratio: .1 });
+  assert.equal(olderV2.id, 12);
+});
+
+test('旧划线与 IndexedDB 划线合并，重复项以较新批注为准', () => {
+  const old = [{ id: 1, start: 2, end: 4, quote: '旧', style: 'solid' }, { id: 1, start: 8, end: 10, quote: '留存', style: 'wavy' }];
+  const saved = [{ id: 1, start: 2, end: 4, quote: '旧', style: 'hl-sage', updatedAt: 300 }];
+  const merged = mergeMarks(saved, old);
+  assert.equal(merged.length, 2);
+  assert.equal(merged.find(x => x.start === 2).style, 'hl-sage');
+  assert.equal(merged.find(x => x.start === 8).quote, '留存');
 });

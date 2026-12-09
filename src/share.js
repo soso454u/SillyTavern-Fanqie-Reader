@@ -33,7 +33,7 @@ const mixHex = (a, b, t) => {
   return `#${c(ar, br)}${c(ag, bg)}${c(ab, bb)}`;
 };
 const isDarkSurface = hex => contrast(hex, '#ffffff') >= 4.5;
-const chapterInOrnament = layout => ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(layout);
+const chapterInOrnament = layout => ['dialogue', 'vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(layout);
 const midInterludeHeight = layout => layout === 'chiikawa' ? 164 : layout === 'christmas' ? 186 : 0;
 const slotPhoto = (resources, s, slot, fallback = null) => {
   const key = slot === 2 ? s.photo2 : s.photo1;
@@ -91,6 +91,7 @@ export function shareGeometry(s) {
     starlight: { x: x + 16, width: width - 32, titleX: 400, titleWidth: width - 48, titleY: s.marginY + 40, titleSize: 24, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 44, footer: 162 },
     chiikawa: { x: x + 16, width: width - 32, titleX: x + 136, titleWidth: width - 250, titleY: s.marginY + 52, titleSize: 34, titleAlign: 'left', titleFont: SHARE_FONTS.kai, gap: 58, footer: 164 },
     christmas: { x: x + 16, width: width - 32, titleX: 400, titleWidth: width - 64, titleY: s.marginY + 44, titleSize: 34, titleAlign: 'center', titleFont: SHARE_FONTS.kai, gap: 64, footer: 88 },
+    dialogue: { x: Math.max(66, x + 8), width: shareWidth - Math.max(66, x + 8) * 2, titleX: 400, titleWidth: shareWidth - Math.max(66, x + 8) * 2 - 24, titleY: Math.max(82, s.marginY + 34), titleSize: 30, titleAlign: 'center', titleFont: SHARE_FONTS.song, gap: 40, footer: 96 },
   };
   return variants[layout];
 }
@@ -226,7 +227,7 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   const commentReserve = commentLines.length ? commentLines.length * commentSize * 1.52 + 38 : 0;
   const total = lines.reduce((n, line) => n + line.advance, 0) + interludeH + commentReserve;
   const desired = desiredHeightFor(s.ratio);
-  const useG = ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
+  const useG = ['dialogue', 'vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
   const footerX = s.layout === 'director' ? 56 : useG ? g.x : s.marginX;
   const footerRight = useG ? (800 - g.x - g.width) : s.marginX;
   const footerWidth = s.layout === 'director' ? Math.max(120, g.x - 72) : 800-footerX-footerRight-(s.showPage&&s.layout!=='archive'?82:0)-(s.layout==='landscape'?65:0);
@@ -904,7 +905,26 @@ function shareOrnaments(ctx, model, resources) {
   const pageIdx = (model.renderPage ?? 0) + 1;
   const interludeY = model.interludeYs?.[model.renderPage ?? 0] ?? null;
   ctx.save();
-  if (s.layout === 'vogue') {
+  if (s.layout === 'dialogue') {
+    const bg = s.paper || '#faf8f2';
+    const ink = readable(s.ink, bg);
+    const accent = readable(s.accent, bg);
+    const hy = Math.max(26, s.marginY - 14);
+    ctx.fillStyle = accent; ctx.globalAlpha = .82; ctx.font = '700 10px system-ui, sans-serif';
+    ctx.fillText(s.showChapter ? `SCREENPLAY  //  SCENE ${chapterPad}` : 'SCREENPLAY  //  DIALOGUE', g.x, hy);
+    ctx.textAlign = 'right'; ctx.fillStyle = ink; ctx.globalAlpha = .56;
+    ctx.fillText(`FOLIO ${String(pageIdx).padStart(2, '0')} / ${String(model.pages.length).padStart(2, '0')}`, g.x + g.width, hy);
+    ctx.textAlign = 'left';
+    shareRule(ctx, g.x, hy + 18, g.width, ink, .72, 1.8);
+    shareRule(ctx, g.x, hy + 22, g.width, accent, .45, .8);
+    shareRule(ctx, g.x, top - 18, g.width, ink, .18, 1);
+    ctx.strokeStyle = accent; ctx.globalAlpha = .24; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(g.x - 16, top); ctx.lineTo(g.x - 16, footerHeight - 78); ctx.stroke();
+    shareRule(ctx, g.x, footerHeight - 72, g.width, ink, .25, 1);
+    ctx.fillStyle = accent; ctx.globalAlpha = .58; ctx.font = '600 9.5px system-ui, sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('CUT TO  ·  END OF SCENE', g.x + g.width, footerHeight - 88);
+    ctx.textAlign = 'left';
+  } else if (s.layout === 'vogue') {
     // 时尚画刊：高反差衬线刊头 + 精裁静物摄影画窗 + 右侧竖排图注 + 刊期条码
     const bg = s.paper || '#f9f6f0';
     const ink = readable(s.ink, bg);
@@ -2424,7 +2444,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   const isCrimsonBerlin = isBerlin && (s.paper || '').toLowerCase() === '#be110b';
   const isBottomTitle = isStar || isBerlin || isDirector;
   const titleInk = s.layout==='cinema' ? readable(s.paper,shareCinemaColor(s)) : s.layout==='christmas' ? '#f9edd3' : isStar ? '#d6e9ff' : isMoonlit ? '#f5ebd6' : isCrimsonBerlin ? '#100c0c' : s.layout==='ticket' ? s.accent : readable(s.ink,s.paper);
-  const centeredMeta = ['kinfolk', 'broadsheet', 'moonlit', 'cinnabar', 'ticket', 'botanical', 'butterfly', 'paper', 'starlight', 'christmas', 'berlin'].includes(s.layout);
+  const centeredMeta = ['dialogue', 'kinfolk', 'broadsheet', 'moonlit', 'cinnabar', 'ticket', 'botanical', 'butterfly', 'paper', 'starlight', 'christmas', 'berlin'].includes(s.layout);
   const bodySize = s.size;
   const bodyLead = s.leading;
   const bodyFamily = isBerlin ? SHARE_FONTS.kai : isDirector && s.font === 'song' ? SHARE_FONTS.hei : family;
@@ -2471,8 +2491,16 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   }
   for (let i = 0; i < pageLines.length; i++) {
     const line = pageLines[i];
-    const lineColor = isDirector && pageLines.length > 1 && i === pageLines.length - 1 ? punchInk : bodyInk;
-    drawShareLine(ctx, line, g.x, line.y, bodyS, bodyFamily, bodySize, bodyAlign, g.width, lineColor);
+    const lineText = line.tokens?.map(t => t.value).join('') ?? '';
+    const isSpeakerTag = s.layout === 'dialogue' && /^〔.+〕$/.test(lineText.trim());
+    if (isSpeakerTag) {
+      ctx.save();
+      ctx.fillStyle = mixHex(s.paper, s.accent, .14);
+      roundShareRect(ctx, g.x - 6, line.y - 3, Math.min(g.width, line.width + 20), bodySize + 8, 6);
+      ctx.restore();
+    }
+    const lineColor = isSpeakerTag ? readable(s.accent, s.paper) : (isDirector && pageLines.length > 1 && i === pageLines.length - 1 ? punchInk : bodyInk);
+    drawShareLine(ctx, line, isSpeakerTag ? g.x + 4 : g.x, line.y, bodyS, isSpeakerTag ? SHARE_FONTS.hei : bodyFamily, bodySize, bodyAlign, g.width, lineColor);
     const lastChar = line.tokens?.at(-1)?.value || '';
     if (isDirector && i === pageLines.length - 1 && bodyAlign === 'left' && !/[”’」』》]$/.test(lastChar) && line.width + bodySize * .75 < g.width) {
       ctx.save();
@@ -2487,7 +2515,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
     const cy = pageLines.length ? pageLines.at(-1).y + bodySize * bodyLead + 14 : model.top + 8;
     drawCommentBlock(ctx, model.commentLines, g.x, cy, g.width, model.commentSize, family, bodyInk, readable(s.accent, s.paper), s.paper);
   }
-  const useG = ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
+  const useG = ['dialogue', 'vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
   const footerOffset = isMoonlit ? 60 : isBauhaus ? 58 : isEditorial ? 46 : isDirector ? (s.ratio === 'landscape' ? 32 : 42) : ['vogue','kinfolk','broadsheet'].includes(s.layout) ? 58 : ['brutalist','filmstrip','lookbook'].includes(s.layout) ? 54 : s.layout==='botanical' ? 66 : ['cat','butterfly'].includes(s.layout) ? 64 : ['landscape','cinnabar'].includes(s.layout) ? 64 : ['polaroid','ticket','auroraglass','archive','diary'].includes(s.layout) ? 54 : isStar ? 46 : ['chiikawa','christmas'].includes(s.layout) ? 48 : isBerlin ? 50 : 45;
   const footerY=height-footerOffset-model.footerExtra;
   const footerX = isDirector ? 56 : useG ? g.x : s.marginX;
