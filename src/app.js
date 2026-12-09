@@ -20,7 +20,7 @@ const fonts = {
   hei: '"Heiti SC", SimHei, "Microsoft YaHei", sans-serif',
   kai: '"Kaiti SC", KaiTi, STKaiti, serif',
 };
-const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'mode', 'appearancePolicy', 'method', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']);
+const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'readerStyle', 'mode', 'appearancePolicy', 'method', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']);
 export class Reader {
   constructor(host) {
     this.host = host; this.state = normalize(host.load());
@@ -407,6 +407,7 @@ export class Reader {
       this.attribute(node, 'data-fq-enabled', appearance ? '' : null);
       this.attribute(node, 'data-fq-reading', reading ? '' : null);
       this.attribute(node, 'data-fq-fusion', reading && !appearance ? '' : null);
+      this.attribute(node, 'data-fq-reader-style', s.readerStyle);
     }
     this.themeIsolation.sync(appearance);
     this.host.syncAppearance?.();
@@ -421,7 +422,9 @@ export class Reader {
       this.attribute(body, `data-fq-native-${key}`, !appearance && value > 0 ? '' : null);
     }
     for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']) {
-      const value = s[key] === 'auto' ? (s.mode === 'native' || s.mode === 'standard' || s.mode === 'illustrated' || key === 'chapter' || key === 'prompt' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide' : s[key];
+      let value = s[key];
+      if (value === 'auto' && appearance && s.readerStyle === 'jjwxc' && ['standard', 'light', 'immersive'].includes(s.mode)) value = key === 'chapter' ? 'show' : 'hide';
+      else if (value === 'auto') value = (s.mode === 'native' || s.mode === 'standard' || s.mode === 'illustrated' || key === 'chapter' || key === 'prompt' || (s.mode === 'light' && key === 'actions')) ? 'auto' : 'hide';
       this.attribute(body, `data-fq-${key}`, value);
     }
     if (s.mode !== 'immersive' || changed === 'mode') { this.compose(false); this.showReaderTools(false); this.reveal(false); }
@@ -754,8 +757,9 @@ export class Reader {
     setValue(this.controlNodes.get('prev'), 'disabled', prevDisabled); setValue(this.controlNodes.get('next'), 'disabled', nextDisabled);
     const reveal = this.controlNodes.get('reveal'), revealLabel = document.body.hasAttribute('data-fq-revealed') ? '继续沉浸' : '唤出顶栏';
     setValue(reveal, 'textContent', revealLabel); setValue(reveal, 'ariaLabel', revealLabel); setValue(reveal, 'title', revealLabel);
-    setValue(this.pagerBar, 'hidden', !!this.isGenerating); setValue(this.footerPage, 'hidden', true);
-    setValue(this.footerPage, 'textContent', label); setValue(this.pageLabel, 'textContent', label);
+    const jjwxc = this.state.readerStyle === 'jjwxc';
+    setValue(this.pagerBar, 'hidden', !!this.isGenerating); setValue(this.footerPage, 'hidden', !jjwxc);
+    setValue(this.footerPage, 'textContent', jjwxc && current != null ? `第 ${current} 章` : label); setValue(this.pageLabel, 'textContent', label);
     setValue(this.pageLabel, 'title', turning ? '当前已加载内容的估算页码' : label);
     const penLabel = this.isGenerating ? '停止生成' : '打开输入面板';
     setValue(this.penButton, 'ariaLabel', penLabel); setValue(this.penButton, 'title', penLabel);

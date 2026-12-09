@@ -23,7 +23,7 @@ export class ViewportPager {
     };
     this.fastSafe = (target, event) => target instanceof Element && !target.closest(interactive) && !hasCustomOrShadow(target, event) && window.getSelection()?.isCollapsed !== false && !document.body.matches('[data-fq-composing],[data-fq-tools]') && !document.getElementById('fq-directory-sheet')?.matches(':not([hidden])') && !document.getElementById('fq-share-dialog')?.open;
     this.safe = (target, event) => this.fastSafe(target, event) && !document.querySelector('.popup:not([hidden]):not([style*="display: none"])');
-    this.edge = event => { const rect = chat.getBoundingClientRect(), x = event.clientX - rect.left; return x < 24 ? -1 : x > rect.width - 24 ? 1 : 0; };
+    this.edge = event => { const rect = chat.getBoundingClientRect(), x = event.clientX - rect.left, jjwxc = document.body.dataset.fqReaderStyle === 'jjwxc', zone = jjwxc ? Math.min(140, Math.max(48, rect.width * .28)) : 24; return x < zone ? -1 : x > rect.width - zone ? 1 : 0; };
     // window 捕获早于酒馆 document 的键盘／手势处理，不依赖按钮是否可见。
     const stopSwipe = event => {
       if (!this.active() || !event.target.closest?.('#chat') || !this.safe(event.target, event)) return;

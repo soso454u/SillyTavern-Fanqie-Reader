@@ -11,6 +11,7 @@ export const PALETTES = {
   bamboo: ['竹青', '#edf2e7', '#e0e7db', '#f5f8ef', '#344235', '#687663', '#cdd8c6', '#526c43', '#e1e9d8'],
   blue: ['雾蓝', '#edf1f4', '#dfe5eb', '#f6f8fa', '#35414c', '#6a7681', '#cbd5df', '#526f8a', '#e1e7ee'],
   pink: ['淡粉', '#f8eef0', '#eddee2', '#fff7f8', '#4c3c42', '#826b74', '#e2cfd6', '#966174', '#f0e0e6'],
+  jjwxc: ['晋江绿', '#edf7ef', '#edf7ef', '#edf7ef', '#3f4b43', '#6b786e', '#d2dfd5', '#566e5c', '#e3f0e6'],
   night: ['夜墨', '#242523', '#1c1e1c', '#2b2d29', '#d2c7b5', '#aaa596', '#484b42', '#efaa85', '#33362f'],
 };
 export const ART_BACKGROUNDS = [
@@ -25,7 +26,7 @@ export const BACKGROUNDS = [
   ...BUILTIN_BACKGROUNDS, ['custom', '自定义上传'],
 ];
 export const DEFAULTS = Object.freeze({
-  version: VERSION, enabled: true, nativeUI: true, theme: 'auto', customColors: false, unified: true,
+  version: VERSION, enabled: true, nativeUI: true, readerStyle: 'fanqie', theme: 'auto', customColors: false, unified: true,
   colors: { paper: '#f6f0e3', ink: '#39372f', canvas: '#e9e3d7', panel: '#fbf7ef', accent: '#af452f', quote: '#af452f' },
   size: 18, leading: 1.95, paragraph: 0.9, letter: 0, gutter: 0, floorGap: 0,
   indent: 'none', align: 'left', width: 0, font: 'system', globalFont: false, customFont: '', fontSource: 'local', fontURL: '', fontAsset: '', separator: 'line',
@@ -37,7 +38,7 @@ export const DEFAULTS = Object.freeze({
   remember: true, themes: [], records: {}, annotations: {},
 });
 const ranges = { size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600], bgOpacity: [0, 1], mask: [0, 1], paperOpacity: [0, 1], panelOpacity: [0, 1] };
-const choices = { appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
+const choices = { appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
 // 融合与独立外观分别保存背景选择。
 export function backgroundKey(state) {
   return state.appearancePolicy === 'fusion' && state.mode !== 'native' ? 'fusionBackground' : 'background';
@@ -116,7 +117,8 @@ export function readable(ink, paper) {
   return contrast(adjusted, paper) >= 4.5 ? adjusted : pole;
 }
 export function resolveColors(state, dark) {
-  const p = PALETTES[state.theme === 'auto' ? dark ? 'night' : 'apricot' : state.theme];
+  const autoTheme = dark ? 'night' : state.readerStyle === 'jjwxc' ? 'jjwxc' : 'apricot';
+  const p = PALETTES[state.theme === 'auto' ? autoTheme : state.theme];
   const colors = Object.fromEntries(['paper', 'canvas', 'panel', 'ink', 'muted', 'line', 'accent', 'soft'].map((k, i) => [k, p[i + 1]]));
   colors.quote = colors.accent;
   if (state.customColors) {

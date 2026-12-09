@@ -64,6 +64,17 @@ test('两种接管方式分别记忆背景和图片，升级保留旧配置', ()
 });
 
 
+test('晋江阅读风格可选，旧配置仍默认番茄并使用对应自动配色', () => {
+  assert.equal(normalize().readerStyle, 'fanqie');
+  assert.equal(normalize({ readerStyle: 'invalid' }).readerStyle, 'fanqie');
+  const jjwxc = normalize({ readerStyle: 'jjwxc' });
+  assert.equal(jjwxc.readerStyle, 'jjwxc');
+  assert.equal(resolveColors(jjwxc, false).accent, '#566e5c');
+  assert.equal(resolveColors(jjwxc, true).accent, '#efaa85');
+  assert.equal(resolveColors(normalize(), false).accent, '#af452f');
+  assert.equal(themeSnapshot(jjwxc).readerStyle, 'jjwxc');
+});
+
 function mockElement(attributes = {}) {
   const attrs = new Map(Object.entries(attributes));
   return {

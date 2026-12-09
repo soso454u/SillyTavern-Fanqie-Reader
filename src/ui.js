@@ -9,7 +9,8 @@ import { assetURL } from './assets.js';
 const options = text => text.split('|').map(s => s.split(':'));
 const schema = {
   theme: [
-    ['theme', '主题', [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
+    ['readerStyle', '阅读风格', options('fanqie:番茄阅读|jjwxc:晋江文学城')],
+    ['theme', '主题',  [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
     ['nativeUI', '同步手机顶部颜色（全覆盖）', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
     ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
     ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],
@@ -56,13 +57,14 @@ export function element(tag, props = {}, children = []) {
 }
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
-  theme: [['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
+  theme: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
   typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation'], ['阅读记忆', 'remember']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
 const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
+const readerStyleNotes = { fanqie: '暖纸 · 连续书页', jjwxc: '晋江绿 · 清爽章节' };
 const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'modelIcon', 'prompt'];
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
@@ -84,13 +86,14 @@ export function buildPanel(signal, onAction, onSetting) {
   }
   panel.append(tabs, ...Object.values(panes));
   for (const entries of Object.values(schema)) for (const [key, title, kind, unit = ''] of entries) {
-    const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['theme', 'mode', 'method', 'animation', 'indent', 'align'].includes(key);
+    const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['readerStyle', 'theme', 'mode', 'method', 'animation', 'indent', 'align'].includes(key);
     const label = element(isChoice ? 'div' : 'label', { ...(isChoice ? { id: `${id}-label` } : { for: id }), text: title });
     let control;
     if (isChoice) {
       control = element('div', { id, class: `fq-choices fq-choices-${key}`, role: 'radiogroup', 'aria-labelledby': `${id}-label` }, kind.map(([value, text]) => {
         const choice = element('button', { type: 'button', role: 'radio', 'aria-checked': 'false', tabindex: '-1', 'data-choice': key, 'data-value': value }, [element('span', { text: inlineChoice && value === 'auto' ? '自动' : text })]);
         if (key === 'mode') choice.append(element('small', { text: modeNotes[value] }));
+        if (key === 'readerStyle') choice.append(element('small', { text: readerStyleNotes[value] }));
         if (key === 'theme') choice.prepend(element('span', { class: `fq-swatch${value === 'auto' ? ' fq-swatch-auto' : ''}`, ...(PALETTES[value] ? { style: `--fq-swatch:${PALETTES[value][1]}` } : {}), 'aria-hidden': 'true' }));
         return choice;
       }));
