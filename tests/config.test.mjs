@@ -9,6 +9,22 @@ import { NativeThemeIsolation, NativeUIColorBridge } from '../src/native-ui.js';
 import { resolveTapZone } from '../src/ergonomics.js';
 import { computeBookStats } from '../src/stats-card.js';
 import { normalize, normalizeRecord, mergeRecords, mergeMarks, resolveColors, contrast, themeSnapshot, effectiveBackground, effectiveImage } from '../src/config.js';
+import { normalizeShare, shareSnapshot } from '../src/share-settings.js';
+
+test('装饰位置按白名单保存并限制在画布百分比范围内', () => {
+  const state = normalizeShare({
+    decorations: 'waxseal,paperclip,unknown',
+    decorPositions: {
+      waxseal: { x: 120, y: -5 },
+      paperclip: { x: 25.5, y: 75.25 },
+      postmark: { x: '30', y: 40 },
+      unknown: { x: 10, y: 10 },
+    },
+  });
+  assert.equal(state.decorations, 'waxseal,paperclip');
+  assert.deepEqual(state.decorPositions, { waxseal: { x: 100, y: 0 }, paperclip: { x: 25.5, y: 75.25 } });
+  assert.deepEqual(shareSnapshot(state).decorPositions, state.decorPositions);
+});
 
 test('导入配置只接受已知字段、有效颜色及有限范围，拒绝原型污染', () => {
   const state = normalize(JSON.parse('{"size":900,"leading":0,"theme":"bad","method":"pages","enabled":"false","colors":{"ink":"url(x)"},"records":{"__proto__":{"id":2,"ratio":999,"bookmarks":[2,2,-1,"3"]}}}'));

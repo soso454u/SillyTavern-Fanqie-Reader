@@ -527,9 +527,10 @@ body #send_textarea:placeholder-shown {
 }
 
 body #send_textarea::placeholder {
-  color: var(--fq-muted);
+  color: var(--fq-muted) !important;
   text-align: left;
-  opacity: 1;
+  opacity: .75 !important;
+  text-shadow: none !important;
 }
 
 /* 发送使用干净的实色圆按钮；执行操作仍用浅底，显隐沿用原生逻辑。 */

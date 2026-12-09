@@ -136,7 +136,7 @@ export const SHARE_DEFAULTS = Object.freeze({
   font: 'song', fontAsset: '', size: 30, letter: 0, leading: 1.85, paragraph: .75, indent: 2, marginX: 70, marginY: 64, align: 'justify',
   ratio: 'long', quality: 1, lineStyle: 'original', showTitle: true, showChapter: true, showCharName: true, showUserName: true,
   showCharAvatar: false, showUserAvatar: false, showTime: false, showPage: true, showCredit: true, title: '', signature: '',
-  comment: '', moodTag: '', decorations: '', decorOpacity: .85, stickerLayers: [],
+  comment: '', moodTag: '', decorations: '', decorOpacity: .85, decorPositions: {}, stickerLayers: [],
   bodyPrivacy: false, maskStyle: 'blur', maskColorMode: 'theme', maskColor: '#707769', maskRadius: 5, maskBlur: 7, maskWidth: 3.5,
 });
 const shareBackgroundKeys = ['posX', 'posY', 'bgOpacity', 'fade', 'blur', 'overlayOpacity', 'overlay'];
@@ -153,7 +153,7 @@ const libraryImagePattern = /^(img-[\w-]+|custom|native:\/[^\s]{1,2048})$/;
 const validShareBackground = value => value === 'none' || shareBackgroundAssets.has(value) || libraryImagePattern.test(value);
 const validSharePhoto = value => value === 'auto' || validShareBackground(value) || /^share-[a-z]+$/.test(value);
 export function normalizeShare(input = {}) {
-  const out = { ...SHARE_DEFAULTS, stickerLayers: [] };
+  const out = { ...SHARE_DEFAULTS, decorPositions: {}, stickerLayers: [] };
   const rawLayout = typeof input?.layout === 'string' && Object.hasOwn(SHARE_LAYOUT_ALIASES, input.layout) ? SHARE_LAYOUT_ALIASES[input.layout] : input?.layout;
   for (const key of Object.keys(out)) {
     const value = key === 'layout' ? rawLayout : input?.[key];
@@ -170,6 +170,11 @@ export function normalizeShare(input = {}) {
     else if (key === 'decorations' && typeof value === 'string') {
       const valid = [...new Set(value.split(',').map(v => v.trim()).filter(v => Object.hasOwn(SHARE_DECORATIONS, v)))];
       out[key] = valid.join(',');
+    } else if (key === 'decorPositions' && value && typeof value === 'object' && !Array.isArray(value)) {
+      out.decorPositions = Object.fromEntries(Object.entries(value)
+        .filter(([key, point]) => Object.hasOwn(SHARE_DECORATIONS, key) && point && typeof point === 'object' && Number.isFinite(point.x) && Number.isFinite(point.y))
+        .slice(0, Object.keys(SHARE_DECORATIONS).length)
+        .map(([key, point]) => [key, { x: clampNum(point.x, 0, 100, 50), y: clampNum(point.y, 0, 100, 50) }]));
     } else if (key === 'stickerLayers' && Array.isArray(value)) {
       out.stickerLayers = value.slice(0, 4).filter(item => item && typeof item === 'object' && typeof item.asset === 'string' && /^(img-[\w-]+|custom|sticker:[\w-]+)$/.test(item.asset)).map(item => ({
         asset: item.asset,

@@ -293,7 +293,7 @@ body[data-fq-reading][data-fq-mode="immersive"] #chat :is(.swipe_left, .swipe_ri
 #fq-reader-panel .fq-choices-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; gap: 6px; border-radius: 0; background: transparent; }
 #fq-reader-panel .fq-choices-mode > button { min-height: 62px; padding: 8px 5px; border: 1px solid color-mix(in srgb, var(--fq-line) 60%, transparent); border-radius: 12px; background: transparent; }
 #fq-reader-panel .fq-choices-mode > button[aria-checked="true"] { border-color: color-mix(in srgb, var(--fq-ui-accent) 65%, var(--fq-line)); background: var(--fq-soft); }
-#fq-reader-panel .fq-choices-mode small { display: block; margin-top: 5px; color: var(--fq-muted); font-size: 10px; line-height: 1.6; font-weight: 400; text-wrap: balance; }
+#fq-reader-panel .fq-choices > button small { display: block; margin-top: 5px; color: var(--fq-muted) !important; font-size: 10px; line-height: 1.6; font-weight: 400; text-wrap: balance; }
 @media (max-width: 480px) {
   #fq-reader-panel .fq-choices-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1456,6 +1456,11 @@ html[data-fq-enabled] body[data-fq-enabled] #send_textarea {
   background: transparent !important;
   border-color: var(--fq-line) !important;
 }
+html[data-fq-enabled] body[data-fq-enabled] #send_textarea::placeholder {
+  color: var(--fq-muted) !important;
+  opacity: .75 !important;
+  text-shadow: none !important;
+}
 
 /* 原生外观模式：仅提供插件自己的面板与用户选择的普通正文排版，不改宿主颜色、背景或消息布局。 */
 :root[data-fq-active]:not([data-fq-enabled]) {
@@ -1544,6 +1549,22 @@ html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block :is(.standoutHe
 }
 html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block .menu_button {
   background-image: none !important;
+  filter: none !important;
+}
+/* 扩展详情是独立原生弹窗，名称、链接和顶部按钮需单独覆盖宿主白字。 */
+html[data-fq-enabled] body[data-fq-enabled] .dialogue_popup:not(.transparent_dialogue_popup) .extensions_info :is(h3, h4, a, .extension_block, .extension_icon, .extension_name, .extension_author, .extension_version, .extension_modules, .extension_enabled, .extension_disabled, .extension_missing, .extensions_toolbar, .third_party_extension_toolbar) {
+  color: var(--fq-ui-ink) !important;
+  text-shadow: none !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] .dialogue_popup:not(.transparent_dialogue_popup) .extensions_info :is(.extension_author, .extension_version, .extension_modules) {
+  color: var(--fq-muted) !important;
+}
+html[data-fq-enabled] body[data-fq-enabled] .dialogue_popup:not(.transparent_dialogue_popup) .extensions_info :is(.menu_button, button) {
+  color: var(--fq-ui-ink) !important;
+  background-color: var(--fq-panel) !important;
+  background-image: none !important;
+  border-color: var(--fq-line) !important;
+  text-shadow: none !important;
   filter: none !important;
 }
 

@@ -9,7 +9,7 @@ import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './ass
 import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_BUILTIN_STICKERS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, shareBackgroundDefaults, shareBackgroundValues, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
-import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale } from './share.js';
+import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale, shareDecorationAnchor } from './share.js';
 
 export function openShareEditor(annotations, useSelection = false, { selection = annotations.selectionRange() } = {}) {
   const reader = annotations.reader, selected = selection ? { ...selection } : null;
@@ -32,7 +32,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     backgroundPending = true;
     sync(); schedule();
   }
-  let people = sharePeople(context, messages), page = 0, model, timer, job = 0, closed = false, busy = false, outputURL;
+  let people = sharePeople(context, messages), page = 0, model, timer, job = 0, closed = false, busy = false, outputURL, draggingCanvasItem = null;
   const privateKey = reader.chatKey ? `${shareStorageKey}:people:${reader.chatKey}` : '';
   let keepPeople = false, suppressed = [];
   const cleanPerson = p => ({ anonIndex: Number.isSafeInteger(p.anonIndex)&&p.anonIndex>=0 ? p.anonIndex : Math.max(-1,...people.map((person,i)=>person.anonIndex??i))+1, id: String(p.id || crypto.randomUUID()).slice(0,160), original: String(p.original || '').slice(0,100), aliases: String(p.aliases || '').slice(0,1500), custom: String(p.custom || '').slice(0,100), hiddenWord: String(p.hiddenWord || '某位人物').slice(0,100), ...safeSharePolicies([p])[0] });
@@ -227,7 +227,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   field(typeAdvanced,'align','对齐方式','select',[['left','左对齐'],['center','居中'],['justify','两端对齐']]);
 
   // 元素：分类装饰元素与自定义透明贴图
-  const decorGroup = group(panels.elements, '装饰元素', '点选即可叠加在任意版式边缘，不遮挡阅读正文。');
+  const decorGroup = group(panels.elements, '装饰元素', '点选即可叠加；添加后可在右侧预览画布直接拖动，多页共用相对位置。');
   const decorHost = make('div', { class: 'fq-share-decor-groups' });
   const getDecorSet = () => new Set(String(settings.decorations || '').split(',').map(v => v.trim()).filter(Boolean));
   const decorButtons = [];
@@ -249,7 +249,10 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   }
   decorGroup.append(decorHost);
   field(decorGroup, 'decorOpacity', '元素浓度', 'range', { min: .15, max: 1, step: .05 });
-  decorGroup.append(make('div', { class: 'fq-share-actions' }, [btn('清空元素', () => { settings.decorations = ''; settings = normalizeShare(settings); sync(); schedule(); })]));
+  decorGroup.append(make('div', { class: 'fq-share-actions' }, [
+    btn('重置位置', () => { settings.decorPositions = {}; settings = normalizeShare(settings); sync(); schedule(); }),
+    btn('清空元素', () => { settings.decorations = ''; settings = normalizeShare(settings); sync(); schedule(); }),
+  ]));
 
   const stickerGroup = group(panels.elements, '贴纸与透明贴图', '可选内置贴纸或上传透明底 PNG / WebP（最多叠放 4 张），添加后可直接在右侧预览画布上拖拽摆放。');
   let activeSticker = 0;
@@ -460,6 +463,9 @@ export function openShareEditor(annotations, useSelection = false, { selection =
         }
       }
     }
+    const hasDraggable = layers.length > 0 || getDecorSet().size > 0;
+    canvas.style.cursor = draggingCanvasItem ? 'grabbing' : hasDraggable ? 'grab' : '';
+    canvas.style.touchAction = hasDraggable ? 'pinch-zoom' : '';
     fontSelect.disabled=settings.font!=='uploaded';fontSelect.closest('label').hidden=settings.font!=='uploaded';
     controls.get('signature').closest('label').hidden=!settings.showCredit;
     for(const button of dialog.querySelectorAll('[data-segment-key]'))button.setAttribute('aria-checked',String(String(settings[button.dataset.segmentKey])===button.dataset.segmentValue));
@@ -722,44 +728,59 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const pending of faces.values())pending.then(resource=>resource.dispose()).catch(()=>{});faces.clear();
     reader.abort?.signal.removeEventListener('abort',cleanup);annotations.signal.removeEventListener('abort',cleanup);if(annotations.closeShare===cleanup)annotations.closeShare=null;annotations.dialog=null;
   };
-  // 支持直接在预览画布上拖拽当前选中的贴纸图层。
-  let draggingSticker = null;
+  // 贴纸与装饰共用画布拖拽；装饰未移动过时继续使用原版式锚点。
   listen(canvas, 'pointerdown', event => {
-    const layers = settings.stickerLayers;
-    if (!model || !layers?.length) return;
+    if (!model) return;
+    const layers = settings.stickerLayers || [];
+    const decorations = String(model.s.decorations || '').split(',').filter(key => Object.hasOwn(SHARE_DECORATIONS, key));
+    if (!layers.length && !decorations.length) return;
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const px = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
-    const py = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
-    let hit = -1, bestDist = 18;
+    const px = ((event.clientX - rect.left) / rect.width) * 800;
+    const py = ((event.clientY - rect.top) / rect.height) * model.height;
+    let hit = null, bestDist = Infinity;
+    for (const key of decorations) {
+      const saved = settings.decorPositions?.[key];
+      const anchor = saved ? { x: saved.x * 8, y: (saved.y / 100) * model.height } : shareDecorationAnchor(key, model);
+      const distance = Math.hypot(anchor.x - px, anchor.y - py);
+      if (distance < 64 && distance < bestDist) { bestDist = distance; hit = { type: 'decoration', key }; }
+    }
     layers.forEach((layer, idx) => {
-      const d = Math.hypot(layer.x - px, layer.y - py);
-      if (d < bestDist) { bestDist = d; hit = idx; }
+      const distance = Math.hypot(layer.x * 8 - px, (layer.y / 100) * model.height - py);
+      const radius = Math.max(40, Math.min(110, layer.size * 4.8));
+      if (distance < radius && distance < bestDist) { bestDist = distance; hit = { type: 'sticker', idx }; }
     });
-    if (hit >= 0) activeSticker = hit;
-    draggingSticker = { pointerId: event.pointerId, idx: activeSticker };
+    if (!hit) return;
+    if (hit.type === 'sticker') activeSticker = hit.idx;
+    draggingCanvasItem = { pointerId: event.pointerId, ...hit };
     canvas.setPointerCapture?.(event.pointerId);
     canvas.style.cursor = 'grabbing';
     event.preventDefault();
   });
   listen(canvas, 'pointermove', event => {
-    if (!draggingSticker || event.pointerId !== draggingSticker.pointerId || !model) return;
-    const layer = settings.stickerLayers?.[draggingSticker.idx];
-    if (!layer) return;
+    if (!draggingCanvasItem || event.pointerId !== draggingCanvasItem.pointerId || !model) return;
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    layer.x = Math.round(Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)));
-    layer.y = Math.round(Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100)));
-    if (model.s?.stickerLayers?.[draggingSticker.idx]) {
-      model.s.stickerLayers[draggingSticker.idx].x = layer.x;
-      model.s.stickerLayers[draggingSticker.idx].y = layer.y;
+    const x = Math.round(Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)));
+    const y = Math.round(Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100)));
+    if (draggingCanvasItem.type === 'sticker') {
+      const layer = settings.stickerLayers?.[draggingCanvasItem.idx];
+      if (!layer) return;
+      layer.x = x; layer.y = y;
+      if (model.s?.stickerLayers?.[draggingCanvasItem.idx]) {
+        model.s.stickerLayers[draggingCanvasItem.idx].x = x;
+        model.s.stickerLayers[draggingCanvasItem.idx].y = y;
+      }
+    } else {
+      const key = draggingCanvasItem.key;
+      settings.decorPositions = { ...settings.decorPositions, [key]: { x, y } };
+      model.s.decorPositions = { ...model.s.decorPositions, [key]: { x, y } };
     }
     draw();
   });
   const stopDrag = event => {
-    if (!draggingSticker || event.pointerId !== draggingSticker.pointerId) return;
-    draggingSticker = null;
-    canvas.style.cursor = settings.stickerLayers?.length ? 'grab' : '';
+    if (!draggingCanvasItem || event.pointerId !== draggingCanvasItem.pointerId) return;
+    draggingCanvasItem = null;
     settings = normalizeShare(settings);
     persist(); sync();
   };

@@ -2158,6 +2158,38 @@ function drawCardFrameOverlay(ctx, s, height) {
   }
   ctx.restore();
 }
+export function shareDecorationAnchor(key, model) {
+  const { s, g, height } = model;
+  const footerLift = Number(model.footerExtra) || 0;
+  if (SHARE_IMAGE_DECORATIONS[key]) {
+    const [side, y] = SHARE_IMAGE_DECORATIONS[key];
+    const left = side === 'left';
+    const margin = Math.min(s.marginX, left ? g.x : shareWidth - g.x - g.width);
+    return { x: left ? margin / 2 : shareWidth - margin / 2, y: height * y };
+  }
+  const postmarkX = Math.min(718, Math.max(648, shareWidth - g.x - 16));
+  const musicWidth = Math.min(260, g.width * .56);
+  const anchors = {
+    dappledlight: [400, 80], filmleak: [740, 60], coffeering: [718, height - 102],
+    cropmarks: [20, 20], viewfinder: [40, 38], tape: [56, 42], paperclip: [716, 36],
+    bookmarkhole: [400, 24], foldedcorner: [779, height - 21], ribbon: [730, 56], giantquote: [48, 48],
+    postmark: [postmarkX, Math.max(96, model.top - 58)], exlibris: [680, Math.max(82, s.marginY + 34)],
+    approved: [Math.max(108, g.x + 54), height - 118],
+    cinnabarseal: [shareWidth - Math.max(76, g.x) - (String(s.decorations || '').split(',').includes('waxseal') ? 96 : 36), height - footerLift - 122],
+    waxseal: [shareWidth - Math.max(76, g.x) - 18, height - footerLift - 116],
+    musicbar: [g.x + musicWidth * .38, height - footerLift - 98], barcode: [Math.max(46, g.x) + 35, height - 82],
+    sparkles: [38, 92], golddust: [67, 71],
+  };
+  const [x, y] = anchors[key] || [shareWidth / 2, height / 2];
+  return { x, y };
+}
+function saveShareDecoration(ctx, key, model) {
+  ctx.save();
+  const point = model.s.decorPositions?.[key];
+  if (!point) return;
+  const anchor = shareDecorationAnchor(key, model);
+  ctx.translate((point.x / 100) * shareWidth - anchor.x, (point.y / 100) * model.height - anchor.y);
+}
 function drawShareDecorations(ctx, model, images) {
   const { s, g, height } = model;
   const list = String(s.decorations || '').split(',').map(v => v.trim()).filter(Boolean);
@@ -2178,11 +2210,13 @@ function drawShareDecorations(ctx, model, images) {
     const left = side === 'left';
     const margin = Math.min(s.marginX, left ? g.x : shareWidth - g.x - g.width);
     const size = Math.max(0, Math.min(100, margin - 10));
+    saveShareDecoration(ctx, key, model);
     if (size > 0) drawStickerFit(ctx, image, left ? margin / 2 : shareWidth - margin / 2, height * y, size, 108);
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
   if (set.has('dappledlight')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'dappledlight', model);
     ctx.translate(400, 0); ctx.rotate(-.32);
     for (let i = -3; i <= 4; i++) {
       const grad = ctx.createLinearGradient(i * 115, 0, i * 115 + 56, 0);
@@ -2194,7 +2228,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('filmleak')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'filmleak', model);
     const rg = ctx.createRadialGradient(780, 40, 12, 780, 40, 320);
     rg.addColorStop(0, `rgba(245,148,72,${.28 * alpha})`);
     rg.addColorStop(.55, `rgba(224,96,68,${.11 * alpha})`);
@@ -2203,7 +2237,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('coffeering')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'coffeering', model);
     ctx.translate(718, height - 102);
     ctx.strokeStyle = mixHex(accent, '#6e472b', .55);
     ctx.globalAlpha = .16 * alpha; ctx.lineWidth = 5;
@@ -2213,7 +2247,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('cropmarks')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'cropmarks', model);
     ctx.strokeStyle = ink; ctx.globalAlpha = .34 * alpha; ctx.lineWidth = 1;
     for (const [mx, my] of [[20, 20], [780, 20], [20, height - 20], [780, height - 20]]) {
       ctx.beginPath(); ctx.moveTo(mx - 8, my); ctx.lineTo(mx + 8, my); ctx.moveTo(mx, my - 8); ctx.lineTo(mx, my + 8); ctx.stroke();
@@ -2221,7 +2255,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('viewfinder')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'viewfinder', model);
     ctx.strokeStyle = ink; ctx.globalAlpha = .42 * alpha; ctx.lineWidth = 1.6;
     const inset = 24, len = 18;
     for (const [cx, cy, dx, dy] of [[inset, inset, 1, 1], [800 - inset, inset, -1, 1], [inset, height - inset, 1, -1], [800 - inset, height - inset, -1, -1]]) {
@@ -2234,11 +2268,13 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('tape')) {
+    saveShareDecoration(ctx, 'tape', model);
     drawWashiTape(ctx, 56, 42, 92, 20, -.46, accent, .36 * alpha);
     drawWashiTape(ctx, 742, height - 44, 88, 19, -.42, accent, .34 * alpha);
+    ctx.restore();
   }
   if (set.has('paperclip')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'paperclip', model);
     ctx.translate(716, 14); ctx.rotate(.08);
     ctx.strokeStyle = dark ? '#d4d8dd' : '#585c62';
     ctx.globalAlpha = .78 * alpha; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
@@ -2251,7 +2287,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('bookmarkhole')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'bookmarkhole', model);
     const hx = 400, hy = 24;
     ctx.fillStyle = dark ? '#2d2b28' : '#e8e2d4';
     ctx.beginPath(); ctx.arc(hx, hy, 7.5, 0, Math.PI * 2); ctx.fill();
@@ -2265,7 +2301,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('foldedcorner')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'foldedcorner', model);
     const s0 = 42, rx = 800, ry = height;
     ctx.fillStyle = mixHex(s.paper, ink, dark ? .18 : .1); ctx.globalAlpha = .9;
     ctx.beginPath(); ctx.moveTo(rx - s0, ry); ctx.lineTo(rx, ry - s0); ctx.lineTo(rx, ry); ctx.closePath(); ctx.fill();
@@ -2276,11 +2312,13 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('ribbon')) {
+    saveShareDecoration(ctx, 'ribbon', model);
     drawRibbonBow(ctx, 730, 56, 1.15, accent, .86 * alpha);
     drawStar4(ctx, 704, 48, 4.2, accent, .65 * alpha);
+    ctx.restore();
   }
   if (set.has('giantquote')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'giantquote', model);
     ctx.fillStyle = accent; ctx.globalAlpha = .14 * alpha;
     ctx.font = '700 88px Georgia, "Times New Roman", serif';
     ctx.fillText('“', 36, 36);
@@ -2289,7 +2327,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('postmark')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'postmark', model);
     const px = Math.min(718, Math.max(648, 800 - g.x - 16)), py = Math.max(96, model.top - 58);
     ctx.translate(px, py); ctx.rotate(-.22);
     ctx.strokeStyle = accent; ctx.fillStyle = accent; ctx.globalAlpha = .55 * alpha; ctx.lineWidth = 1.4;
@@ -2311,7 +2349,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('exlibris')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'exlibris', model);
     ctx.translate(680, Math.max(82, s.marginY + 34)); ctx.rotate(.08);
     ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.globalAlpha = .42 * alpha; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.ellipse(0, 0, 44, 24, 0, 0, Math.PI * 2); ctx.stroke();
@@ -2324,7 +2362,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('approved')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'approved', model);
     ctx.translate(Math.max(108, g.x + 54), height - 118); ctx.rotate(-.16);
     ctx.strokeStyle = accent; ctx.fillStyle = accent; ctx.globalAlpha = .58 * alpha;
     ctx.lineWidth = 2; strokeRoundRect(ctx, -46, -18, 92, 36, 4);
@@ -2336,13 +2374,13 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('cinnabarseal')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'cinnabarseal', model);
     ctx.globalAlpha = alpha;
     drawCinnabarSeal(ctx, 800 - Math.max(76, g.x) - (set.has('waxseal') ? 96 : 36), height - footerLift - 122, 36, mixHex(accent, '#b03a2e', .5));
     ctx.restore();
   }
   if (set.has('waxseal')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'waxseal', model);
     const sx = 800 - Math.max(76, g.x) - 18, sy = height - footerLift - 116;
     ctx.translate(sx, sy);
     ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
@@ -2362,7 +2400,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('musicbar')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'musicbar', model);
     // 放在页脚分割线上方的预留区，不压页脚横线。
     const my = height - footerLift - 98, mx0 = g.x, mw = Math.min(260, g.width * .56);
     ctx.strokeStyle = ink; ctx.fillStyle = accent; ctx.globalAlpha = .25 * alpha; ctx.lineWidth = 1.6;
@@ -2375,7 +2413,7 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('barcode')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'barcode', model);
     const bx = Math.max(46, g.x), by = height - 92;
     ctx.fillStyle = ink; ctx.globalAlpha = .58 * alpha;
     const widths = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1];
@@ -2388,12 +2426,14 @@ function drawShareDecorations(ctx, model, images) {
     ctx.restore();
   }
   if (set.has('sparkles')) {
+    saveShareDecoration(ctx, 'sparkles', model);
     for (const [sx, sy, sr] of [[38, 92, 6.5], [762, 128, 7.5], [44, height - 134, 5.5], [754, height - 148, 6]]) {
       drawStar4(ctx, sx, sy, sr, accent, .68 * alpha);
     }
+    ctx.restore();
   }
   if (set.has('golddust')) {
-    ctx.save();
+    saveShareDecoration(ctx, 'golddust', model);
     ctx.fillStyle = '#d9b566';
     for (let i = 0; i < 24; i++) {
       const gx = (i * 193 + 37) % 740 + 30, gy = (i * 251 + 41) % (height - 60) + 30;
