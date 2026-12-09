@@ -2154,7 +2154,81 @@ body[data-fq-active][data-fq-drop-cap] #chat > .mes .mes_text > p:first-of-type:
   font: inherit;
 }
 .fq-ebook-checks { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
-.fq-ebook-check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 11.5px; }
+.fq-ebook-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 11.5px;
+  transition: background .15s ease, border-color .15s ease;
+}
+.fq-ebook-check:has(input[type="checkbox"]:checked) {
+  background: color-mix(in srgb, var(--fq-ui-accent) 10%, var(--fq-panel));
+  border-color: color-mix(in srgb, var(--fq-ui-accent) 38%, var(--fq-line));
+}
+.fq-ebook-check input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-content: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--fq-muted) 72%, var(--fq-line));
+  border-radius: 5px;
+  background: var(--fq-panel);
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.fq-ebook-check input[type="checkbox"]::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border: solid #fff;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg) translate(1px, -1px);
+  opacity: 0;
+}
+.fq-ebook-check input[type="checkbox"]:checked {
+  background: var(--fq-ui-accent);
+  border-color: var(--fq-ui-accent);
+}
+.fq-ebook-check input[type="checkbox"]:checked::after { opacity: 1; }
+.fq-ebook-check input[type="checkbox"]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--fq-ui-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+.fq-ebook-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 2px 35px;
+  font-size: 11px;
+}
+.fq-ebook-filter-field > span,
+.fq-ebook-filter-field small { color: var(--fq-muted); }
+.fq-ebook-filter-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--fq-line) 75%, transparent);
+  border-radius: 8px;
+  background: var(--fq-panel);
+  color: var(--fq-ui-ink);
+  font: inherit;
+}
+.fq-ebook-filter-field input:focus {
+  outline: none;
+  border-color: var(--fq-ui-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fq-ui-accent) 12%, transparent);
+}
+.fq-ebook-filter-field input:disabled { opacity: .5; cursor: not-allowed; }
+.fq-ebook-filter-field small { font-size: 10px; line-height: 1.45; }
 .fq-ebook-foot {
   display: flex;
   justify-content: flex-end;

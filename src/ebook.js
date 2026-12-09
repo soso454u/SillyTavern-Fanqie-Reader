@@ -28,7 +28,46 @@ function escapeHtml(text) {
     .replace(/'/g, '&#39;');
 }
 
-function cleanMessageText(raw, { cleanOOC = true } = {}) {
+function normalizeExcludeTags(value) {
+  return [...new Set(String(value ?? '')
+    .split(/[,\s，、;；]+/)
+    .map(tag => tag.trim().replace(/^<\/?/, '').replace(/\/?>$/, '').toLowerCase())
+    .filter(tag => /^[\p{L}][\p{L}\p{N}:_-]*$/u.test(tag)))];
+}
+
+function stripCustomExcludedTags(text, tags = []) {
+  for (const rawTag of tags) {
+    const tag = String(rawTag ?? '').trim();
+    if (!/^[\p{L}][\p{L}\p{N}:_-]*$/u.test(tag)) continue;
+    const matcher = new RegExp('<\\/?' + tag + '(?=[\\s/>])[^>]*>', 'gi');
+    const ranges = [];
+    let depth = 0;
+    let start = -1;
+    let match;
+    while ((match = matcher.exec(text))) {
+      const token = match[0];
+      if (/^<\//.test(token)) {
+        if (depth > 0) {
+          depth--;
+          if (depth === 0) ranges.push([start, matcher.lastIndex]);
+        }
+      } else if (/\/\s*>$/.test(token)) {
+        if (depth === 0) ranges.push([match.index, matcher.lastIndex]);
+      } else {
+        if (depth === 0) start = match.index;
+        depth++;
+      }
+    }
+    for (let i = ranges.length - 1; i >= 0; i--) {
+      const [from, to] = ranges[i];
+      text = text.slice(0, from) + text.slice(to);
+    }
+    text = text.replace(new RegExp('<\\/?' + tag + '(?=[\\s/>])[^>]*>', 'gi'), '');
+  }
+  return text;
+}
+
+function cleanMessageText(raw, { cleanOOC = true, excludeTags = [] } = {}) {
   let text = String(raw ?? '').replace(/\r\n?/g, '\n');
   if (cleanOOC) {
     text = text
@@ -36,6 +75,7 @@ function cleanMessageText(raw, { cleanOOC = true } = {}) {
       .replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, '')
       .replace(/```[\s\S]*?```/g, '')
       .replace(/^\s*(?:\(?\s*OOC\s*[:：]|（\s*OOC\s*[:：]|\[OOC\b)[^\n]*$/gim, '');
+    text = stripCustomExcludedTags(text, excludeTags);
   }
   return text
     .replace(/<br\s*\/?>/gi, '\n')
@@ -44,7 +84,6 @@ function cleanMessageText(raw, { cleanOOC = true } = {}) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
-
 function chapterHeading(index, meta, fallbackName, useCustomTitles) {
   const custom = useCustomTitles ? meta?.[String(index)] : null;
   if (custom?.title) return custom.tag ? `[${custom.tag}] ${custom.title}` : custom.title;
@@ -59,11 +98,11 @@ function applyPrivacyText(text, people) {
 
 function collectBookChapters(messages, options, privacyPeople) {
   const chapters = [];
-  const { cleanOOC, useCustomTitles, titles, privacy } = options;
+  const { cleanOOC, useCustomTitles, titles, privacy, excludeTags } = options;
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
     if (!msg || msg.is_system) continue;
-    let body = cleanMessageText(msg.mes ?? msg.text ?? '', { cleanOOC });
+    let body = cleanMessageText(msg.mes ?? msg.text ?? '', { cleanOOC, excludeTags });
     if (!body) continue;
     let speaker = String(msg.name ?? (msg.is_user ? '我' : '角色'));
     let heading = chapterHeading(i, titles, speaker, useCustomTitles);
@@ -321,6 +360,14 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
     el('option', { value: 'txt', textContent: '纯文本 TXT（轻量通用）' }),
   );
   const cleanOOC = el('input', { type: 'checkbox', checked: true });
+  const excludeTagsInput = el('input', {
+    className: 'fq-ebook-filter-input',
+    type: 'text',
+    value: '',
+    placeholder: '例如：analysis, reasoning, status',
+    disabled: false,
+  });
+  cleanOOC.addEventListener('change', () => { excludeTagsInput.disabled = !cleanOOC.checked; });
   const useCustomTitles = el('input', { type: 'checkbox', checked: true });
   const includeNotes = el('input', { type: 'checkbox', checked: annotations.length > 0 });
   const applyPrivacy = el('input', { type: 'checkbox', checked: Boolean(shareSettings?.privacy?.enabled) });
@@ -336,6 +383,7 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
         : null;
       const options = {
         cleanOOC: cleanOOC.checked,
+        excludeTags: normalizeExcludeTags(excludeTagsInput.value),
         useCustomTitles: useCustomTitles.checked,
         includeNotes: includeNotes.checked,
         privacy: applyPrivacy.checked,
@@ -369,6 +417,11 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
       el('label', { className: 'fq-ebook-field' }, el('span', { textContent: '导出格式' }), formatSelect),
       el('div', { className: 'fq-ebook-checks' },
         checkRow(cleanOOC, '自动过滤思考过程 / 折叠块 / 代码块 / OOC 行'),
+        el('label', { className: 'fq-ebook-filter-field' },
+          el('span', { textContent: '自定义排除标签' }),
+          excludeTagsInput,
+          el('small', { textContent: '多个标签用逗号分隔；填写标签名即可，无需尖括号，标签内部内容也会一并过滤' }),
+        ),
         checkRow(useCustomTitles, '使用目录中自定义的章节名与剧情卷标'),
         checkRow(includeNotes, `文末附带当前聊天的划线与批注（${annotations.length} 条）`),
         checkRow(applyPrivacy, '应用分享隐私替换（自动隐藏/替换角色与用户名）'),
