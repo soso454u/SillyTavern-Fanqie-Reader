@@ -3,6 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { originalReadingText } from './text-replacer.js';
 import { COMMENT_VIBES } from './config.js';
 import { parseGeneratedCommentsJson, storeGeneratedChapterComments } from './para-comments.js';
 
@@ -44,7 +45,7 @@ export class ReaderCommentHook {
       s.commentCustomPrompt || COMMENT_VIBES[s.commentVibe]?.instruction || COMMENT_VIBES.mixed.instruction,
       `仅在本次回答末尾追加以下隐藏块，保留标识：<details data-fq-reader-comments="${nonce}" hidden>{JSON}</details>`,
       'JSON 格式：{"paragraphs":[{"quote":"本次正文中某个完整段落的纯文本（不含 Markdown 标记）","comments":[{"author":"虚构网名","tag":"段评","text":"简短评论","likes":0}]}],"chapterReviews":[{"author":"虚构网名","tag":"书评","text":"简短章评","likes":0}]}。',
-      '正文完成且输出预算充足时，最多选 3 段，每段 1 条评论，另加 1 条章评，每条不超过 35 字；quote 必须精确引用本次正文。不要在小说正文中解释评论或输出段落编号。',
+      '完整正文结束后，请在上述隐藏块中选 1 至 3 段各写 1 条段评，另加 1 条章评，每条不超过 35 字；quote 必须精确引用本次正文。不要在小说正文中解释评论或输出段落编号。',
       '若预算不足、要求冲突或无法保证格式正确，完全省略段评，只返回完整正文；不得为评论预留正文额度。隐藏块不得放入 Markdown 代码围栏，评论内容只能出现在隐藏块内。',
     ].join('\n');
     if (Array.isArray(data[key])) data[key] = [...data[key], { role: 'system', content: instruction }];
@@ -53,8 +54,17 @@ export class ReaderCommentHook {
   }
   suffix(text, nonce, partial = false) {
     const marker = `<details data-fq-reader-comments="${nonce}"`;
-    const start = text.lastIndexOf(marker);
+    // HTML 属性顺序、空白和单/双引号可变化，但随机标识必须与本次请求完全一致。
+    const tags = /<details\b[^>]*>/gi;
+    let start = -1;
+    for (const match of text.matchAll(tags)) {
+      const value = match[0].match(/\bdata-fq-reader-comments\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      if (value && (value[1] ?? value[2] ?? value[3]) === nonce) start = match.index;
+    }
     if (start >= 0) return start;
+    // 标准输出的开标签尚未收全时也能识别精确随机标识。
+    const canonical = text.lastIndexOf(marker);
+    if (canonical >= 0) return canonical;
     // 只遮住本次协议特有的标签前缀；不匹配普通 <details> 或正文里的小于号。
     if (partial) {
       const index = text.lastIndexOf('<details data-fq-reader-comments');
@@ -63,8 +73,8 @@ export class ReaderCommentHook {
     return -1;
   }
   splitBlock(text, start) {
-    const closing = text.indexOf('</details>', start);
-    const end = closing < 0 ? text.length : closing + '</details>'.length;
+    const closing = /<\/details\s*>/i.exec(text.slice(start));
+    const end = closing ? start + closing.index + closing[0].length : text.length;
     return { body: text.slice(0, start) + text.slice(end), block: text.slice(start, end) };
   }
   validData(data) {
@@ -100,7 +110,7 @@ export class ReaderCommentHook {
       const start = this.suffix(message.mes, nonce, true);
       if (start < 0) continue;
       const { body: cleanBody, block: tail } = this.splitBlock(message.mes, start);
-      const match = tail.match(/^<details\b[^>]*>([\s\S]*?)<\/details>\s*$/);
+      const match = tail.match(/^<details\b[^>]*>([\s\S]*?)<\/details\s*>\s*$/i);
       let data;
       try { if (match) data = JSON.parse(match[1].trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '')); }
       catch { /* 已确认属于本次请求的评论后缀仍要剥离，不能留在正文或下次上下文中。 */ }
@@ -123,7 +133,7 @@ export class ReaderCommentHook {
     const r = this.reader, entry = this.ready.get(Number(id));
     if (!entry || entry.chatKey !== r.chatKey) return;
     const message = [...r.chat.children].find(n => n.getAttribute('mesid') === String(id));
-    const paragraphs = [...(message?.querySelectorAll(':scope > .mes_block > .mes_text > p:not([class],[id],[style],[role],[onclick])') ?? [])].map(p => p.textContent.trim()).filter(text => text.length >= 4).slice(0, 120);
+    const paragraphs = [...(message?.querySelectorAll(':scope > .mes_block > .mes_text > p:not([class],[id],[style],[role],[onclick])') ?? [])].map(p => originalReadingText(p).trim()).filter(text => text.length >= 4).slice(0, 120);
     if (!message) return;
     const matchText = text => String(text || '').replace(/\s+/g, ' ').trim();
     const rows = entry.data.paragraphs.slice(0, 3).map(row => ({ ...row, comments: row.comments.slice(0, 1), index: paragraphs.findIndex(text => matchText(text) === matchText(row.quote)) })).filter(row => row.index >= 0);
@@ -134,7 +144,7 @@ export class ReaderCommentHook {
         this.ready.delete(Number(id)); return;
       }
       storeGeneratedChapterComments({ bookKey: r.chatKey, mesId: id, paragraphs, generated });
-      this.ready.delete(Number(id)); r.enhancements?.schedule();
+      this.ready.delete(Number(id)); r.enhancements?.refreshComments(id);
     } catch (error) { this.ready.delete(Number(id)); r.notice(`正文已保留，段评保存失败：${error.message}`); }
   }
 }

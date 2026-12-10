@@ -1,0 +1,130 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
+import { collectLoreEntries, annotateLoreTerms, clearLoreAnnotations, openLoreEditor } from './lore-popover.js';
+import { getReplacementRules, applyTextReplacements, restoreReplacedText, restoreReplacementSelection, openReplacerDialog } from './text-replacer.js';
+import { mountVolumeFrontispieces, clearVolumeFrontispieces } from './volume-frontispiece.js';
+import { upsertShelfBook, openBookshelfDialog } from './bookshelf.js';
+
+export class ReaderEditorial {
+  constructor(reader, signal) {
+    this.reader = reader; this.signal = signal; this.reset();
+    signal.addEventListener('abort', () => { this.reset(); this.session.abort(); }, { once: true });
+  }
+  reset() {
+    this.session?.abort(); this.session = new AbortController();
+    restoreReplacedText(this.reader.chat); clearLoreAnnotations(this.reader.chat); clearVolumeFrontispieces(this.reader.chat);
+    this.cache = new WeakMap(); this.paused = new WeakSet(); this.entries = []; this.loreState = null; this.loreToken = (this.loreToken || 0) + 1;
+    this.chatKey = this.reader.chatKey; this.shelfSignature = null;
+  }
+  prepareMessage(message) {
+    const root = message?.querySelector(':scope > .mes_block > .mes_text'); if (!root) return;
+    this.paused.add(root); restoreReplacedText(root);
+  }
+  restoreForSelection(selection) {
+    const node = selection?.rangeCount ? selection.getRangeAt(0).startContainer : null;
+    const root = (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement)?.closest('.mes_text');
+    if (root && restoreReplacementSelection(selection, root)) this.paused.add(root);
+  }
+  async reloadLore() {
+    const reader = this.reader, key = reader.chatKey, token = ++this.loreToken;
+    this.loreState = 'loading';
+    let worldModule;
+    try { worldModule = await import('/scripts/world-info.js'); } catch { /* 基础角色卡及 context.loadWorldInfo 仍可使用。 */ }
+    const entries = await collectLoreEntries(key, reader.host.context(), { worldModule, onToast: text => { if (key === reader.chatKey && token === this.loreToken) reader.notice(text); } });
+    if (this.signal.aborted || this.session.signal.aborted || key !== reader.chatKey || token !== this.loreToken) return;
+    this.entries = entries; this.loreState = 'ready'; this.cache = new WeakMap(); reader.enhancements.schedule();
+  }
+  sync() {
+    const reader = this.reader, s = reader.state;
+    if (!reader.active || this.signal.aborted) return;
+    if (this.chatKey !== reader.chatKey) this.reset();
+    if (!s.enableTextReplacer) restoreReplacedText(reader.chat);
+    if (!s.enableLorePopover) clearLoreAnnotations(reader.chat);
+    if (!s.enableVolumeFrontispiece) clearVolumeFrontispieces(reader.chat);
+    if (reader.isGenerating) return;
+    try { this.syncShelf(); } catch (error) { reader.notice(error.message); }
+    if (s.enableLorePopover && !this.loreState) this.reloadLore().catch(error => { this.loreState = 'failed'; reader.notice(error.message || '词条读取失败，可手动补充。'); });
+    if (!s.enableTextReplacer && !s.enableLorePopover && !s.enableVolumeFrontispiece) { this.cache = new WeakMap(); return; }
+    const context = reader.host.context(), rules = s.enableTextReplacer ? getReplacementRules(reader.chatKey) : [];
+    const marked = new Set(reader.annotations?.marks()?.map(x => x.id) || []), titles = reader.record().titles;
+    const settings = JSON.stringify([s.enableLorePopover, this.loreState, s.enableTextReplacer, rules, s.enableVolumeFrontispiece, titles]);
+    let changed = false;
+    for (const message of reader.getMessages()) {
+      const id = Number(message.getAttribute('mesid')), root = message.querySelector(':scope > .mes_block > .mes_text');
+      if (!root) continue;
+      if (message.querySelector('.edit_textarea')) { this.prepareMessage(message); clearLoreAnnotations(message); this.cache.delete(root); continue; }
+      const source = context.chat?.[id]?.mes, signature = `${settings}:${marked.has(id)}:${this.paused.has(root)}`;
+      const old = this.cache.get(root);
+      if (old?.source === source && old.signature === signature && old.children.length === root.children.length && old.children.every((node, i) => node === root.children[i])) continue;
+      restoreReplacedText(root); clearLoreAnnotations(root);
+      if (s.enableTextReplacer && !marked.has(id) && !this.paused.has(root)) applyTextReplacements(message, rules);
+      if (s.enableLorePopover) annotateLoreTerms(message, { entries: this.entries, signal: this.session.signal, onToast: text => reader.notice(text) });
+      if (s.enableVolumeFrontispiece) mountVolumeFrontispieces(message, { bookKey: reader.chatKey, titles, signal: this.session.signal, onToast: text => reader.notice(text), onLayout: () => reader.queueLayout(true) });
+      this.cache.set(root, { source, signature, children: [...root.children] }); changed = true;
+    }
+    if (changed) reader.queueLayout(true);
+  }
+  refresh() { this.cache = new WeakMap(); this.paused = new WeakSet(); this.reader.enhancements.schedule(); }
+  syncShelf(force = false) {
+    const r = this.reader; if ((!r.state.enableBookshelf && !force) || !r.chatKey || !r.active) return;
+    if (r.chatDataPendingKey === r.chatKey) { if (force) throw new Error('正在读取阅读进度，请稍后再加入书架。'); return; }
+    const c = r.host.context(), record = r.record(), char = c.characters?.[c.characterId], group = c.groups?.find(x => String(x.id) === String(c.groupId));
+    const chatFile = c.chatId ?? c.getCurrentChatId?.(); if (!chatFile || !c.chat?.length) return;
+    const signature = JSON.stringify([r.chatKey, record.id, Math.floor((record.ratio || 0)*10), c.chat.length]);
+    if (!force && this.shelfSignature === signature) return;
+    upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId || null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: c.chat.reduce((sum,m) => sum + String(m?.mes || '').length, 0) }, force);
+    this.shelfSignature = signature;
+  }
+  async openBook(book, dialog) {
+    const r = this.reader, startKey = r.chatKey;
+    if (this.openingBook || r.isGenerating || r.editingMessage || r.chat.querySelector('.edit_textarea')) throw new Error('请先结束正文生成或编辑，再切换书架。');
+    this.openingBook = true;
+    try {
+      const c = r.host.context();
+      if (book.bookKey !== r.chatKey) {
+        if (book.groupId) {
+          const group = c.groups?.find(x => String(x.id) === String(book.groupId));
+          if (!group?.chats?.includes(book.chatFile)) throw new Error('这个群聊或存档已不存在，请手动在酒馆确认。');
+          if (typeof c.openGroupChat !== 'function') throw new Error('当前酒馆不支持安全切换群聊，请手动打开。');
+          let groups;
+          if (String(c.groupId) !== String(group.id)) { groups = await import('/scripts/group-chats.js'); if (typeof groups.openGroupById !== 'function') throw new Error('当前酒馆缺少群组切换接口。'); }
+          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted) return;
+          dialog.close(); r.capturePosition(); r.flush();
+          if (groups) { await groups.openGroupById(group.id); if (String(r.host.context().groupId) !== String(group.id)) throw new Error('酒馆未完成群组切换，请稍后重试。'); }
+          await r.host.context().openGroupChat(group.id, book.chatFile);
+        } else {
+          const id = c.characters?.findIndex(x => x.avatar === book.avatar);
+          if (id == null || id < 0) throw new Error('这张角色卡已不存在，请手动确认。');
+          const select = c.selectCharacterById || r.host.core?.selectCharacterById, open = c.openCharacterChat || r.host.core?.openCharacterChat;
+          const history = r.host.core?.getPastCharacterChats;
+          if (typeof select !== 'function' || typeof open !== 'function' || typeof history !== 'function') throw new Error('当前酒馆缺少安全切换与存档校验接口，请手动打开该聊天。');
+          const rows = await history(id);
+          if (!rows.some(x => String(x.file_name || '').replace(/\.jsonl$/, '') === book.chatFile.replace(/\.jsonl$/, ''))) throw new Error('这个聊天存档已不存在或改名，请手动在酒馆确认。');
+          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted) return;
+          dialog.close(); r.capturePosition(); r.flush();
+          await select(id, { switchMenu: false });
+          if (r.host.context().characters?.[r.host.context().characterId]?.avatar !== book.avatar || r.host.context().groupId) throw new Error('酒馆未完成角色切换，请稍后重试。');
+          if (r.host.context().chatId !== book.chatFile) await open(book.chatFile);
+        }
+        await r.chatDataLoading;
+        if (r.chatKey !== book.bookKey || this.signal.aborted) throw new Error('当前聊天与书架记录不一致，已停止跳转。');
+      } else dialog.close();
+      cancelAnimationFrame(r.restoreFrame);
+      await r.jump(book.currentId || 0, book.ratio || 0);
+    } catch (error) { r.notice(error.message || '书架续读失败'); }
+    finally { this.openingBook = false; }
+  }
+  openShelf() {
+    return openBookshelfDialog({ signal: this.session.signal, onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
+  }
+  async openLore() {
+    if (!this.reader.chatKey) return this.reader.notice('请先打开聊天。');
+    const key = this.reader.chatKey, session = this.session;
+    await this.reloadLore(); if (session.signal.aborted || this.signal.aborted || this.reader.chatKey !== key) return;
+    openLoreEditor({ bookKey: this.reader.chatKey, entries: this.entries, signal: this.session.signal, onChanged: () => this.reloadLore().catch(error => this.reader.notice(error.message)), onToast: text => this.reader.notice(text) });
+  }
+  openReplacer() { if (!this.reader.chatKey) return this.reader.notice('请先打开聊天。'); openReplacerDialog({ bookKey: this.reader.chatKey, signal: this.session.signal, onChanged: () => this.refresh(), onToast: text => this.reader.notice(text) }); }
+}

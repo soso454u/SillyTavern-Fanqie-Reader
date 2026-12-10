@@ -3,6 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { originalReadingText } from './text-replacer.js';
 import { fitReaderOverlay } from './ui.js';
 
 /**
@@ -389,8 +390,8 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
     mesTextEl.querySelectorAll('.fq-para-bubble, .fq-chapter-reviews').forEach((el) => el.remove());
 
     const pEls = Array.from(mesTextEl.querySelectorAll(':scope > p:not([class], [id], [role], [onclick])'))
-        .filter((p) => (!p.hasAttribute('style') || p.dataset.fqDialogueTint) && !p.querySelector('button:not(.fq-para-bubble),a,input,textarea,iframe,details,canvas,table,pre,img,video,audio,[onclick],[role]') && (p.textContent || '').trim().length >= 4).slice(0, 120);
-    const paraTexts = pEls.map(p => p.textContent.trim());
+        .filter((p) => (!p.hasAttribute('style') || p.dataset.fqDialogueTint) && !p.querySelector('button:not(.fq-para-bubble),a,input,textarea,iframe,details,canvas,table,pre,img,video,audio,[onclick],[role]') && originalReadingText(p).trim().length >= 4).slice(0, 120);
+    const paraTexts = pEls.map(p => originalReadingText(p).trim());
     const badges = []; let mountedSection;
     ctx.cleanup = () => { badges.forEach(b => b.remove()); mountedSection?.remove(); };
     const refresh = () => { if (!signal?.aborted && isCurrent()) { mountChapterCommentsUI(mesTextEl, ctx); ctx.onLayout?.(); } };

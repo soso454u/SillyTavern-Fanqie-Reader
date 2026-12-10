@@ -6,6 +6,8 @@
 import { mountChapterCommentsUI } from './para-comments.js';
 import { addNotebookEntry, openNotebookDialog } from './notebook.js';
 import { applyDialogueTint, clearDialogueTint } from './dialogue-tint.js';
+import { ReaderEditorial } from './editorial.js';
+import { originalReadingText } from './text-replacer.js';
 import { FocusSpotlightController } from './reading-modes.js';
 
 const commentSecretKey = 'fanqie_reader_comment_api_key';
@@ -21,6 +23,7 @@ export function saveCommentApiKey(value) {
 export class ReaderEnhancements {
   constructor(reader, signal) {
     this.reader = reader; this.signal = signal; this.mounts = new Map();
+    this.editorial = new ReaderEditorial(reader, signal);
     this.spotlight = new FocusSpotlightController(() => reader.chat);
     signal.addEventListener('abort', () => this.dispose(), { once: true });
   }
@@ -34,7 +37,7 @@ export class ReaderEnhancements {
   }
   openNotebook() { openNotebookDialog({ signal: this.session?.signal ?? this.signal, onToast: text => this.reader.notice(text) }); }
   reset() {
-    this.session?.abort(); this.session = new AbortController();
+    this.session?.abort(); this.session = new AbortController(); this.editorial?.reset();
     this.commentsEnabled = this.tintEnabled = false;
     const hadComments = this.mounts.size > 0;
     for (const ctx of this.mounts.values()) ctx.cleanup?.();
@@ -53,11 +56,12 @@ export class ReaderEnhancements {
     const reader = this.reader, state = reader.state;
     if (this.signal.aborted || !reader.active) return;
     if (this.chatKey !== reader.chatKey || !this.session) this.reset();
+    this.editorial.sync();
     if (!state.enableParaComments && !state.dialogueTint && !state.focusSpotlight) {
       if (this.mounts.size || this.commentsEnabled || this.tintEnabled || this.spotlight._enabled) this.reset();
-      this.commentsEnabled = this.tintEnabled = false; return;
+      this.commentsEnabled = this.tintEnabled = false; this.editorial.sync(); return;
     }
-    const enabled = state.enableParaComments && !!reader.chatKey && !reader.isGenerating;
+    const enabled = state.enableParaComments && !!reader.chatKey;
     const tint = state.dialogueTint && !reader.isGenerating;
     if (!enabled) {
       if (this.commentsEnabled) this.reset();
@@ -83,7 +87,7 @@ export class ReaderEnhancements {
         continue;
       }
       // 内容未变时保留输入草稿、焦点、按钮和请求状态；流式生成期间不挂载。
-      const signature = text.textContent;
+      const signature = originalReadingText(text);
       const paragraphs = [...text.querySelectorAll(':scope > p')];
       if (old?.apiMode === state.commentApiMode && old?.text === text && old.mesId === id && old.signature === signature && paragraphs.length === old.paragraphs.length && paragraphs.every((p, i) => p === old.paragraphs[i]) && text.nextElementSibling?.classList.contains('fq-chapter-reviews')) continue;
       old?.cleanup?.();
@@ -99,6 +103,13 @@ export class ReaderEnhancements {
       this.mounts.set(message, ctx); mountChapterCommentsUI(text, ctx); changed = true;
     }
     if (changed) reader.queueLayout(true);
+  }
+  refreshComments(id) {
+    // 评论数据变化不一定改变正文；只使对应楼层失效，保留其他楼层及输入草稿。
+    for (const [message, ctx] of this.mounts) if (ctx.mesId === String(id)) {
+      ctx.cleanup?.(); this.mounts.delete(message);
+    }
+    this.schedule();
   }
   dispose() {
     cancelAnimationFrame(this.frame); this.frame = 0;

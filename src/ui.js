@@ -45,6 +45,10 @@ const schema = {
     ['desktopShortcuts', '启用桌面快捷键', 'check'],
     ['remember', '记忆阅读位置', 'check'],
     ['enableMoodRibbon', '目录情绪色带（关键词粗分类）', 'check'],
+    ['enableBookshelf', '自动记录到我的书架', 'check'],
+    ['enableLorePopover', '人物 / 词条小卡（可能包含设定剧透）', 'check'],
+    ['enableTextReplacer', '启用阅读替换词典', 'check'],
+    ['enableVolumeFrontispiece', '启用卷首扉页（按目录卷标）', 'check'],
     ['enableParaComments', '启用私人段评与 AI 热评', 'check'],
     ['commentApiMode', 'AI 段评接口', options('st-quiet:单独生成 · 复用当前 API|main-hook:随正文生成（同一请求）|openai:自定义 OpenAI 兼容 API')],
     ['commentVibe', '书友氛围', Object.entries(COMMENT_VIBES).map(([key, item]) => [key, item.label])],
@@ -92,7 +96,7 @@ const groups = {
   theme: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
   typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
-  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['单手操作', 'tapZoneMode desktopShortcuts'], ['阅读记忆', 'remember enableMoodRibbon'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
+  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['单手操作', 'tapZoneMode desktopShortcuts'], ['阅读记忆', 'remember enableMoodRibbon'], ['书架与精装助手', 'enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools hideNonGreetingSwipes'], ['正文区分', 'userStyle']],
 };
 const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
@@ -181,8 +185,10 @@ export function buildPanel(signal, onAction, onSetting) {
     element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),
     element('div', { class: 'fq-actions' }, [button('save-comment-key', '保存 Key'), button('clear-comment-key', '清除 Key'), button('fetch-comment-models', '获取模型')]),
     note('默认关闭。开启后可写私人段评；选择随正文生成时，通过正文请求钩子同时返回段评，不额外请求，正文优先，预算不足可省略段评；格式不对就跳过，不重试、不补发请求，评论仍会占用同次输出额度。其余模式仅在点击生成时请求并消耗接口额度；复用酒馆 API 时上下文遵循酒馆配置，书友与初始赞数均为虚构。自定义口吻留空时使用所选风格；已缓存的热评需重新生成才会改变口吻。自定义接口通过酒馆代理访问，支持获取模型或手填模型名；Key 不进入酒馆设置、主题或备份。'));
-  fields.commentApiModel.querySelector('input').setAttribute('list', 'fq-comment-models');
-  fields.commentApiModel.append(element('datalist', { id: 'fq-comment-models' }));
+  const modelPicker = element('select', { id: 'fq-comment-models' }, [element('option', { value: '', text: '请选择已获取的模型' })]);
+  fields.commentApiModel.before(element('div', { id: 'fq-comment-model-picker', class: 'fq-field', hidden: '' }, [element('label', { for: 'fq-comment-models', text: '已获取的模型' }), modelPicker]));
+  modelPicker.addEventListener('change', () => { if (modelPicker.value) onSetting('commentApiModel', modelPicker.value); }, { signal });
+  panes.reading.querySelector('[data-group="书架与精装助手"]').append(element('div', { class: 'fq-actions' }, [button('bookshelf', '我的书架'), button('lore-editor', '人物与词条'), button('text-replacer', '替换词典')]), note('默认关闭。书架可手动加入当前聊天；词条读取已关联的角色 / 世界书，不发送 AI 请求；选择文字和划线时，替换正文恢复原文。卷首扉页在每个卷标的首章显示，不计入正文。'));
   panes.reading.querySelector('[data-group="专注与群像"]').append(note('聚光灯仅在上下滑动时启用，点击普通段落聚焦；关闭后恢复原样。双栏沿用上方宽屏双页摊开，仅在宽屏沉浸分页时生效。'));
   panes.typography.append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
   panes.reading.append(note('保留酒馆外观：不覆盖原生主题，正文排版、字体、目录、划线与分享仍可使用。其他阅读模式直接使用插件自带外观，无需导入主题。'), note('沉浸：双击正文打开设置，中间的笔展开输入。单击编辑可在界面页关闭或用于所有模式。'), group('章节与分享', [element('div', { class: 'fq-actions' }, [button('directory', '打开章节目录'), button('share', '生成分享图'), button('export-ebook', '导出电子书'), button('notebook', '名场面手账本')])]));
@@ -215,6 +221,13 @@ export function buildPanel(signal, onAction, onSetting) {
   }, { signal });
   return { drawer, toggle, panel };
 }
+// 原生 select 在手机上可明确点选；输入框继续支持任意手填模型名。
+export function setCommentModels(panel, models = []) {
+  const picker = panel.querySelector('#fq-comment-models');
+  picker.replaceChildren(element('option', { value: '', text: '请选择已获取的模型' }), ...models.map(id => element('option', { value: id, text: id })));
+  picker.value = models.includes(panel.querySelector('#fq-commentApiModel').value) ? panel.querySelector('#fq-commentApiModel').value : '';
+  panel.querySelector('#fq-comment-model-picker').hidden = !models.length;
+}
 export function syncPanel(panel, state) {
   for (const input of panel.querySelectorAll('[data-setting]')) {
     const [key, sub] = input.dataset.setting.split('.'), value = sub ? state[key][sub] : key === 'customImage' ? effectiveImage(state) : state[key];
@@ -229,6 +242,9 @@ export function syncPanel(panel, state) {
   for (const output of panel.querySelectorAll('[data-output]')) output.value = `${state[output.dataset.output]} ${output.dataset.unit}`;
   for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === effectiveBackground(state)));
   for (const key of ['commentApiBaseUrl', 'commentApiModel']) panel.querySelector(`[data-field="${key}"]`).hidden = state.commentApiMode !== 'openai';
+  const modelPicker = panel.querySelector('#fq-comment-models');
+  panel.querySelector('#fq-comment-model-picker').hidden = state.commentApiMode !== 'openai' || modelPicker.options.length <= 1;
+  modelPicker.value = [...modelPicker.options].some(option => option.value === state.commentApiModel) ? state.commentApiModel : '';
   panel.querySelector('#fq-comment-api-key').parentElement.hidden = state.commentApiMode !== 'openai';
   panel.querySelector('[data-action="fetch-comment-models"]').hidden = state.commentApiMode !== 'openai';
   panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
@@ -304,7 +320,7 @@ export function buildDirectorySheet(signal, onAction) {
       element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' }), button('annotations', '摘录本', { 'aria-pressed': 'false' }), button('volumes', '分卷', { 'aria-pressed': 'false' }), button('timeline', '时间线', { 'aria-pressed': 'false' }), button('radar', '检索雷达', { 'aria-pressed': 'false' })]),
       element('span', { id: 'fq-directory-total' }), button('toc-order', '倒序'),
     ]),
-    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('reading-recap', '前情定位'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏')]),
+    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('reading-recap', '前情定位'), button('bookshelf', '我的书架'), button('lore-editor', '词条'), button('text-replacer', '替换词典'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏')]),
     element('div', { id: 'fq-directory-mood', hidden: '' }),
     element('p', { id: 'fq-directory-status', role: 'status', 'aria-live': 'polite' }),
     element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }),

@@ -5,7 +5,7 @@
 
 import { DEFAULTS, MARK_STYLES, normalize, normalizeMarks, normalizeRecord, mergeRecords, mergeMarks, resolveColors, themeSnapshot, backgroundKey, effectiveBackground, imageKey, effectiveImage } from './config.js';
 import { assetURL, imageStore, prepareImage, chatDataStore } from './assets.js';
-import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element } from './ui.js';
+import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels } from './ui.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
 import { installReadingInteractions } from './interactions.js';
@@ -22,6 +22,7 @@ import { exportNotebookData, importNotebookData } from './notebook.js';
 import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
 import { mountMoodRibbon } from './mood-ribbon.js';
 import { openReaderRecap } from './recap-card.js';
+import { exportEditorialData, importEditorialData } from './editorial-common.js';
 import { installDesktopShortcuts } from './ergonomics.js';
 
 const setValue = (node, key, value) => { if (node[key] !== value) node[key] = value; };
@@ -58,6 +59,7 @@ export class Reader {
     const keys = Object.keys(this.state.records);
     if (keys.length > 30) delete this.state.records[keys[0]];
     this.persistChatData();
+    try { this.enhancements?.editorial?.syncShelf(); } catch (error) { this.notice(error.message); }
   }
   chatDataSnapshot(key) {
     const record = Object.hasOwn(this.state.records, key) ? normalizeRecord(this.state.records[key]) : null;
@@ -118,6 +120,7 @@ export class Reader {
   async loadChatData(key = this.chatKey) {
     if (!key) return;
     const token = ++this.chatLoadToken || (this.chatLoadToken = 1);
+    this.chatDataPendingKey = key;
     try {
       const saved = await chatDataStore('get', key);
       if (!this.active || key !== this.chatKey || token !== this.chatLoadToken || !saved) return;
@@ -141,6 +144,7 @@ export class Reader {
         this.queueToc();
       }
     } catch {}
+    finally { if (token === this.chatLoadToken) { this.chatDataPendingKey = null; this.enhancements?.schedule(); } }
   }
   style(node, name, value) {
     if (!this.originalStyles.has(node)) this.originalStyles.set(node, new Map());
@@ -447,7 +451,7 @@ export class Reader {
       this.enhancements?.reset();
       this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.(); if (this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
-      this.tocRevision = (this.tocRevision ?? 0) + 1; this.annotations.reset(); this.restorePosition(); this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
+      this.tocRevision = (this.tocRevision ?? 0) + 1; this.annotations.reset(); this.restorePosition(); this.chatDataLoading = this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
       this.onNative(name, id => {
@@ -496,7 +500,7 @@ export class Reader {
   }
   setting(key, value) {
     if (!this.active) return;
-    if (['commentApiMode', 'commentApiBaseUrl'].includes(key)) { this.commentModelsController?.abort(); this.panel.querySelector('#fq-comment-models').replaceChildren(); }
+    if (['commentApiMode', 'commentApiBaseUrl'].includes(key)) { this.commentModelsController?.abort(); setCommentModels(this.panel); }
     this.pendingSettings ??= new Set(); this.pendingSettings.add(key);
     if (this.pendingAnchor === undefined && typographyKeys.has(key)) this.pendingAnchor = this.anchor();
     const [name, sub] = (key === 'background' ? backgroundKey(this.state) : key === 'customImage' ? imageKey(this.state) : key).split('.');
@@ -1130,7 +1134,7 @@ export class Reader {
       if (title || tag) nextTitles[String(id)] = { ...(title ? { title } : {}), ...(tag ? { tag } : {}) };
       else delete nextTitles[String(id)];
       this.writeRecord({ ...this.record(), titles: nextTitles });
-      this.persist(); this.tocCache = null; this.renderToc(); close();
+      this.persist(); this.tocCache = null; this.renderToc(); this.enhancements.schedule(); close();
       this.notice(title || tag ? `已更新第 ${id} 章标题。` : `已恢复第 ${id} 章默认标题。`);
     };
     const saveBtn = element('button', { type: 'button', class: 'fq-button fq-primary', text: '保存' });
@@ -1221,7 +1225,7 @@ export class Reader {
       settings: themeSnapshot(this.state),
       themes: this.state.themes ?? [],
       chats,
-      readerExtras: { comments: exportCommentData(), notebook: exportNotebookData() },
+      readerExtras: { comments: exportCommentData(), notebook: exportNotebookData(), editorial: exportEditorialData() },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = element('a', { href: url, download: `书籍模式完整备份-${new Date().toISOString().slice(0, 10)}.json` });
@@ -1243,7 +1247,7 @@ export class Reader {
       bulk.push({ key, record: rec, annotations: ann });
       if (key === this.chatKey) { nextRecords[key] = rec; nextAnnotations[key] = ann; }
     }
-    if (data.readerExtras) { importCommentData(data.readerExtras.comments); importNotebookData(data.readerExtras.notebook); this.enhancements?.reset(); }
+    if (data.readerExtras) { importCommentData(data.readerExtras.comments); importNotebookData(data.readerExtras.notebook); importEditorialData(data.readerExtras.editorial); this.enhancements?.reset(); }
     if (bulk.length) await chatDataStore('bulkPut', null, bulk);
     const anchor = this.anchor();
     this.state = normalize({ ...data.settings, appearancePolicy: this.state.appearancePolicy, enabled: true, themes: Array.isArray(data.themes) ? data.themes : this.state.themes, records: nextRecords, annotations: nextAnnotations });
@@ -1330,8 +1334,8 @@ export class Reader {
     try {
       const models = await fetchCommentModels({ baseUrl, apiKey, getContext: () => this.host.context() }, controller.signal);
       if (!current()) return;
-      this.panel.querySelector('#fq-comment-models').replaceChildren(...models.map(id => element('option', { value: id })));
-      this.notice(`已获取 ${models.length} 个模型，点开模型输入框选择；也可手动填写。`);
+      setCommentModels(this.panel, models);
+      this.notice(`已获取 ${models.length} 个模型，请在「已获取的模型」中选择，也可手动填写模型名。`);
     } catch (error) {
       if (current() && !controller.signal.aborted) this.notice(`${error.message} 可继续手动填写模型名。`);
     } finally {
@@ -1343,9 +1347,12 @@ export class Reader {
     const s = this.state;
     if (action === 'fetch-comment-models') await this.fetchCommentModels();
     if (action === 'reading-recap') openReaderRecap({ chat: this.host.context().chat ?? [], record: this.record(), signal: this.enhancements.session?.signal ?? this.abort.signal, onJump: (id, ratio) => this.jump(id, ratio), onToast: text => this.notice(text) });
+    if (action === 'bookshelf') this.enhancements.editorial.openShelf();
+    if (action === 'lore-editor') await this.enhancements.editorial.openLore();
+    if (action === 'text-replacer') this.enhancements.editorial.openReplacer();
     if (action === 'notebook') this.enhancements.openNotebook();
     if (action === 'save-comment-key' || action === 'clear-comment-key') {
-      this.commentModelsController?.abort(); this.panel.querySelector('#fq-comment-models').replaceChildren();
+      this.commentModelsController?.abort(); setCommentModels(this.panel);
       const input = this.panel.querySelector('#fq-comment-api-key');
       try { saveCommentApiKey(action === 'clear-comment-key' ? '' : input.value); input.value = loadCommentApiKey(); this.notice(action === 'clear-comment-key' ? '已清除本机 API Key。' : 'API Key 已保存到本机，不会随配置导出。'); } catch { this.notice('API Key 保存失败：本机存储不可用。'); }
     }

@@ -253,6 +253,7 @@ export class ReaderAnnotations {
 
   selectionRange() {
     const selection = window.getSelection();
+    this.reader.enhancements?.editorial?.restoreForSelection(selection);
     if (!selection?.rangeCount || this.dialog?.open) return null;
     const range = selection.getRangeAt(0);
     if (range.collapsed) return null;
@@ -347,6 +348,7 @@ export class ReaderAnnotations {
 
   applyDialogue(message) {
     if (!this.reader.state.dialogueHighlight || this.dialogueApplied.has(message)) return;
+    this.reader.enhancements?.editorial?.prepareMessage(message);
     const root = message.querySelector('.mes_text');
     if (!root || message.querySelector('.edit_textarea')) return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -508,6 +510,7 @@ export class ReaderAnnotations {
             if (this.reader.state.dialogueHighlight) this.applyDialogue(message);
             continue;
           }
+          this.reader.enhancements?.editorial?.prepareMessage(message);
           this.clearFallback(message);
           if (!root || message.querySelector('.edit_textarea')) { this.cache.delete(message); continue; }
           const text = root.textContent, ranges = [];
