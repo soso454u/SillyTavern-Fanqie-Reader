@@ -58,7 +58,7 @@ export const DEFAULTS = Object.freeze({
   mode: 'native', method: 'pages', animation: 'none', userStyle: 'line',
   avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto', prompt: 'auto', modelIcon: 'auto',
   textEdit: 'immersive', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
-  enableParaComments: false, dialogueTint: false, focusSpotlight: false,
+  hideNonGreetingSwipes: false, enableMoodRibbon: false, enableParaComments: false, dialogueTint: false, focusSpotlight: false,
   commentApiMode: 'st-quiet', commentApiBaseUrl: '', commentApiModel: '', commentVibe: 'mixed', commentCustomPrompt: '',
   dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
   eyeCareWarmth: 0, eyeCareDim: 0, autoScrollSpeed: 3,
@@ -152,7 +152,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
-  for (const key of ['enableParaComments', 'dialogueTint', 'focusSpotlight', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const key of ['hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   for (const key of ['commentApiModel', 'commentCustomPrompt']) if (typeof input[key] === 'string') value[key] = input[key].trim().slice(0, key === 'commentCustomPrompt' ? 1000 : 200);
   if (typeof input.commentApiBaseUrl === 'string' && input.commentApiBaseUrl.trim()) { try { const url = new URL(input.commentApiBaseUrl.trim()); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.commentApiBaseUrl = url.href.slice(0, 2048).replace(/\/+$/, ''); } catch {} }

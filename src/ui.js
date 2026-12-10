@@ -44,6 +44,7 @@ const schema = {
     ['tapZoneMode', '单手点击热区', options('edge:仅边缘翻页|onehand-right:右手单手|onehand-left:左手单手|swipe-only:仅滑动翻页')],
     ['desktopShortcuts', '启用桌面快捷键', 'check'],
     ['remember', '记忆阅读位置', 'check'],
+    ['enableMoodRibbon', '目录情绪色带（关键词粗分类）', 'check'],
     ['enableParaComments', '启用私人段评与 AI 热评', 'check'],
     ['commentApiMode', 'AI 段评接口', options('st-quiet:单独生成 · 复用当前 API|main-hook:随正文生成（同一请求）|openai:自定义 OpenAI 兼容 API')],
     ['commentVibe', '书友氛围', Object.entries(COMMENT_VIBES).map(([key, item]) => [key, item.label])],
@@ -53,6 +54,7 @@ const schema = {
   ],
   interface: [
     ...Object.entries({ avatar: '头像', name: '角色名称', time: '时间', tokens: 'Token', timer: '生成耗时', chapter: '章节编号', actions: '消息操作', modelIcon: '模型图标（问号）', prompt: '提示词查看按钮' }).map(([k, v]) => [k, v, options('auto:随模式及原生设置|show:显示|hide:隐藏')]),
+    ['hideNonGreetingSwipes', '隐藏非开场白切换箭头', 'check'],
     ['textEdit', '单击正文编辑', options('off:关闭|immersive:只在沉浸模式|all:所有模式')], ['selectionTools', '选字后显示划线与分享', 'check'],
     ['userStyle', '用户消息样式', options('line:细竖线区分|unified:与正文统一')],
   ],
@@ -90,8 +92,8 @@ const groups = {
   theme: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
   typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
-  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['单手操作', 'tapZoneMode desktopShortcuts'], ['阅读记忆', 'remember'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
-  interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
+  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['单手操作', 'tapZoneMode desktopShortcuts'], ['阅读记忆', 'remember enableMoodRibbon'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
+  interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools hideNonGreetingSwipes'], ['正文区分', 'userStyle']],
 };
 const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
 const readerStyleNotes = { fanqie: '暖纸 · 连续书页', jjwxc: '晋江绿 · 清爽章节' };
@@ -302,7 +304,8 @@ export function buildDirectorySheet(signal, onAction) {
       element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' }), button('annotations', '摘录本', { 'aria-pressed': 'false' }), button('volumes', '分卷', { 'aria-pressed': 'false' }), button('timeline', '时间线', { 'aria-pressed': 'false' }), button('radar', '检索雷达', { 'aria-pressed': 'false' })]),
       element('span', { id: 'fq-directory-total' }), button('toc-order', '倒序'),
     ]),
-    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏')]),
+    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('reading-recap', '前情定位'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏')]),
+    element('div', { id: 'fq-directory-mood', hidden: '' }),
     element('p', { id: 'fq-directory-status', role: 'status', 'aria-live': 'polite' }),
     element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }),
     element('div', { class: 'fq-directory-paging' }, [button('toc-prev', '上一组'), element('span', { id: 'fq-toc-count' }), button('toc-next', '下一组')]),

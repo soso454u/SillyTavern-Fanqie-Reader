@@ -20,6 +20,8 @@ import { fetchCommentModels } from './comment-api.js';
 import { exportCommentData, importCommentData } from './para-comments.js';
 import { exportNotebookData, importNotebookData } from './notebook.js';
 import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
+import { mountMoodRibbon } from './mood-ribbon.js';
+import { openReaderRecap } from './recap-card.js';
 import { installDesktopShortcuts } from './ergonomics.js';
 
 const setValue = (node, key, value) => { if (node[key] !== value) node[key] = value; };
@@ -564,6 +566,7 @@ export class Reader {
     const body = document.body;
     for (const key of ['mode', 'method', 'separator']) this.attribute(body, `data-fq-${key}`, s[key]);
     this.attribute(body, 'data-fq-user-style', s.userStyle);
+    this.attribute(body, 'data-fq-hide-swipes', s.hideNonGreetingSwipes ? '' : null);
     this.attribute(body, 'data-fq-drop-cap', s.dropCap ? '' : null);
     this.attribute(body, 'data-fq-two-page', s.twoPage && s.mode === 'immersive' && s.method === 'pages' ? '' : null);
     this.attribute(body, 'data-fq-dialogue-hl', s.dialogueHighlight ? '' : null);
@@ -991,6 +994,10 @@ export class Reader {
     }
   }
   renderToc() {
+    const moodHost = this.directorySheet.querySelector('#fq-directory-mood');
+    moodHost.hidden = !this.state.enableMoodRibbon;
+    if (this.state.enableMoodRibbon) mountMoodRibbon(moodHost, { chat: this.host.context().chat ?? [], titles: this.record().titles, currentId: this.directoryAnchor, onJump: id => this.jump(id) });
+    else moodHost.replaceChildren();
     const query = this.directorySheet.querySelector('#fq-search').value.trim().toLowerCase();
     const list = this.directorySheet.querySelector('#fq-toc');
     const paging = this.directorySheet.querySelector('.fq-directory-paging');
@@ -1335,6 +1342,7 @@ export class Reader {
   async action(action) {
     const s = this.state;
     if (action === 'fetch-comment-models') await this.fetchCommentModels();
+    if (action === 'reading-recap') openReaderRecap({ chat: this.host.context().chat ?? [], record: this.record(), signal: this.enhancements.session?.signal ?? this.abort.signal, onJump: (id, ratio) => this.jump(id, ratio), onToast: text => this.notice(text) });
     if (action === 'notebook') this.enhancements.openNotebook();
     if (action === 'save-comment-key' || action === 'clear-comment-key') {
       this.commentModelsController?.abort(); this.panel.querySelector('#fq-comment-models').replaceChildren();
