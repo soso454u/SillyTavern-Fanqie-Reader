@@ -37,7 +37,7 @@ body .fq-native-surface {
 
 /* 原生控件的半透明黑底不跟随 BlurTintColor，需连同文字成对适配。
    标准按钮与控件使用配套文字/底色，不进入正文卡片，保留显式状态色。 */
-body .fq-native-ui :is(.text_pole, textarea:not([class]), select:not([class]), .neo-range-input, .range-block-counter input):not([style*="color" i], [style*="background" i]):not(#chat .mes_text *) {
+body .fq-native-ui :is(.text_pole, textarea, select:not([class]), .neo-range-input, .range-block-counter input):not([style*="color" i], [style*="background" i]):not(#chat .mes_text *) {
   color: var(--SmartThemeBodyColor);
   -webkit-text-fill-color: currentColor;
   background-color: var(--SmartThemeBlurTintColor);
