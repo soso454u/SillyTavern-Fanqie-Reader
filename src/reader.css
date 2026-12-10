@@ -22,6 +22,15 @@ body[data-fq-enabled] {
   color: var(--fq-canvas-ink);
 }
 body[data-fq-enabled] :is(.drawer-content, .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #form_sheld, #top-settings-holder) { --fq-ink: var(--fq-ui-ink); --fq-accent: var(--fq-ui-accent); }
+/* 输入区、独立弹窗和原生加载层也需成对接管主题文字与底色变量。
+   不提升到 body，保留正文卡片及未接管编辑器的原生主题。 */
+body[data-fq-enabled] :is(#form_sheld, #preloader, .popup:not(.transparent_dialogue_popup)) {
+  --SmartThemeBodyColor: var(--fq-ui-ink) !important;
+  --SmartThemeEmColor: var(--fq-muted) !important;
+  --SmartThemeBlurTintColor: var(--fq-panel) !important;
+  --SmartThemeBorderColor: var(--fq-line) !important;
+  --SmartThemeCheckboxTickColor: var(--fq-panel) !important;
+}
 body[data-fq-enabled] #fq-reader-drawer .drawer-icon { border: 0; margin: 0; box-shadow: none; }
 body[data-fq-enabled] #fq-reader-drawer .drawer-icon:focus:not(:focus-visible) { outline: none; }
 body[data-fq-enabled] #fq-reader-drawer .drawer-icon:focus-visible { outline: 1px solid var(--fq-accent); outline-offset: 2px; }

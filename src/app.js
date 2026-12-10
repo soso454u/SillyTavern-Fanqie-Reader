@@ -1144,6 +1144,7 @@ export class Reader {
     this.autoScroll.active = true; this.autoScroll.paused = false; this.autoScroll.lastAt = performance.now();
     this.updateAutoScrollUI();
     const step = now => {
+      this.autoScroll.frame = 0;
       if (!this.active || !this.autoScroll.active) return;
       const dt = Math.min(80, Math.max(0, now - this.autoScroll.lastAt));
       this.autoScroll.lastAt = now;
@@ -1154,8 +1155,9 @@ export class Reader {
         if (this.chat.scrollTop >= maxTop - 1) { this.stopAutoScroll(); this.notice('已自动滚动到当前章节末尾。'); return; }
         this.chat.scrollTop = Math.min(maxTop, this.chat.scrollTop + delta);
       }
-      this.autoScroll.frame = requestAnimationFrame(step);
+      if (!this.autoScroll.paused) this.autoScroll.frame = requestAnimationFrame(step);
     };
+    this.autoScroll.step = step;
     this.autoScroll.frame = requestAnimationFrame(step);
     this.notice('已开启自动滚屏。');
   }
@@ -1163,12 +1165,18 @@ export class Reader {
     if (!this.autoScroll.active) return;
     this.autoScroll.paused = paused;
     this.autoScroll.lastAt = performance.now();
+    if (paused) {
+      cancelAnimationFrame(this.autoScroll.frame); this.autoScroll.frame = 0;
+    } else if (!this.autoScroll.frame) {
+      this.autoScroll.frame = requestAnimationFrame(this.autoScroll.step);
+    }
     this.updateAutoScrollUI();
   }
   stopAutoScroll() {
     if (!this.autoScroll?.active) return;
     this.autoScroll.active = false; this.autoScroll.paused = false;
     cancelAnimationFrame(this.autoScroll.frame); this.autoScroll.frame = 0;
+    this.autoScroll.step = null;
     this.updateAutoScrollUI();
   }
   updateAutoScrollUI() {
