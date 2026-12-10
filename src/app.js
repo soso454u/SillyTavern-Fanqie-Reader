@@ -13,7 +13,6 @@ import { ReaderCustomization } from './customization.js';
 import { ReaderAnnotations } from './annotations.js';
 import { NativeUIColorBridge, NativeThemeIsolation } from './native-ui.js';
 import { openEbookDialog } from './ebook.js';
-import { AmbientSoundEngine } from './ambient.js';
 import { ReadingTimeTracker, openReadingReportDialog } from './stats-card.js';
 import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword } from './radar-timeline.js';
 import { ReaderCommentHook } from './comment-hook.js';
@@ -295,7 +294,6 @@ export class Reader {
     this.annotations = new ReaderAnnotations(this, signal);
     this.enhancements = new ReaderEnhancements(this, signal);
     this.panel.querySelector('#fq-comment-api-key').value = loadCommentApiKey();
-    this.ambient = new AmbientSoundEngine(text => this.notice(text));
     this.startReadingTracker();
     this.removeDesktopShortcuts = installDesktopShortcuts({
       isActive: () => this.active && this.state.desktopShortcuts,
@@ -524,7 +522,6 @@ export class Reader {
       const anchor = this.pendingAnchor; this.pendingAnchor = undefined;
       const layoutChanged = [...(keys ?? [])].some(k => typographyKeys.has(k));
       this.apply(keys?.size === 1 ? [...keys][0] : undefined, layoutChanged);
-      if (['ambientPreset', 'ambientVolume', 'ambientSleepMin'].some(key => keys?.has(key))) this.syncAmbient();
       if (anchor) this.restoreAnchor(anchor);
       if (layoutChanged) { this.pager.reset(); this.queueLayout(true); }
     });
@@ -978,10 +975,6 @@ export class Reader {
     if (!this.tocVisible() || this.tocFrame) return;
     this.tocFrame = requestAnimationFrame(() => { this.tocFrame = 0; if (this.active && this.tocVisible()) this.renderToc(); });
   }
-  syncAmbient() {
-    if (!this.ambient) return;
-    this.ambient.play(this.state.ambientPreset || 'off', this.state.ambientVolume, this.state.ambientSleepMin);
-  }
   startReadingTracker() {
     this.readingTracker?.stop();
     this.readingTracker = new ReadingTimeTracker(seconds => {
@@ -1428,7 +1421,6 @@ export class Reader {
   disable() {
     if (!this.active) return;
     this.readingTracker?.stop(); this.readingTracker = null; this.readingActivityBound = false;
-    this.ambient?.destroy(); this.ambient = null;
     this.radarCleanup?.(); this.radarCleanup = null;
     this.stopAutoScroll(); this.capturePosition(); this.flush(); this.flushPendingChatData().catch(() => {}); this.active = false; this.bgToken++; this.thumbnailToken = (this.thumbnailToken ?? 0) + 1; this.thumbnailSignature = null;
     this.abort.abort(); this.drawerObserver?.disconnect(); this.resizeObserver?.disconnect(); this.messageResizeObserver?.disconnect();

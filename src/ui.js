@@ -41,8 +41,6 @@ const schema = {
     ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
     ['twoPage', '宽屏双页摊开', 'check'], ['pageSound', '翻页轻音效', 'check'],
     ['autoScrollSpeed', '自动滚屏速度', [1, 10, 1], '档'],
-    ['ambientPreset', '阅读环境音', options('off:关闭|rain:窗外细雨|fireplace:壁炉暖声|nightwind:深夜微风|cafe:咖啡馆白噪音')],
-    ['ambientVolume', '环境音音量', [0, 1, 0.05]], ['ambientSleepMin', '定时渐弱', [0, 240, 5], '分钟 / 0 不限时'],
     ['tapZoneMode', '单手点击热区', options('edge:仅边缘翻页|onehand-right:右手单手|onehand-left:左手单手|swipe-only:仅滑动翻页')],
     ['desktopShortcuts', '启用桌面快捷键', 'check'],
     ['remember', '记忆阅读位置', 'check'],
@@ -92,7 +90,7 @@ const groups = {
   theme: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI']],
   typography: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   background: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope']],
-  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['环境音', 'ambientPreset ambientVolume ambientSleepMin'], ['单手操作', 'tapZoneMode desktopShortcuts'], ['阅读记忆', 'remember'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
+  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound'], ['自动滚屏', 'autoScrollSpeed'], ['单手操作', 'tapZoneMode desktopShortcuts'], ['阅读记忆', 'remember'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
   interface: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit selectionTools'], ['正文区分', 'userStyle']],
 };
 const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
@@ -180,7 +178,7 @@ export function buildPanel(signal, onAction, onSetting) {
   panes.reading.querySelector('[data-group="段评与 AI 书友"]').append(
     element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),
     element('div', { class: 'fq-actions' }, [button('save-comment-key', '保存 Key'), button('clear-comment-key', '清除 Key'), button('fetch-comment-models', '获取模型')]),
-    note('默认关闭。开启后可写私人段评；选择随正文生成时，通过正文请求钩子同时返回段评，不额外请求，评论仍会占用同次输出额度。其余模式仅在点击生成时请求并消耗接口额度；复用酒馆 API 时上下文遵循酒馆配置，书友与初始赞数均为虚构。自定义口吻留空时使用所选风格；已缓存的热评需重新生成才会改变口吻。自定义接口通过酒馆代理访问，支持获取模型或手填模型名；Key 不进入酒馆设置、主题或备份。'));
+    note('默认关闭。开启后可写私人段评；选择随正文生成时，通过正文请求钩子同时返回段评，不额外请求，正文优先，预算不足可省略段评；格式不对就跳过，不重试、不补发请求，评论仍会占用同次输出额度。其余模式仅在点击生成时请求并消耗接口额度；复用酒馆 API 时上下文遵循酒馆配置，书友与初始赞数均为虚构。自定义口吻留空时使用所选风格；已缓存的热评需重新生成才会改变口吻。自定义接口通过酒馆代理访问，支持获取模型或手填模型名；Key 不进入酒馆设置、主题或备份。'));
   fields.commentApiModel.querySelector('input').setAttribute('list', 'fq-comment-models');
   fields.commentApiModel.append(element('datalist', { id: 'fq-comment-models' }));
   panes.reading.querySelector('[data-group="专注与群像"]').append(note('聚光灯仅在上下滑动时启用，点击普通段落聚焦；关闭后恢复原样。双栏沿用上方宽屏双页摊开，仅在宽屏沉浸分页时生效。'));

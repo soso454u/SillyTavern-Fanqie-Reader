@@ -40,12 +40,12 @@ export class ReaderCommentHook {
     if (typeof r.host.core?.updateMessageBlock !== 'function' || typeof r.host.core?.messageFormatting !== 'function') { r.notice('当前酒馆缺少安全的正文重绘接口，未启用同请求段评。'); return; }
     const nonce = Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('');
     const instruction = [
-      '继续按原有要求生成本次小说正文。正文完成后，额外生成虚构书友评论，不要改变正文格式。',
+      '正文优先：严格遵循原有小说要求、篇幅与格式，先完整输出正文。段评是最低优先级的可选附加内容，不得为段评缩短、改写正文或提前结束情节。',
       s.commentCustomPrompt || COMMENT_VIBES[s.commentVibe]?.instruction || COMMENT_VIBES.mixed.instruction,
       `仅在本次回答末尾追加以下隐藏块，保留标识：<details data-fq-reader-comments="${nonce}" hidden>{JSON}</details>`,
       'JSON 格式：{"paragraphs":[{"quote":"本次正文中某个完整段落的纯文本（不含 Markdown 标记）","comments":[{"author":"虚构网名","tag":"段评","text":"简短评论","likes":0}]}],"chapterReviews":[{"author":"虚构网名","tag":"书评","text":"简短章评","likes":0}]}。',
-      '最多选择 3 个正文段落，每段 2 条评论，另加 3 条章评；quote 必须精确引用本次正文。不要在小说正文中解释评论或输出段落编号。',
-      '优先完整输出正文，段评简短；隐藏块不得放入 Markdown 代码围栏，评论内容只能出现在隐藏块内。',
+      '正文完成且输出预算充足时，最多选 3 段，每段 1 条评论，另加 1 条章评，每条不超过 35 字；quote 必须精确引用本次正文。不要在小说正文中解释评论或输出段落编号。',
+      '若预算不足、要求冲突或无法保证格式正确，完全省略段评，只返回完整正文；不得为评论预留正文额度。隐藏块不得放入 Markdown 代码围栏，评论内容只能出现在隐藏块内。',
     ].join('\n');
     if (Array.isArray(data[key])) data[key] = [...data[key], { role: 'system', content: instruction }];
     else data[key] += `\n\n[书籍模式·本次输出要求]\n${instruction}`;
@@ -66,6 +66,13 @@ export class ReaderCommentHook {
     const closing = text.indexOf('</details>', start);
     const end = closing < 0 ? text.length : closing + '</details>'.length;
     return { body: text.slice(0, start) + text.slice(end), block: text.slice(start, end) };
+  }
+  validData(data) {
+    const comment = item => item && typeof item === 'object' && !Array.isArray(item) && typeof item.text === 'string' && item.text.trim();
+    return data && typeof data === 'object' && !Array.isArray(data)
+      && Array.isArray(data.paragraphs) && Array.isArray(data.chapterReviews)
+      && data.paragraphs.every(row => row && typeof row.quote === 'string' && row.quote.trim() && Array.isArray(row.comments) && row.comments.every(comment))
+      && data.chapterReviews.every(comment);
   }
   maskStreamRecords(records) {
     if (!this.pending.size || this.streamId == null) return;
@@ -105,8 +112,8 @@ export class ReaderCommentHook {
         const displayStart = this.suffix(message.extra.display_text, nonce, true);
         if (displayStart >= 0) message.extra.display_text = this.splitBlock(message.extra.display_text, displayStart).body.trimEnd();
       }
-      if (data && typeof data === 'object' && !Array.isArray(data) && body.trim()) this.ready.set(Number(id), { chatKey: r.chatKey, data });
-      else r.notice('本次段评未完整返回，已移除评论后缀并保留正文；不会补发请求。');
+      if (this.validData(data) && body.trim()) this.ready.set(Number(id), { chatKey: r.chatKey, data });
+      else r.notice('本次段评格式无效或未完整返回，已跳过并保留正文；不会补发请求。');
       const node = [...r.chat.children].find(n => n.getAttribute('mesid') === String(id));
       if (node) { r.host.core.updateMessageBlock(Number(id), message); this.save(id); }
       return;
@@ -119,9 +126,13 @@ export class ReaderCommentHook {
     const paragraphs = [...(message?.querySelectorAll(':scope > .mes_block > .mes_text > p:not([class],[id],[style],[role],[onclick])') ?? [])].map(p => p.textContent.trim()).filter(text => text.length >= 4).slice(0, 120);
     if (!message) return;
     const matchText = text => String(text || '').replace(/\s+/g, ' ').trim();
-    const rows = (Array.isArray(entry.data.paragraphs) ? entry.data.paragraphs : []).filter(row => row && typeof row.quote === 'string' && Array.isArray(row.comments)).map(row => ({ ...row, index: paragraphs.findIndex(text => matchText(text) === matchText(row.quote)) })).filter(row => row.index >= 0);
+    const rows = entry.data.paragraphs.slice(0, 3).map(row => ({ ...row, comments: row.comments.slice(0, 1), index: paragraphs.findIndex(text => matchText(text) === matchText(row.quote)) })).filter(row => row.index >= 0);
     try {
-      const generated = parseGeneratedCommentsJson(JSON.stringify({ paragraphs: rows, chapterReviews: entry.data.chapterReviews }));
+      const generated = parseGeneratedCommentsJson(JSON.stringify({ paragraphs: rows, chapterReviews: entry.data.chapterReviews.slice(0, 1) }));
+      // 无可用段评时跳过，不能用空结果清掉之前的有效评论。
+      if (!Object.values(generated.paragraphs).some(list => list.length) && !generated.chapterReviews.length) {
+        this.ready.delete(Number(id)); return;
+      }
       storeGeneratedChapterComments({ bookKey: r.chatKey, mesId: id, paragraphs, generated });
       this.ready.delete(Number(id)); r.enhancements?.schedule();
     } catch (error) { this.ready.delete(Number(id)); r.notice(`正文已保留，段评保存失败：${error.message}`); }
