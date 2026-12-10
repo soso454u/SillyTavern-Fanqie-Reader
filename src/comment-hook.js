@@ -9,18 +9,26 @@ import { parseGeneratedCommentsJson, storeGeneratedChapterComments } from './par
 // 只处理本插件在当前正文请求中生成的带随机标识的末尾评论块；不扫描或改写历史。
 export class ReaderCommentHook {
   constructor(reader, signal) {
-    this.reader = reader; this.pending = new Map(); this.ready = new Map(); this.type = null;
+    this.reader = reader; this.pending = new Map(); this.ready = new Map(); this.type = null; this.streamDisplays = new WeakMap();
     const guard = callback => (...args) => { try { return callback(...args); } catch { reader.notice('段评钩子处理失败，正文生成继续；本次未追加段评请求。'); } };
+    this.maskStreaming = guard(records => this.maskStreamRecords(records));
     reader.onNative('GENERATION_STARTED', (type, options, dryRun) => {
       this.type = !dryRun && !['quiet', 'impersonate'].includes(type) ? type || 'normal' : null;
-      this.pending.clear(); this.ready.clear();
+      this.pending.clear(); this.ready.clear(); this.streamId = null; this.streamDisplays = new WeakMap();
+    });
+    reader.onNative('STREAM_TOKEN_RECEIVED', () => {
+      if (this.pending.size && this.type) this.streamId = reader.host.context().chat.length - 1;
     });
     reader.onNative('GENERATE_AFTER_DATA', guard((data, dryRun) => this.inject(data, dryRun)));
     reader.onNative('MESSAGE_RECEIVED', guard((id, type) => this.extract(id, type)));
     reader.onNative('CHARACTER_MESSAGE_RENDERED', guard(id => this.save(id)));
     // 流式生成会先结束 UI，再发送 MESSAGE_RECEIVED；保留本次标识供随后提取。
     reader.onNative('GENERATION_ENDED', () => { this.type = null; });
-    reader.onNative('GENERATION_STOPPED', () => { this.type = null; this.pending.clear(); this.ready.clear(); });
+    reader.onNative('GENERATION_STOPPED', guard(() => {
+      this.type = null;
+      if (this.streamId !== null && this.streamId !== undefined) this.extract(this.streamId);
+      // 保留标识到下次生成，停止后的宿主最终重绘仍需清理。
+    }));
     reader.onNative('CHAT_CHANGED', () => { this.type = null; this.pending.clear(); this.ready.clear(); });
     signal.addEventListener('abort', () => { this.type = null; this.pending.clear(); this.ready.clear(); }, { once: true });
   }
@@ -29,7 +37,7 @@ export class ReaderCommentHook {
     if (dryRun || !this.type || !r.active || !s.enableParaComments || s.commentApiMode !== 'main-hook' || !r.chatKey || data?.cache_memory_internal) return;
     const key = Array.isArray(data?.prompt) || typeof data?.prompt === 'string' ? 'prompt' : Array.isArray(data?.messages) ? 'messages' : null;
     if (!key) { r.notice('当前接口未提供可适配的正文请求，未注入段评指令。'); return; }
-    if (typeof r.host.core?.updateMessageBlock !== 'function') { r.notice('当前酒馆缺少安全的正文重绘接口，未启用同请求段评。'); return; }
+    if (typeof r.host.core?.updateMessageBlock !== 'function' || typeof r.host.core?.messageFormatting !== 'function') { r.notice('当前酒馆缺少安全的正文重绘接口，未启用同请求段评。'); return; }
     const nonce = Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('');
     const instruction = [
       '继续按原有要求生成本次小说正文。正文完成后，额外生成虚构书友评论，不要改变正文格式。',
@@ -37,10 +45,44 @@ export class ReaderCommentHook {
       `仅在本次回答末尾追加以下隐藏块，保留标识：<details data-fq-reader-comments="${nonce}" hidden>{JSON}</details>`,
       'JSON 格式：{"paragraphs":[{"quote":"本次正文中某个完整段落的纯文本（不含 Markdown 标记）","comments":[{"author":"虚构网名","tag":"段评","text":"简短评论","likes":0}]}],"chapterReviews":[{"author":"虚构网名","tag":"书评","text":"简短章评","likes":0}]}。',
       '最多选择 3 个正文段落，每段 2 条评论，另加 3 条章评；quote 必须精确引用本次正文。不要在小说正文中解释评论或输出段落编号。',
+      '优先完整输出正文，段评简短；隐藏块不得放入 Markdown 代码围栏，评论内容只能出现在隐藏块内。',
     ].join('\n');
     if (Array.isArray(data[key])) data[key] = [...data[key], { role: 'system', content: instruction }];
     else data[key] += `\n\n[书籍模式·本次输出要求]\n${instruction}`;
     this.pending.set(nonce, { chatKey: r.chatKey });
+  }
+  suffix(text, nonce, partial = false) {
+    const marker = `<details data-fq-reader-comments="${nonce}"`;
+    const start = text.lastIndexOf(marker);
+    if (start >= 0) return start;
+    // 只遮住本次协议特有的标签前缀；不匹配普通 <details> 或正文里的小于号。
+    if (partial) {
+      const index = text.lastIndexOf('<details data-fq-reader-comments');
+      if (index >= 0 && marker.startsWith(text.slice(index))) return index;
+    }
+    return -1;
+  }
+  splitBlock(text, start) {
+    const closing = text.indexOf('</details>', start);
+    const end = closing < 0 ? text.length : closing + '</details>'.length;
+    return { body: text.slice(0, start) + text.slice(end), block: text.slice(start, end) };
+  }
+  maskStreamRecords(records) {
+    if (!this.pending.size || this.streamId == null) return;
+    const r = this.reader, node = [...r.chat.children].find(n => n.getAttribute('mesid') === String(this.streamId));
+    const root = node?.querySelector('.mes_text'), message = r.host.context().chat?.[this.streamId];
+    if (!root || !message || message.is_user || !records.some(record => record.target === root || root.contains(record.target))) return;
+    for (const [nonce, request] of this.pending) {
+      if (request.chatKey !== r.chatKey) continue;
+      const start = this.suffix(message.mes, nonce, true);
+      if (start < 0) continue;
+      // 复用现有正文观察器，在绘制前只处理显示；流式累积文本留给宿主继续接收。
+      const body = this.splitBlock(message.mes, start).body, cached = this.streamDisplays.get(root);
+      const html = cached?.body === body ? cached.html : r.host.core.messageFormatting(body, message.name, message.is_system, false, this.streamId, {}, false);
+      this.streamDisplays.set(root, { body, html });
+      if (root.innerHTML !== html) root.innerHTML = html;
+      return;
+    }
   }
   extract(id, type) {
     if (type === 'first_message' || !Number.isSafeInteger(Number(id))) return;
@@ -48,22 +90,23 @@ export class ReaderCommentHook {
     if (!message || message.is_user || typeof message.mes !== 'string') return;
     for (const [nonce, request] of this.pending) {
       if (request.chatKey !== r.chatKey) continue;
-      const marker = `<details data-fq-reader-comments="${nonce}"`;
-      const start = message.mes.lastIndexOf(marker);
+      const start = this.suffix(message.mes, nonce, true);
       if (start < 0) continue;
-      const tail = message.mes.slice(start);
+      const { body: cleanBody, block: tail } = this.splitBlock(message.mes, start);
       const match = tail.match(/^<details\b[^>]*>([\s\S]*?)<\/details>\s*$/);
-      if (!match) continue;
       let data;
-      try { data = JSON.parse(match[1].trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '')); }
-      catch { r.notice('本次同请求段评格式无效，正文已保留。'); return; }
-      if (!data || typeof data !== 'object') return;
-      const original = message.mes, body = original.slice(0, start).trimEnd();
-      if (!body.trim()) { r.notice('本次回答没有正文，未提取段评。'); return; }
-      // 仅剥离本次响应中带匹配随机标识的独立末尾块，沿用宿主随后的保存时机。
+      try { if (match) data = JSON.parse(match[1].trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '')); }
+      catch { /* 已确认属于本次请求的评论后缀仍要剥离，不能留在正文或下次上下文中。 */ }
+      const original = message.mes, body = cleanBody.trimEnd();
+      // 仅剥离本次响应中带匹配随机标识的评论块，保留块后的正文，沿用宿主保存时机。
       message.mes = body;
       if (Array.isArray(message.swipes) && message.swipes[message.swipe_id] === original) message.swipes[message.swipe_id] = body;
-      this.pending.delete(nonce); this.ready.set(Number(id), { chatKey: r.chatKey, data });
+      if (typeof message.extra?.display_text === 'string') {
+        const displayStart = this.suffix(message.extra.display_text, nonce, true);
+        if (displayStart >= 0) message.extra.display_text = this.splitBlock(message.extra.display_text, displayStart).body.trimEnd();
+      }
+      if (data && typeof data === 'object' && !Array.isArray(data) && body.trim()) this.ready.set(Number(id), { chatKey: r.chatKey, data });
+      else r.notice('本次段评未完整返回，已移除评论后缀并保留正文；不会补发请求。');
       const node = [...r.chat.children].find(n => n.getAttribute('mesid') === String(id));
       if (node) { r.host.core.updateMessageBlock(Number(id), message); this.save(id); }
       return;

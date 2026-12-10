@@ -405,7 +405,7 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
         badge.type = 'button';
         badge.className = 'fq-para-bubble' + (list.length > 0 ? ' has-comments' : '');
         badge.dataset.paraIndex = key;
-        badge.dataset.count = list.length > 0 ? String(list.length) : '+';
+        badge.dataset.count = list.length > 0 ? String(list.length) : '';
         badge.setAttribute('aria-label', `第 ${idx + 1} 段评论 ${list.length} 条`);
         badge.title = list.length > 0 ? `查看本段 ${list.length} 条段评` : '写一条段评';
 

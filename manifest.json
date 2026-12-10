@@ -5,7 +5,7 @@
   "optional": [],
   "js": "index.js",
   "author": "Selene海莉 | Discord: @beauty_co",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "homePage": "https://github.com/soso454u/SillyTavern-Fanqie-Reader",
   "hooks": {
     "activate": "onActivate",

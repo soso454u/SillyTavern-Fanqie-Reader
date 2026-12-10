@@ -412,6 +412,7 @@ export class ReaderAnnotations {
   }
 
   changed(records) {
+    this.reader.commentHook?.maskStreaming(records);
     this.syncMarkIndex();
     let structureChanged = false, bodyChanged = false, markDirty = false;
     const changedMessages = new Set();
