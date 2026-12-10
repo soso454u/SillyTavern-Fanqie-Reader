@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { DEFAULTS, PALETTES, BACKGROUNDS, effectiveBackground, effectiveImage } from './config.js';
+import { DEFAULTS, COMMENT_VIBES, PALETTES, BACKGROUNDS, effectiveBackground, effectiveImage } from './config.js';
 import { assetURL } from './assets.js';
 
 const options = text => text.split('|').map(s => s.split(':'));
@@ -47,8 +47,8 @@ const schema = {
     ['desktopShortcuts', '启用桌面快捷键', 'check'],
     ['remember', '记忆阅读位置', 'check'],
     ['enableParaComments', '启用私人段评与 AI 热评', 'check'],
-    ['commentApiMode', 'AI 段评接口', options('st-quiet:复用酒馆当前 API|openai:自定义 OpenAI 兼容 API')],
-    ['commentVibe', '书友氛围', options('mixed:混合书友|ship:嗑糖发疯|detective:伏笔推理|meme:沙雕玩梗')],
+    ['commentApiMode', 'AI 段评接口', options('st-quiet:单独生成 · 复用当前 API|main-hook:随正文生成（同一请求）|openai:自定义 OpenAI 兼容 API')],
+    ['commentVibe', '书友氛围', Object.entries(COMMENT_VIBES).map(([key, item]) => [key, item.label])],
     ['commentApiBaseUrl', '自定义 API Base URL', 'url'], ['commentApiModel', '自定义模型名', 'text'],
     ['commentCustomPrompt', '书友口吻（可选）', 'text'],
     ['dialogueTint', '群像台词侧边色条', 'check'], ['focusSpotlight', '聚光灯专注（上下滑动）', 'check'],
@@ -68,6 +68,24 @@ export function element(tag, props = {}, children = []) {
   }
   node.append(...children);
   return node;
+}
+// 仅在自有弹窗打开期间跟随可视视口；键盘收放时保持面板和关闭入口可见。
+export function fitReaderOverlay(node, signal) {
+  const viewport = window.visualViewport;
+  if (!viewport) return () => {};
+  let frame = 0, disposed = false;
+  const apply = () => {
+    frame = 0;
+    if (disposed || viewport.scale !== 1) return;
+    for (const [key, value] of Object.entries({ width: viewport.width, height: viewport.height, left: viewport.offsetLeft, top: viewport.offsetTop })) {
+      const text = `${Math.round(value)}px`, property = `--fq-overlay-${key}`;
+      if (node.style.getPropertyValue(property) !== text) node.style.setProperty(property, text);
+    }
+  };
+  const queue = () => { if (!frame) frame = requestAnimationFrame(apply); };
+  const cleanup = () => { disposed = true; cancelAnimationFrame(frame); viewport.removeEventListener('resize', queue); viewport.removeEventListener('scroll', queue); signal?.removeEventListener('abort', cleanup); };
+  viewport.addEventListener('resize', queue, { passive: true }); viewport.addEventListener('scroll', queue, { passive: true });
+  signal?.addEventListener('abort', cleanup, { once: true }); apply(); return cleanup;
 }
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。
 const groups = {
@@ -100,7 +118,7 @@ export function buildPanel(signal, onAction, onSetting) {
   }
   panel.append(tabs, ...Object.values(panes));
   for (const entries of Object.values(schema)) for (const [key, title, kind, unit = ''] of entries) {
-    const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['readerStyle', 'theme', 'mode', 'method', 'animation', 'indent', 'align', 'tapZoneMode'].includes(key);
+    const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['readerStyle', 'theme', 'mode', 'method', 'animation', 'indent', 'align', 'tapZoneMode', 'commentVibe'].includes(key);
     const label = element(isChoice ? 'div' : 'label', { ...(isChoice ? { id: `${id}-label` } : { for: id }), text: title });
     let control;
     if (isChoice) {
@@ -160,9 +178,11 @@ export function buildPanel(signal, onAction, onSetting) {
   ]));
   panes.reading.querySelector('[data-group="自动滚屏"]').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note('上下滑动时生效；触摸、滚轮或生成回复时自动暂停。'));
   panes.reading.querySelector('[data-group="段评与 AI 书友"]').append(
-    element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '留空则不使用独立接口' })]),
-    element('div', { class: 'fq-actions' }, [button('save-comment-key', '保存 Key'), button('clear-comment-key', '清除 Key')]),
-    note('默认关闭。开启后可写私人段评；AI 仅在点击生成时发送正文并消耗接口额度；复用酒馆 API 时上下文遵循酒馆配置，书友与初始赞数均为虚构。自定义接口需支持浏览器跨域；Key 不进入酒馆设置、主题或备份。'));
+    element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),
+    element('div', { class: 'fq-actions' }, [button('save-comment-key', '保存 Key'), button('clear-comment-key', '清除 Key'), button('fetch-comment-models', '获取模型')]),
+    note('默认关闭。开启后可写私人段评；选择随正文生成时，通过正文请求钩子同时返回段评，不额外请求，评论仍会占用同次输出额度。其余模式仅在点击生成时请求并消耗接口额度；复用酒馆 API 时上下文遵循酒馆配置，书友与初始赞数均为虚构。自定义口吻留空时使用所选风格；已缓存的热评需重新生成才会改变口吻。自定义接口通过酒馆代理访问，支持获取模型或手填模型名；Key 不进入酒馆设置、主题或备份。'));
+  fields.commentApiModel.querySelector('input').setAttribute('list', 'fq-comment-models');
+  fields.commentApiModel.append(element('datalist', { id: 'fq-comment-models' }));
   panes.reading.querySelector('[data-group="专注与群像"]').append(note('聚光灯仅在上下滑动时启用，点击普通段落聚焦；关闭后恢复原样。双栏沿用上方宽屏双页摊开，仅在宽屏沉浸分页时生效。'));
   panes.typography.append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
   panes.reading.append(note('保留酒馆外观：不覆盖原生主题，正文排版、字体、目录、划线与分享仍可使用。其他阅读模式直接使用插件自带外观，无需导入主题。'), note('沉浸：双击正文打开设置，中间的笔展开输入。单击编辑可在界面页关闭或用于所有模式。'), group('章节与分享', [element('div', { class: 'fq-actions' }, [button('directory', '打开章节目录'), button('share', '生成分享图'), button('export-ebook', '导出电子书'), button('notebook', '名场面手账本')])]));
@@ -210,6 +230,7 @@ export function syncPanel(panel, state) {
   for (const button of panel.querySelectorAll('[data-background]')) button.setAttribute('aria-pressed', String(button.dataset.background === effectiveBackground(state)));
   for (const key of ['commentApiBaseUrl', 'commentApiModel']) panel.querySelector(`[data-field="${key}"]`).hidden = state.commentApiMode !== 'openai';
   panel.querySelector('#fq-comment-api-key').parentElement.hidden = state.commentApiMode !== 'openai';
+  panel.querySelector('[data-action="fetch-comment-models"]').hidden = state.commentApiMode !== 'openai';
   panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
   for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
   panel.querySelector('[data-field="surfaces"]').hidden = state.unified;

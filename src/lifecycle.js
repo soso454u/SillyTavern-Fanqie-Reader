@@ -86,6 +86,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     const showMore = core?.showMoreMessages ?? context.showMoreMessages;
     let toggleChain = Promise.resolve(), toggleSeq = 0;
     const host = {
+      core,
       context: getContext,
       load: () => getContext().extensionSettings[KEY],
       save: value => { getContext().extensionSettings[KEY] = structuredClone(value); getContext().saveSettingsDebounced(); },

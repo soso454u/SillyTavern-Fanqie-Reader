@@ -85,11 +85,11 @@ export class ReaderEnhancements {
       // 内容未变时保留输入草稿、焦点、按钮和请求状态；流式生成期间不挂载。
       const signature = text.textContent;
       const paragraphs = [...text.querySelectorAll(':scope > p')];
-      if (old?.text === text && old.mesId === id && old.signature === signature && paragraphs.length === old.paragraphs.length && paragraphs.every((p, i) => p === old.paragraphs[i]) && text.nextElementSibling?.classList.contains('fq-chapter-reviews')) continue;
+      if (old?.apiMode === state.commentApiMode && old?.text === text && old.mesId === id && old.signature === signature && paragraphs.length === old.paragraphs.length && paragraphs.every((p, i) => p === old.paragraphs[i]) && text.nextElementSibling?.classList.contains('fq-chapter-reviews')) continue;
       old?.cleanup?.();
-      const ctx = { bookKey: reader.chatKey, mesId: id, signature, paragraphs, text,
+      const ctx = { apiMode: state.commentApiMode, bookKey: reader.chatKey, mesId: id, signature, paragraphs, text,
         signal: this.session.signal,
-        getApiConfig: () => ({ mode: reader.state.commentApiMode, baseUrl: reader.state.commentApiBaseUrl, model: reader.state.commentApiModel, apiKey: loadCommentApiKey(), vibe: reader.state.commentVibe, customPrompt: reader.state.commentCustomPrompt }),
+        getApiConfig: () => ({ getContext: () => reader.host.context(), mode: reader.state.commentApiMode, baseUrl: reader.state.commentApiBaseUrl, model: reader.state.commentApiModel, apiKey: loadCommentApiKey(), vibe: reader.state.commentVibe, customPrompt: reader.state.commentCustomPrompt }),
         isCurrent: () => this.mounts.get(message) === ctx && reader.chatKey === ctx.bookKey && reader.state.enableParaComments && !this.signal.aborted && message.isConnected && message.getAttribute('mesid') === id && !message.querySelector('.edit_textarea'),
         isGenerating: () => reader.isGenerating || this.aiPending,
         onGenerating: value => { this.aiPending = value; },

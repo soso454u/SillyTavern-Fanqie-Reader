@@ -3,6 +3,9 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { fitReaderOverlay } from './ui.js';
+
+let closeReadingReport = null;
 export class ReadingTimeTracker {
   constructor(onTick = () => {}) {
     this.onTick = onTick;
@@ -82,7 +85,8 @@ function formatDuration(seconds) {
   return hours ? hours + " 小时 " + minutes + " 分钟" : minutes + " 分钟";
 }
 
-export function openReadingReportDialog({ bookTitle, messages, record, annotations, colors = {}, onToast = () => {} }) {
+export function openReadingReportDialog({ bookTitle, messages, record, annotations, colors = {}, onToast = () => {}, signal }) {
+  closeReadingReport?.();
   document.getElementById("fq-report-dialog")?.remove();
   const stats = computeBookStats(messages, record, annotations);
   const canvas = document.createElement("canvas");
@@ -120,7 +124,9 @@ export function openReadingReportDialog({ bookTitle, messages, record, annotatio
   const foot = document.createElement("div"); foot.className = "fq-ebook-foot";
   const close = document.createElement("button"); close.type = "button"; close.className = "fq-button"; close.textContent = "关闭";
   const save = document.createElement("button"); save.type = "button"; save.className = "fq-button fq-primary"; save.textContent = "保存纪念卡 PNG";
-  const dismiss = () => overlay.remove();
+  let restoreViewport = () => {};
+  const dismiss = () => { restoreViewport(); signal?.removeEventListener('abort', dismiss); overlay.remove(); if (closeReadingReport === dismiss) closeReadingReport = null; };
+  closeReadingReport = dismiss;
   close.addEventListener("click", dismiss);
   overlay.addEventListener("click", event => { if (event.target === overlay) dismiss(); });
   save.addEventListener("click", () => canvas.toBlob(blob => {
@@ -129,6 +135,7 @@ export function openReadingReportDialog({ bookTitle, messages, record, annotatio
     link.href = url; link.download = String(bookTitle || "阅读纪念卡").replaceAll("/", "_").replaceAll(":", "_") + "-阅读纪念卡.png";
     link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1500); onToast("已保存阅读纪念卡。");
   }, "image/png"));
-  foot.append(close, save); card.append(head, preview, foot); overlay.append(card); document.body.append(overlay);
+  foot.append(close, save); card.append(head, preview, foot); overlay.append(card); document.body.append(overlay); restoreViewport = fitReaderOverlay(overlay, signal);
+  signal?.addEventListener('abort', dismiss, { once: true });
   return stats;
 }

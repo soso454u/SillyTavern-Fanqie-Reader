@@ -3,6 +3,8 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { fitReaderOverlay } from './ui.js';
+
 /**
  * Fanqie Reader v2.2 补丁模块：番茄灵魂「段评 + 章节热评」（支持私人手写 + AI 自动生成）
  * - 支持两种 API 模式：
@@ -12,28 +14,14 @@
  * - 私人段评与 AI 读者段评共存，支持点赞、回复、删除、重生成，并可导出给分享图模块使用
  */
 
+import { COMMENT_VIBES } from './config.js';
+import { generateCommentText } from './comment-api.js';
+
 let closeParagraphDrawer = null;
 const STORAGE_KEY = 'fq_v22_comments_v1';
 const MAX_STORED_CHAPTERS = 120;
 
-export const READER_VIBE_PRESETS = {
-    mixed: {
-        label: '真实番茄风（混合）',
-        instruction: '模拟番茄小说真实读者群像：混合嗑糖尖叫、细节推理、玩梗吐槽、心疼角色和催更党，语气自然口语化，像真人在熬夜追更。',
-    },
-    ship: {
-        label: '嗑糖发疯',
-        instruction: '读者全是嗑学家和感情线狂热粉，专注抓眼神拉丝、醋意、口是心非和宿命感，适当带点可爱的尖叫与颜文字，但不要油腻。',
-    },
-    detective: {
-        label: '伏笔推理党',
-        instruction: '读者全是拿着放大镜看文的细节控，擅长分析人物动机、前后伏笔、台词潜台词和世界观线索，评论精炼有料。',
-    },
-    meme: {
-        label: '沙雕玩梗',
-        instruction: '读者全是段子手和弹幕神评，擅长用简短反差感吐槽、玩梗接龙，每条不超过 35 字，节奏轻快。',
-    },
-};
+export const READER_VIBE_PRESETS = COMMENT_VIBES;
 
 function loadStore() {
     try {
@@ -343,56 +331,13 @@ export async function generateChapterAiComments({
         customPrompt: apiConfig.customPrompt || '',
     });
 
-    let rawOutput = '';
-    const mode = apiConfig.mode || 'st-quiet';
-
-    if (mode === 'openai') {
-        const baseUrl = String(apiConfig.baseUrl || '').replace(/\/+$/, '');
-        const apiKey = String(apiConfig.apiKey || '').trim();
-        const model = String(apiConfig.model || '').trim();
-        if (!baseUrl || !apiKey || !model) {
-            throw new Error('请先在设置中填写自定义 API 的 Base URL、API Key 和 Model');
-        }
-        const url = new URL(baseUrl);
-        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('API 地址必须是无内嵌账号密码的 HTTP(S) 链接。');
-        const endpoint = baseUrl.endsWith('/chat/completions')
-            ? baseUrl
-            : `${baseUrl}/chat/completions`;
-
-        const resp = await fetch(endpoint, {
-            method: 'POST',
-            signal,
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-                model,
-                temperature: 0.85,
-                messages: [
-                    { role: 'system', content: '你只输出严格的 JSON 对象，不输出任何额外说明。' },
-                    { role: 'user', content: prompt },
-                ],
-            }),
-        });
-
-        if (!resp.ok) {
-            const errText = await resp.text().catch(() => '');
-            throw new Error(`API 请求失败 (${resp.status})：${errText.slice(0, 120)}`);
-        }
-        const json = await resp.json();
-        rawOutput = json?.choices?.[0]?.message?.content || '';
-    } else {
-        // 复用酒馆内置静默生成接口
-        const stCtx = window.SillyTavern?.getContext?.();
-        if (!stCtx || typeof stCtx.generateQuietPrompt !== 'function') {
-            throw new Error('未检测到酒馆静默生成接口，请切换为「自定义 OpenAI 兼容 API」模式');
-        }
-        rawOutput = await stCtx.generateQuietPrompt({ quietPrompt: prompt, quietToLoud: false, skipWIAN: true });
-    }
+    const rawOutput = await generateCommentText(apiConfig, prompt, signal);
 
     if (signal?.aborted || !isCurrent()) throw new Error('章节已变化或段评已关闭，本次结果未保存。');
-    const generated = parseGeneratedCommentsJson(rawOutput);
+    return storeGeneratedChapterComments({ bookKey, mesId, paragraphs, generated: parseGeneratedCommentsJson(rawOutput), replaceOldAi });
+}
+
+export function storeGeneratedChapterComments({ bookKey, mesId, paragraphs, generated, replaceOldAi = true }) {
     generated.paragraphs = Object.fromEntries(Object.entries(generated.paragraphs).filter(([idx]) => Number(idx) < paragraphs.length).map(([idx, rows]) => [commentParagraphKey(paragraphs[Number(idx)]), rows]));
     const existing = getChapterComments(bookKey, mesId);
 
@@ -444,7 +389,7 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
     mesTextEl.querySelectorAll('.fq-para-bubble, .fq-chapter-reviews').forEach((el) => el.remove());
 
     const pEls = Array.from(mesTextEl.querySelectorAll(':scope > p:not([class], [id], [role], [onclick])'))
-        .filter((p) => (!p.hasAttribute('style') || p.dataset.fqDialogueTint) && !p.querySelector('button,a,input,textarea,iframe,details,canvas,table,pre,img,video,audio,[onclick],[role]') && (p.textContent || '').trim().length >= 4).slice(0, 120);
+        .filter((p) => (!p.hasAttribute('style') || p.dataset.fqDialogueTint) && !p.querySelector('button:not(.fq-para-bubble),a,input,textarea,iframe,details,canvas,table,pre,img,video,audio,[onclick],[role]') && (p.textContent || '').trim().length >= 4).slice(0, 120);
     const paraTexts = pEls.map(p => p.textContent.trim());
     const badges = []; let mountedSection;
     ctx.cleanup = () => { badges.forEach(b => b.remove()); mountedSection?.remove(); };
@@ -475,7 +420,7 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
                 onChanged: refresh, onToast, signal, onSave,
             });
         });
-        pEl.after(badge); badges.push(badge);
+        pEl.appendChild(badge); badges.push(badge);
     });
 
     // 2. 章末热评区
@@ -489,13 +434,14 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
 
     const title = document.createElement('span');
     title.className = 'fq-cr-title';
-    title.textContent = `本章热评（${data.chapterReviews.length}）`;
+    title.textContent = `本章讨论 · ${data.chapterReviews.length}`;
 
     const aiBtn = document.createElement('button');
     aiBtn.type = 'button';
     aiBtn.className = 'fq-cr-ai-btn';
     aiBtn.disabled = Boolean(ctx.pending);
-    aiBtn.textContent = data.chapterReviews.length > 0 ? '✨ 刷新 AI 段评/热评' : '✨ AI 生成段评与热评';
+    aiBtn.textContent = data.chapterReviews.length > 0 ? '换一批书友' : '邀请 AI 书友';
+    if (getApiConfig?.().mode === 'main-hook') { aiBtn.disabled = true; aiBtn.textContent = '随正文生成'; }
     aiBtn.addEventListener('click', async () => {
         if (ctx.pending || !isCurrent()) return;
         ctx.pending = true;
@@ -534,7 +480,7 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
         empty.textContent = '还没有章评，可以自己写一条，或点右上角让 AI 书友来聊聊这一章。';
         listEl.appendChild(empty);
     } else {
-        for (const review of data.chapterReviews) {
+        for (const review of data.chapterReviews.slice(0, 3)) {
             listEl.appendChild(renderCommentItem(review, {
                 onLike: () => {
                     toggleCommentLike(bookKey, mesId, review.id, null);
@@ -550,12 +496,16 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
         }
     }
     section.appendChild(listEl);
+    if (data.chapterReviews.length > 3) {
+      const all = document.createElement('button'); all.type = 'button'; all.className = 'fq-cr-all'; all.textContent = `查看全部 ${data.chapterReviews.length} 条评论`;
+      all.addEventListener('click', () => openParagraphDrawer({ bookKey, mesId, paraIndex: null, onChanged: refresh, onToast, signal, onSave })); section.append(all);
+    }
 
     // 用户章评输入框
     const form = document.createElement('form');
     form.className = 'fq-cr-form';
-    const input = document.createElement('input');
-    input.type = 'text';
+    const input = document.createElement('textarea');
+    input.rows = 2; input.maxLength = 2000;
     input.className = 'fq-cr-input';
     input.placeholder = '写下你对这一章的感想…';
     const submit = document.createElement('button');
@@ -601,7 +551,7 @@ function renderCommentItem(comment, { onLike, onDelete, onSave, onReply }) {
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'fq-comment-del';
-    delBtn.textContent = '×';
+    delBtn.textContent = '删除';
     delBtn.title = '删除这条评论';
     delBtn.addEventListener('click', () => { try { onDelete(); } catch (error) { window.alert(error.message); } });
 
@@ -610,13 +560,13 @@ function renderCommentItem(comment, { onLike, onDelete, onSave, onReply }) {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'fq-comment-like'; button.textContent = label; button.addEventListener('click', callback); actions.append(button);
     }
     actions.append(likeBtn, delBtn);
-    head.append(author, tag, actions);
+    head.append(author, tag);
 
     const body = document.createElement('div');
     body.className = 'fq-comment-body';
     body.textContent = comment.text;
 
-    row.append(head, body);
+    row.append(head, body, actions);
     return row;
 }
 
@@ -630,8 +580,9 @@ export function openParagraphDrawer({ bookKey, mesId, paraIndex, paraExcerpt = '
     const backdrop = document.createElement('div');
     backdrop.id = 'fq-para-drawer-backdrop';
     backdrop.className = 'fq-drawer-backdrop';
+    let restoreViewport = () => {};
     const previousFocus = document.activeElement;
-    const close = () => { signal?.removeEventListener('abort', close); backdrop.remove(); if (closeParagraphDrawer === close) closeParagraphDrawer = null; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
+    const close = () => { restoreViewport(); signal?.removeEventListener('abort', close); backdrop.remove(); if (closeParagraphDrawer === close) closeParagraphDrawer = null; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
     closeParagraphDrawer = close;
 
     const drawer = document.createElement('div');
@@ -642,12 +593,12 @@ export function openParagraphDrawer({ bookKey, mesId, paraIndex, paraExcerpt = '
     const renderBody = () => {
         drawer.innerHTML = '';
         const data = getChapterComments(bookKey, mesId);
-        const list = data.paragraphs[String(paraIndex)] || [];
+        const list = paraIndex === null ? data.chapterReviews : data.paragraphs[String(paraIndex)] || [];
 
         const head = document.createElement('div');
         head.className = 'fq-drawer-head';
         const hTitle = document.createElement('strong');
-        hTitle.textContent = `段评（${list.length}）`;
+        hTitle.textContent = `${paraIndex === null ? '本章讨论' : '段落讨论'} · ${list.length}`;
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'fq-drawer-close';
@@ -692,8 +643,8 @@ export function openParagraphDrawer({ bookKey, mesId, paraIndex, paraExcerpt = '
 
         const form = document.createElement('form');
         form.className = 'fq-cr-form';
-        const input = document.createElement('input');
-        input.type = 'text';
+        const input = document.createElement('textarea');
+        input.rows = 2; input.maxLength = 2000;
         input.className = 'fq-cr-input';
         input.placeholder = '发一条段评吐槽或嗑糖…';
         const btn = document.createElement('button');
@@ -704,7 +655,7 @@ export function openParagraphDrawer({ bookKey, mesId, paraIndex, paraExcerpt = '
         form.addEventListener('submit', (e) => {
             e.preventDefault();
             if (!input.value.trim()) return;
-            try { addUserParagraphComment(bookKey, mesId, paraIndex, input.value); renderBody(); onChanged(); } catch (error) { onToast(error.message); }
+            try { if (paraIndex === null) addUserChapterReview(bookKey, mesId, input.value); else addUserParagraphComment(bookKey, mesId, paraIndex, input.value); renderBody(); onChanged(); } catch (error) { onToast(error.message); }
         });
         drawer.appendChild(form);
     };
@@ -712,8 +663,9 @@ export function openParagraphDrawer({ bookKey, mesId, paraIndex, paraExcerpt = '
     backdrop.addEventListener('click', close);
     backdrop.appendChild(drawer);
     document.body.appendChild(backdrop);
+    restoreViewport = fitReaderOverlay(backdrop, signal);
     renderBody();
     signal?.addEventListener('abort', close, { once: true });
     backdrop.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });
-    drawer.focus();
+    drawer.focus({ preventScroll: true });
 }

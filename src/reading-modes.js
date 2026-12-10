@@ -53,7 +53,7 @@ export class FocusSpotlightController {
     }
 
     _focusFirstVisible(container) {
-        const paragraphs = Array.from(container.querySelectorAll(':scope > .mes > .mes_block > .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(button, a, input, textarea, iframe, details, canvas, table, pre))'));
+        const paragraphs = Array.from(container.querySelectorAll(':scope > .mes > .mes_block > .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(button:not(.fq-para-bubble), a, input, textarea, iframe, details, canvas, table, pre))'));
         const viewportMid = window.innerHeight * 0.35;
         const hit = paragraphs.find((p) => {
             const rect = p.getBoundingClientRect();
@@ -65,7 +65,7 @@ export class FocusSpotlightController {
     _handleClick(e) {
         if (e.target?.closest?.('button,a,input,textarea,select,[contenteditable],details') || window.getSelection()?.isCollapsed === false) return;
         const p = e.target?.closest?.('.mes_text > p');
-        if (p && !p.matches('[class],[id]') && p.parentElement?.parentElement?.parentElement?.parentElement === this.getContainer() && !p.matches('[style],[role],[onclick]') && !p.querySelector('button,a,input,textarea,iframe,details,canvas')) {
+        if (p && !p.matches('[class],[id]') && p.parentElement?.parentElement?.parentElement?.parentElement === this.getContainer() && !p.matches('[style],[role],[onclick]') && !p.querySelector('button:not(.fq-para-bubble),a,input,textarea,iframe,details,canvas')) {
             this._focusParagraph(p);
         }
     }
@@ -79,7 +79,7 @@ export class FocusSpotlightController {
 
         const container = this.getContainer?.();
         if (!container) return;
-        const list = Array.from(container.querySelectorAll(':scope > .mes > .mes_block > .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(button, a, input, textarea, iframe, details, canvas, table, pre))'))
+        const list = Array.from(container.querySelectorAll(':scope > .mes > .mes_block > .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(button:not(.fq-para-bubble), a, input, textarea, iframe, details, canvas, table, pre))'))
             .filter((p) => !p.closest('think, details, .fq-chapter-reviews'));
         if (list.length === 0) return;
 

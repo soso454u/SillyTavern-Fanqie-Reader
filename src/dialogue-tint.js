@@ -77,7 +77,7 @@ export function applyDialogueTint(rootEl, options = {}) {
     const paragraphs = rootEl.querySelectorAll('.mes_text > p:not([class], [id], [style], [role], [onclick])');
     paragraphs.forEach((p) => {
         if (p.closest('think, details, .fq-chapter-reviews')) return;
-        if (p.querySelector('button,a,input,textarea,iframe,details,canvas,table,pre')) return;
+        if (p.querySelector('button:not(.fq-para-bubble),a,input,textarea,iframe,details,canvas,table,pre')) return;
         const text = (p.textContent || '').trim();
         if (!DIALOGUE_QUOTE_RE.test(text)) {
             delete p.dataset.fqDialogueTint; delete p.dataset.fqSpeaker; delete p.dataset.fqDialogueColor; return;

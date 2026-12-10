@@ -174,7 +174,8 @@ export function prepareShare(ctx, rawSettings, content, people, family) {
   const labelKey=tokens=>tokens.map(t=>t.mask?`[anonymous:${t.mask.index}]`:t.value).join('');
   if(name.length && title.length && labelKey(name)===labelKey(title))name=[];
   const credit = s.showCredit ? privateTokens(s.signature || 'SELENE · 故事摘记', metaPeople, true) : [];
-  const commentTokens = s.comment?.trim() ? privateTokens(s.comment.trim(), metaPeople, true) : [];
+  const commentText = [s.comment?.trim(), s.includeParaComments ? String(content.paragraphComments || '').slice(0, 400) : ''].filter(Boolean).join('\n\n');
+  const commentTokens = commentText ? privateTokens(commentText, metaPeople, true) : [];
   if (Object.hasOwn(stationeryGeometry, s.layout)) {
     return prepareStationeryShare(ctx, s, content, people, family, { body, title, name, credit, commentTokens, metaPeople });
   }
@@ -672,7 +673,7 @@ function renderArtShare(canvas, model, page, resources, scale) {
   if (oil) ctx.restore();
   if (page === model.pages.length - 1 && model.commentLines?.length) {
     const cy = lines.length ? lines.at(-1).y + bodySize * s.leading + 14 : model.top + 8;
-    drawCommentBlock(ctx, model.commentLines, g.x, cy, g.width, model.commentSize, model.family, oil ? '#fffdf5' : ink, oil ? '#d9bc82' : (s.accent || ink), oil ? '#1e2416' : s.paper);
+    drawCommentBlock(ctx, model.commentLines, g.x, cy, g.width, model.commentSize, model.family, oil ? '#fffdf5' : ink, oil ? '#d9bc82' : (s.accent || ink), oil ? '#1e2416' : s.paper, s);
   }
   const footerY = height - model.creditH - (manuscript ? 62 : 34);
   text(model.creditLines, g.x, footerY, 11, model.family, manuscript ? 'right' : oil ? 'center' : 'left', g.width - (s.showPage ? 65 : 0), oil ? '#cfc4a8' : ink);
@@ -2086,7 +2087,7 @@ export function drawShareLine(ctx,line,x,y,s,family,size=s.size,align=s.align,wi
     xx+=token.width+justify;
   }
 }
-function drawCommentBlock(ctx, lines, x, y, width, size, family, ink, accent, paper) {
+function drawCommentBlock(ctx, lines, x, y, width, size, family, ink, accent, paper, settings) {
   if (!lines?.length) return;
   const h = lines.length * size * 1.52 + 16;
   ctx.save();
@@ -2096,7 +2097,7 @@ function drawCommentBlock(ctx, lines, x, y, width, size, family, ink, accent, pa
   ctx.fillRect(x, y + 6, 3, Math.max(10, h - 12));
   ctx.restore();
   for (let i = 0; i < lines.length; i++) {
-    drawShareLine(ctx, lines[i], x + 14, y + 8 + i * size * 1.52, { letter: .2, lineStyle: 'none' }, family, size, 'left', width - 24, mixHex(ink, paper, .15));
+    drawShareLine(ctx, lines[i], x + 14, y + 8 + i * size * 1.52, { ...settings, letter: .2, lineStyle: 'none' }, family, size, 'left', width - 24, mixHex(ink, paper, .15));
   }
 }
 function drawPaperTexture(ctx, s, height, lines = []) {
@@ -2473,9 +2474,20 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
     const title = (model.titleLines ?? []).map(line => (line.tokens ?? []).map(token => token.value ?? '').join('')).join(' ');
     const subtitle = (model.name ?? []).map(token => token.value ?? '').join('');
     const rendered = renderCinemaStrip({ text, title, subtitle, bgImage: resources.background, scale, subtitleColor: model.s.accent || '#f5d97e' });
-    canvas.width = rendered.width; canvas.height = rendered.height;
+    const factor = rendered.width / 900;
+    const extra = model.commentLines?.length ? Math.ceil(model.commentLines.length * model.commentSize * 1.52 + 40) : 0;
+    canvas.width = rendered.width; canvas.height = rendered.height + Math.round(extra * factor);
     const context = canvas.getContext('2d');
-    if (context) context.drawImage(rendered, 0, 0);
+    if (context) {
+      context.drawImage(rendered, 0, 0);
+      if (extra) {
+        context.save(); context.scale(factor, factor); context.textBaseline = 'top';
+        const top = rendered.height / factor;
+        context.fillStyle = '#0e0f12'; context.fillRect(0, top, 900, extra);
+        drawCommentBlock(context, model.commentLines, 32, top + 12, 836, model.commentSize, model.family, '#f5f0e8', '#f5d97e', '#0e0f12', model.s);
+        context.restore();
+      }
+    }
     return;
   }
   if (artLayouts.has(model.s.layout)) return renderArtShare(canvas, model, page, resources, scale);
@@ -2566,7 +2578,7 @@ export function renderShareImage(canvas, model, page = 0, resources = {}, scale 
   }
   if (page === model.pages.length - 1 && model.commentLines?.length) {
     const cy = pageLines.length ? pageLines.at(-1).y + bodySize * bodyLead + 14 : model.top + 8;
-    drawCommentBlock(ctx, model.commentLines, g.x, cy, g.width, model.commentSize, family, bodyInk, readable(s.accent, s.paper), s.paper);
+    drawCommentBlock(ctx, model.commentLines, g.x, cy, g.width, model.commentSize, family, bodyInk, readable(s.accent, s.paper), s.paper, s);
   }
   const useG = ['dialogue', 'vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'lookbook', 'editorial', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'journal', 'archive', 'cat', 'butterfly', 'diary', 'starlight', 'chiikawa', 'christmas', 'berlin'].includes(s.layout);
   const footerOffset = isMoonlit ? 60 : isBauhaus ? 58 : isEditorial ? 46 : isDirector ? (s.ratio === 'landscape' ? 32 : 42) : ['vogue','kinfolk','broadsheet'].includes(s.layout) ? 58 : ['brutalist','filmstrip','lookbook'].includes(s.layout) ? 54 : s.layout==='botanical' ? 66 : ['cat','butterfly'].includes(s.layout) ? 64 : ['landscape','cinnabar'].includes(s.layout) ? 64 : ['polaroid','ticket','auroraglass','archive','diary'].includes(s.layout) ? 54 : isStar ? 46 : ['chiikawa','christmas'].includes(s.layout) ? 48 : isBerlin ? 50 : 45;

@@ -26,6 +26,28 @@ export const BACKGROUNDS = [
   ...BUILTIN_BACKGROUNDS, ['custom', '自定义上传'],
 ];
 export const MARK_STYLES = ['solid', 'wavy', 'hl-amber', 'hl-sage', 'hl-rose', 'hl-slate'];
+export const COMMENT_VIBES = {
+    mixed: {
+        label: '真实番茄风',
+        instruction: '模拟番茄小说真实读者群像：混合嗑糖尖叫、细节推理、玩梗吐槽、心疼角色和催更党，语气自然口语化，像真人在熬夜追更。',
+    },
+    ship: {
+        label: '嗑糖发疯',
+        instruction: '读者全是嗑学家和感情线狂热粉，专注抓眼神拉丝、醋意、口是心非和宿命感，适当带点可爱的尖叫与颜文字，但不要油腻。',
+    },
+    detective: {
+        label: '伏笔推理党',
+        instruction: '读者全是拿着放大镜看文的细节控，擅长分析人物动机、前后伏笔、台词潜台词和世界观线索，评论精炼有料。',
+    },
+    meme: {
+        label: '沙雕玩梗',
+        instruction: '读者全是段子手和弹幕神评，擅长用简短反差感吐槽、玩梗接龙，每条不超过 35 字，节奏轻快。',
+    },
+    blend: {
+        label: '四种混合',
+        instruction: '同时模拟四组书友：真实番茄风的自然追更感想、嗑糖发疯的感情线讨论、伏笔推理党的细节分析、沙雕玩梗的轻松吐槽。段评和章评整体须覆盖这四种口吻，均衡分配，不要所有评论都写成同一种风格。',
+    },
+};
 export const DEFAULTS = Object.freeze({
   version: VERSION, enabled: true, nativeUI: true, readerStyle: 'fanqie', theme: 'auto', customColors: false, unified: true,
   colors: { paper: '#f6f0e3', ink: '#39372f', canvas: '#e9e3d7', panel: '#fbf7ef', accent: '#af452f', quote: '#af452f' },
@@ -50,7 +72,7 @@ const ranges = {
   eyeCareWarmth: [0, 0.4], eyeCareDim: [0, 0.45], autoScrollSpeed: [1, 10],
   ambientVolume: [0, 1], ambientSleepMin: [0, 240],
 };
-const choices = { commentApiMode: ['st-quiet', 'openai'], commentVibe: ['mixed', 'ship', 'detective', 'meme'], ambientPreset: ['off', 'rain', 'fireplace', 'nightwind', 'cafe'], tapZoneMode: ['edge', 'onehand-right', 'onehand-left', 'swipe-only'], appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
+const choices = { commentApiMode: ['st-quiet', 'main-hook', 'openai'], commentVibe: Object.keys(COMMENT_VIBES), ambientPreset: ['off', 'rain', 'fireplace', 'nightwind', 'cafe'], tapZoneMode: ['edge', 'onehand-right', 'onehand-left', 'swipe-only'], appearancePolicy: ['full', 'fusion'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
 // 融合与独立外观分别保存背景选择。
 export function backgroundKey(state) {
   return state.appearancePolicy === 'fusion' && state.mode !== 'native' ? 'fusionBackground' : 'background';

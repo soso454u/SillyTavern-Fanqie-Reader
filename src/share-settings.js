@@ -136,7 +136,7 @@ export const SHARE_DEFAULTS = Object.freeze({
   font: 'song', fontAsset: '', size: 30, letter: 0, leading: 1.85, paragraph: .75, indent: 2, marginX: 70, marginY: 64, align: 'justify',
   ratio: 'long', quality: 1, lineStyle: 'original', showTitle: true, showChapter: true, showCharName: true, showUserName: true,
   showCharAvatar: false, showUserAvatar: false, showTime: false, showPage: true, showCredit: true, title: '', signature: '',
-  comment: '', moodTag: '', decorations: '', decorOpacity: .85, decorPositions: {}, stickerLayers: [],
+  comment: '', includeParaComments: false, moodTag: '', decorations: '', decorOpacity: .85, decorPositions: {}, stickerLayers: [],
   bodyPrivacy: false, maskStyle: 'blur', maskColorMode: 'theme', maskColor: '#707769', maskRadius: 5, maskBlur: 7, maskWidth: 3.5,
 });
 const shareBackgroundKeys = ['posX', 'posY', 'bgOpacity', 'fade', 'blur', 'overlayOpacity', 'overlay'];

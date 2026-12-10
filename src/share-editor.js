@@ -4,11 +4,12 @@
  */
 
 import { BUILTIN_BACKGROUNDS } from './config.js';
-import { element } from './ui.js';
+import { element, fitReaderOverlay } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
 import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_BUILTIN_STICKERS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, shareBackgroundDefaults, shareBackgroundValues, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
 import { loadFontResource } from './fonts.js';
+import { getTopCommentsForShare } from './para-comments.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale, shareDecorationAnchor } from './share.js';
 
 export function openShareEditor(annotations, useSelection = false, { selection = annotations.selectionRange() } = {}) {
@@ -33,6 +34,8 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     sync(); schedule();
   }
   let people = sharePeople(context, messages), page = 0, model, timer, job = 0, closed = false, busy = false, outputURL, draggingCanvasItem = null;
+  let restoreViewport = () => {};
+  let canvasFrame = 0, pendingDragPoint = null, stickerPreviewDirty = false, stickerBarSignature = '';
   const privateKey = reader.chatKey ? `${shareStorageKey}:people:${reader.chatKey}` : '';
   let keepPeople = false, suppressed = [];
   const cleanPerson = p => ({ anonIndex: Number.isSafeInteger(p.anonIndex)&&p.anonIndex>=0 ? p.anonIndex : Math.max(-1,...people.map((person,i)=>person.anonIndex??i))+1, id: String(p.id || crypto.randomUUID()).slice(0,160), original: String(p.original || '').slice(0,100), aliases: String(p.aliases || '').slice(0,1500), custom: String(p.custom || '').slice(0,100), hiddenWord: String(p.hiddenWord || '某位人物').slice(0,100), ...safeSharePolicies([p])[0] });
@@ -330,8 +333,10 @@ export function openShareEditor(annotations, useSelection = false, { selection =
         output.value = String(val);
         input.style.setProperty('--fq-range-fill', `${(Number(val) - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100}%`);
       }
-      schedule();
+      updateStickerPreview();
+      if (kind !== 'range' && stickerPreviewDirty) persist();
     });
+    if (kind === 'range') listen(input, 'change', () => { if (stickerPreviewDirty) persist(); });
   };
   stickerControls.append(note('快捷摆放位置：'), posGrid);
   addStickerField('x', '水平位置', 'range', { min: 0, max: 100, step: 1 });
@@ -363,6 +368,8 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   const commentInput = make('textarea', { class: 'fq-share-textarea', rows: '2', maxlength: '400', placeholder: '写下一句此刻的读后感、吐槽或书评…', 'aria-label': '书摘批注' });
   commentInput.value = settings.comment || '';
   listen(commentInput, 'input', () => { settings.comment = commentInput.value; settings = normalizeShare(settings); schedule(); });
+  const includeComments = field(noteGroup, 'includeParaComments', '附带当前章节段评（最多 3 条）', 'checkbox');
+  noteGroup.append(note('开启后附带所选章节的热门段评，每条最多 80 字；粘贴摘录不附带聊天段评。评论会经过现有隐私处理，不保存到公共模板。'));
   noteGroup.append(make('label', { class: 'fq-share-field fq-share-stacked' }, [make('span', { text: '书摘批注 / 随感' }), commentInput]));
   let draftDirty = false, lastBaseText = '';
   const excerptBody = advanced(noteGroup, '微调本次摘录文字（不改动原章节）');
@@ -440,18 +447,23 @@ export function openShareEditor(annotations, useSelection = false, { selection =
         ? '当前版式含 1 处配图区域，可自由替换主图或调整色调。'
         : '当前版式为纯文字排版，可选择装裱外框与纸张肌理，或切换含配图版式。';
     if (commentInput.value !== (settings.comment || '')) commentInput.value = settings.comment || '';
+    includeComments.disabled = source.value === 'paste';
     saveAll.hidden = !model || model.pages.length <= 1;
     const layers = settings.stickerLayers || [];
     if (activeSticker >= layers.length) activeSticker = Math.max(0, layers.length - 1);
-    stickerBar.replaceChildren(
+    const barSignature = `${layers.length}:${activeSticker}`;
+    if (stickerBarSignature !== barSignature) {
+      stickerBarSignature = barSignature;
+      stickerBar.replaceChildren(
       ...layers.map((item, idx) => btn(`贴图 ${idx + 1}`, () => { activeSticker = idx; sync(); }, { 'aria-pressed': String(idx === activeSticker) })),
       ...(layers.length ? [btn('移除当前', () => {
-        const next = [...layers]; next.splice(activeSticker, 1);
+        const next = [...(settings.stickerLayers || [])]; next.splice(activeSticker, 1);
         activeSticker = Math.max(0, Math.min(activeSticker, next.length - 1));
         settings = normalizeShare({ ...settings, stickerLayers: next });
         sync(); schedule();
       }, { class: 'fq-share-delete' })] : [note('尚未添加透明贴图。')]),
     );
+    }
     const activeLayer = layers[activeSticker];
     stickerControls.hidden = !activeLayer;
     if (activeLayer) {
@@ -475,7 +487,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     rememberLayoutBackground();
     try {
       localStorage.setItem(shareStorageKey, JSON.stringify({ last: shareSnapshot(settings), templates, backgroundByLayout }));
-      backgroundPending = false;
+      backgroundPending = false; stickerPreviewDirty = false;
       persistPeople();
     } catch {
       status.textContent = '本地存储已满，当前调整仍可导出，但未能记忆。';
@@ -602,7 +614,10 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     }
     const name=message.getAttribute('ch_name')||message.querySelector('.name_text')?.textContent?.trim()||context.chat?.[Number(chapter.value)]?.name||'';
     const customTitle=customTitles[chapter.value]?.title;
-    return {text,marks,title:customTitle||annotations.story(),chapter:chapter.value,role,name,time:message.querySelector('.timestamp')?.textContent?.trim()||'',avatar:message.querySelector('.avatar img')?.getAttribute('src')||''};
+    const paragraphComments = settings.includeParaComments && source.value !== 'paste'
+      ? getTopCommentsForShare(reader.chatKey, chapter.value, 3).map(comment => `[段评 · ${String(comment.author || '书友').slice(0, 20)}${comment.isUser ? '' : ' / AI'}] ${comment.text.slice(0, 80)}${comment.text.length > 80 ? '…' : ''}`).join('\n')
+      : '';
+    return {text,marks,paragraphComments,title:customTitle||annotations.story(),chapter:chapter.value,role,name,time:message.querySelector('.timestamp')?.textContent?.trim()||'',avatar:message.querySelector('.avatar img')?.getAttribute('src')||''};
   }
   let resources={};
   function setExportDisabled(disabled){save.disabled=copyPNG.disabled=saveAll.disabled=disabled;}
@@ -652,9 +667,11 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     }catch(error){if(!closed&&token===job){model=null;canvas.width=canvas.height=1;status.textContent=error.message;}}
     finally{if(!closed&&token===job){busy=false;setExportDisabled(!model);}}
   }
-  function draw(){
+  function draw(syncControls = true){
     const exportScale=safeShareScale(model.height,model.s.quality);
-    renderShareImage(canvas,model,page,resources,Math.min(1,Math.max(.5,preview.clientWidth*(window.devicePixelRatio||1)/800)));sync();
+    renderShareImage(canvas,model,page,resources,Math.min(1,Math.max(.5,preview.clientWidth*(window.devicePixelRatio||1)/800)));
+    if (!syncControls) return;
+    sync();
     dialog.dataset.shareLayout=settings.ratio;
     counter.textContent=`${page+1} / ${model.pages.length}`;
     dims.textContent=`${Math.round(800*exportScale)} × ${Math.round(model.height*exportScale)}`;
@@ -663,7 +680,43 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       ? '内容超长，已自动转为分页导出。'
       : model.pages.length>1 ? `共 ${model.pages.length} 张，可翻页逐张保存。` : '';
   }
-  function schedule(){clearTimeout(timer);job++;busy=true;setExportDisabled(true);dialog.querySelector('.fq-share-privacy-review')?.remove();lastOutput.hidden=true;timer=setTimeout(prepare,180);}
+  function applyDragPoint() {
+    if (!draggingCanvasItem || !pendingDragPoint || !model) return;
+    const point = pendingDragPoint; pendingDragPoint = null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const coord = value => Math.round(Math.max(0, Math.min(100, value)) * 100) / 100;
+    const x = coord((point.x - rect.left) / rect.width * 100 + draggingCanvasItem.offsetX);
+    const y = coord((point.y - rect.top) / rect.height * 100 + draggingCanvasItem.offsetY);
+    if (draggingCanvasItem.type === 'sticker') {
+      const layer = settings.stickerLayers?.[draggingCanvasItem.idx];
+      if (!layer) return;
+      layer.x = x; layer.y = y;
+      if (model.s.stickerLayers?.[draggingCanvasItem.idx]) Object.assign(model.s.stickerLayers[draggingCanvasItem.idx], { x, y });
+    } else {
+      const key = draggingCanvasItem.key;
+      settings.decorPositions = { ...settings.decorPositions, [key]: { x, y } };
+      model.s.decorPositions = { ...model.s.decorPositions, [key]: { x, y } };
+    }
+    stickerPreviewDirty = true;
+  }
+  function queueCanvasPreview() {
+    if (canvasFrame || closed) return;
+    canvasFrame = requestAnimationFrame(() => {
+      canvasFrame = 0;
+      if (closed || !model) return;
+      applyDragPoint();
+      draw(false);
+    });
+  }
+  function updateStickerPreview() {
+    if (!model || busy) { schedule(); return; }
+    model.s.stickerLayers = settings.stickerLayers.map(layer => ({ ...layer }));
+    stickerPreviewDirty = true; lastOutput.hidden = true;
+    dialog.querySelector('.fq-share-privacy-review')?.remove();
+    queueCanvasPreview();
+  }
+  function schedule(){if(draggingCanvasItem)stopDrag({pointerId:draggingCanvasItem.pointerId});cancelAnimationFrame(canvasFrame);canvasFrame=0;clearTimeout(timer);job++;busy=true;setExportDisabled(true);dialog.querySelector('.fq-share-privacy-review')?.remove();lastOutput.hidden=true;timer=setTimeout(prepare,180);}
   function changePage(delta){if(!model||busy)return;page=Math.max(0,Math.min(model.pages.length-1,page+delta));draw();preview.scrollTop=0;}
   async function renderPageBlob(target, targetPage){
     const output=make('canvas');
@@ -721,8 +774,10 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   }
   const cleanup=()=>{
     if(closed)return;
-    if (backgroundPending) persist();
-    closed=true;controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
+    applyDragPoint();
+    if (backgroundPending || stickerPreviewDirty) persist();
+    cancelAnimationFrame(canvasFrame); canvasFrame = 0; pendingDragPoint = null; draggingCanvasItem = null;
+    closed=true;restoreViewport();controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
     for(const item of thumbnailModels.values()){item.canvas.width=item.canvas.height=1;}
     thumbnailModels.clear();
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const pending of faces.values())pending.then(resource=>resource.dispose()).catch(()=>{});faces.clear();
@@ -730,7 +785,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   };
   // 贴纸与装饰共用画布拖拽；装饰未移动过时继续使用原版式锚点。
   listen(canvas, 'pointerdown', event => {
-    if (!model) return;
+    if (!model || busy || draggingCanvasItem || event.button !== 0 || event.isPrimary === false) return;
     const layers = settings.stickerLayers || [];
     const decorations = String(model.s.decorations || '').split(',').filter(key => Object.hasOwn(SHARE_DECORATIONS, key));
     if (!layers.length && !decorations.length) return;
@@ -752,43 +807,39 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     });
     if (!hit) return;
     if (hit.type === 'sticker') activeSticker = hit.idx;
-    draggingCanvasItem = { pointerId: event.pointerId, ...hit };
+    const anchor = hit.type === 'sticker'
+      ? { x: layers[hit.idx].x * 8, y: layers[hit.idx].y / 100 * model.height }
+      : settings.decorPositions?.[hit.key]
+        ? { x: settings.decorPositions[hit.key].x * 8, y: settings.decorPositions[hit.key].y / 100 * model.height }
+        : shareDecorationAnchor(hit.key, model);
+    draggingCanvasItem = { pointerId: event.pointerId, offsetX: (anchor.x - px) / 8, offsetY: (anchor.y - py) / model.height * 100, ...hit };
+    lastOutput.hidden = true; dialog.querySelector('.fq-share-privacy-review')?.remove();
     canvas.setPointerCapture?.(event.pointerId);
     canvas.style.cursor = 'grabbing';
     event.preventDefault();
   });
   listen(canvas, 'pointermove', event => {
     if (!draggingCanvasItem || event.pointerId !== draggingCanvasItem.pointerId || !model) return;
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const x = Math.round(Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)));
-    const y = Math.round(Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100)));
-    if (draggingCanvasItem.type === 'sticker') {
-      const layer = settings.stickerLayers?.[draggingCanvasItem.idx];
-      if (!layer) return;
-      layer.x = x; layer.y = y;
-      if (model.s?.stickerLayers?.[draggingCanvasItem.idx]) {
-        model.s.stickerLayers[draggingCanvasItem.idx].x = x;
-        model.s.stickerLayers[draggingCanvasItem.idx].y = y;
-      }
-    } else {
-      const key = draggingCanvasItem.key;
-      settings.decorPositions = { ...settings.decorPositions, [key]: { x, y } };
-      model.s.decorPositions = { ...model.s.decorPositions, [key]: { x, y } };
-    }
-    draw();
+    pendingDragPoint = { x: event.clientX, y: event.clientY };
+    queueCanvasPreview();
   });
   const stopDrag = event => {
     if (!draggingCanvasItem || event.pointerId !== draggingCanvasItem.pointerId) return;
+    if (event.type === 'pointerup') pendingDragPoint = { x: event.clientX, y: event.clientY };
+    cancelAnimationFrame(canvasFrame); canvasFrame = 0;
+    applyDragPoint();
+    const pointerId = draggingCanvasItem.pointerId;
     draggingCanvasItem = null;
+    if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture(pointerId);
     settings = normalizeShare(settings);
-    persist(); sync();
+    draw(false); persist(); sync();
   };
   listen(canvas, 'pointerup', stopDrag);
   listen(canvas, 'pointercancel', stopDrag);
+  listen(canvas, 'lostpointercapture', stopDrag);
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter,dialogueSpan])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;if(node===source){revealPaste();if(source.value==='dialogue'&&settings.layout!=='dialogue')chooseLayout('dialogue');}schedule();});
-  document.body.append(dialog);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
+  document.body.append(dialog);restoreViewport=fitReaderOverlay(dialog,signal);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
   revealPaste();
   Promise.all([
     Promise.all([

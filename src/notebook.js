@@ -3,6 +3,8 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { fitReaderOverlay } from './ui.js';
+
 /**
  * Fanqie Reader v2.2 补丁模块：跨角色「名场面手账本」
  * - 全局聚合来自不同角色卡/聊天的划线、批注、书签与精选段评
@@ -149,8 +151,9 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
     const backdrop = document.createElement('div');
     backdrop.id = 'fq-notebook-backdrop';
     backdrop.className = 'fq-drawer-backdrop';
+    let restoreViewport = () => {};
     const previousFocus = document.activeElement;
-    const close = () => { signal?.removeEventListener('abort', close); backdrop.remove(); if (closeNotebookDialog === close) closeNotebookDialog = null; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
+    const close = () => { restoreViewport(); signal?.removeEventListener('abort', close); backdrop.remove(); if (closeNotebookDialog === close) closeNotebookDialog = null; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
     closeNotebookDialog = close;
 
     const panel = document.createElement('div');
@@ -306,8 +309,9 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
     backdrop.addEventListener('click', close);
     backdrop.appendChild(panel);
     document.body.appendChild(backdrop);
+    restoreViewport = fitReaderOverlay(backdrop, signal);
     render();
     signal?.addEventListener('abort', close, { once: true });
     backdrop.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });
-    panel.focus();
+    panel.focus({ preventScroll: true });
 }

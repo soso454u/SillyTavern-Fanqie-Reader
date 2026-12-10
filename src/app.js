@@ -16,6 +16,8 @@ import { openEbookDialog } from './ebook.js';
 import { AmbientSoundEngine } from './ambient.js';
 import { ReadingTimeTracker, openReadingReportDialog } from './stats-card.js';
 import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword } from './radar-timeline.js';
+import { ReaderCommentHook } from './comment-hook.js';
+import { fetchCommentModels } from './comment-api.js';
 import { exportCommentData, importCommentData } from './para-comments.js';
 import { exportNotebookData, importNotebookData } from './notebook.js';
 import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
@@ -440,6 +442,7 @@ export class Reader {
     });
     this.resizeObserver.observe(chat); this.resizeObserver.observe(sheld);
     this.eventCleanup = [];
+    this.commentHook = new ReaderCommentHook(this, signal);
     this.onNative('CHAT_CHANGED', () => {
       this.enhancements?.reset();
       this.readingTracker?.stop(); this.readingTracker = null;
@@ -493,6 +496,7 @@ export class Reader {
   }
   setting(key, value) {
     if (!this.active) return;
+    if (['commentApiMode', 'commentApiBaseUrl'].includes(key)) { this.commentModelsController?.abort(); this.panel.querySelector('#fq-comment-models').replaceChildren(); }
     this.pendingSettings ??= new Set(); this.pendingSettings.add(key);
     if (this.pendingAnchor === undefined && typographyKeys.has(key)) this.pendingAnchor = this.anchor();
     const [name, sub] = (key === 'background' ? backgroundKey(this.state) : key === 'customImage' ? imageKey(this.state) : key).split('.');
@@ -1312,10 +1316,35 @@ export class Reader {
     this.state = normalize({ ...data.settings, appearancePolicy: this.state.appearancePolicy, enabled: true, records: this.state.records, annotations: this.state.annotations, themes: this.state.themes });
     this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); this.persist(); this.notice('主题已导入；自定义图片需在本设备重新上传。');
   }
+  async fetchCommentModels() {
+    if (this.state.commentApiMode !== 'openai') return;
+    this.commentModelsController?.abort();
+    const controller = this.commentModelsController = new AbortController();
+    const onAbort = () => controller.abort();
+    const parentSignal = this.abort.signal;
+    parentSignal.addEventListener('abort', onAbort, { once: true });
+    const button = this.panel.querySelector('[data-action="fetch-comment-models"]');
+    const baseUrl = this.state.commentApiBaseUrl, apiKey = loadCommentApiKey();
+    const current = () => this.active && this.commentModelsController === controller && this.state.commentApiMode === 'openai' && this.state.commentApiBaseUrl === baseUrl && loadCommentApiKey() === apiKey;
+    button.disabled = true; this.notice('正在获取段评模型列表…');
+    try {
+      const models = await fetchCommentModels({ baseUrl, apiKey, getContext: () => this.host.context() }, controller.signal);
+      if (!current()) return;
+      this.panel.querySelector('#fq-comment-models').replaceChildren(...models.map(id => element('option', { value: id })));
+      this.notice(`已获取 ${models.length} 个模型，点开模型输入框选择；也可手动填写。`);
+    } catch (error) {
+      if (current() && !controller.signal.aborted) this.notice(`${error.message} 可继续手动填写模型名。`);
+    } finally {
+      parentSignal.removeEventListener('abort', onAbort);
+      if (this.commentModelsController === controller) { button.disabled = false; this.commentModelsController = null; }
+    }
+  }
   async action(action) {
     const s = this.state;
+    if (action === 'fetch-comment-models') await this.fetchCommentModels();
     if (action === 'notebook') this.enhancements.openNotebook();
     if (action === 'save-comment-key' || action === 'clear-comment-key') {
+      this.commentModelsController?.abort(); this.panel.querySelector('#fq-comment-models').replaceChildren();
       const input = this.panel.querySelector('#fq-comment-api-key');
       try { saveCommentApiKey(action === 'clear-comment-key' ? '' : input.value); input.value = loadCommentApiKey(); this.notice(action === 'clear-comment-key' ? '已清除本机 API Key。' : 'API Key 已保存到本机，不会随配置导出。'); } catch { this.notice('API Key 保存失败：本机存储不可用。'); }
     }
@@ -1336,13 +1365,13 @@ export class Reader {
     if (action === 'reading-stats') {
       const context = this.host.context();
       const bookTitle = context.groups?.find(g => String(g.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '未命名故事';
-      openReadingReportDialog({ bookTitle, messages: context.chat ?? [], record: this.record(), annotations: this.annotations.marks(), colors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
+      openReadingReportDialog({ signal: this.abort.signal, bookTitle, messages: context.chat ?? [], record: this.record(), annotations: this.annotations.marks(), colors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
     }
     if (action === 'export-ebook') {
       this.closeDirectory();
       const context = this.host.context();
       const bookTitle = context.groups?.find(g => String(g.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '未命名故事';
-      openEbookDialog({ context, messages: context.chat ?? [], bookTitle, authorName: context.name1 || '', record: this.record(), annotations: this.annotations.marks(), coverColors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
+      openEbookDialog({ signal: this.abort.signal, context, messages: context.chat ?? [], bookTitle, authorName: context.name1 || '', record: this.record(), annotations: this.annotations.marks(), coverColors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
     }
     if (action === 'export-notes') this.annotations.exportAnnotationsMarkdown();
     if (action === 'toggle-autoscroll') this.toggleAutoScroll();
