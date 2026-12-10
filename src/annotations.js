@@ -45,6 +45,7 @@ export class ReaderAnnotations {
     this.toolbar = element('div', { id: 'fq-selection-tools', hidden: '', role: 'toolbar', 'aria-label': '选中文字操作' }, [
       button('copy', '复制'),
       button('copy-clean', '复制纯文'),
+      button('notebook', '收进手账'),
       button('underline', '直线'),
       button('wave', '波浪线'),
       element('span', { class: 'fq-hl-group', role: 'group', 'aria-label': '荧光笔' }, [
@@ -74,6 +75,7 @@ export class ReaderAnnotations {
       const selected = (event.detail ? pressedSelection : null) ?? this.selection;
       pressedSelection = null;
       if (!action || !selected?.root.isConnected || !this.reader.state.selectionTools) return;
+      if (action === 'notebook') reader.enhancements?.saveSelection(selected);
       if (action === 'copy') navigator.clipboard.writeText(selected.quote).catch(() => this.reader.notice('复制失败，请使用系统复制菜单。'));
       if (action === 'copy-clean') copyCleanSelection(window.getSelection(), text => this.reader.notice(text));
       if (action === 'underline') this.toggleUnderline('solid', selected);
@@ -414,6 +416,8 @@ export class ReaderAnnotations {
     let structureChanged = false, bodyChanged = false, markDirty = false;
     const changedMessages = new Set();
     for (const record of records) {
+      const owned = node => nodeElement(node)?.closest('.fq-para-bubble,.fq-chapter-reviews');
+      if (owned(record.target) || record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].length && [...record.addedNodes, ...record.removedNodes].every(owned)) continue;
       if (record.target === this.reader.chat) {
         for (const node of record.removedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) {
           this.cache.delete(node); this.pending.delete(node); this.dialogueApplied.delete(node);
@@ -446,6 +450,7 @@ export class ReaderAnnotations {
     }
     if (structureChanged) this.reader.messageNodes = null;
     if (structureChanged || bodyChanged) {
+      this.reader.enhancements?.schedule();
       this.reader.tocRevision = (this.reader.tocRevision ?? 0) + 1;
       if (structureChanged || !this.reader.isGenerating) {
         if (!structureChanged) for (const msg of changedMessages) this.reader.pager?.invalidateMessage(msg);

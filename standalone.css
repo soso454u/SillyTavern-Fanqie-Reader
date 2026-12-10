@@ -640,6 +640,17 @@ body #form_sheld :is(.qr--button, .menu_button, button) :is(span, i) {
   text-shadow: none !important;
 }
 
+/* 扩展详情的加载行由普通 div/span 和旋转图标组成，没有扩展名称类。 */
+body .extensions_info {
+  --SmartThemeBodyColor: var(--fq-ink) !important;
+  color: var(--fq-ink) !important;
+  text-shadow: none !important;
+}
+body .extensions_info .flex-container:has(> .fa-spinner) > :is(span, .fa-spinner) {
+  color: var(--fq-muted) !important;
+  text-shadow: none !important;
+}
+
 /* 两个原生菜单直接展开，优先使用可用高度，不增加分组翻页。 */
 body :is(#options, #extensionsMenu) {
   box-sizing: border-box;

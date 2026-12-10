@@ -25,6 +25,7 @@ export function installReadingInteractions(reader, signal) {
   const quiet = () => !busy() && performance.now() >= ignoreUntil && performance.now() - lastScroll >= 400;
   const fastQuiet = () => !fastBusy() && performance.now() >= ignoreUntil && performance.now() - lastScroll >= 400;
   const edit = target => {
+    if (reader.state.focusSpotlight && !reader.pager.active()) return;
     const enabled = reader.state.textEdit === 'all' || reader.state.textEdit === 'immersive' && reader.state.mode === 'immersive';
     if (!enabled || !quiet() || window.getSelection()?.isCollapsed === false) return;
     const message = target.closest('#chat > .mes'), button = message?.querySelector('.mes_edit');

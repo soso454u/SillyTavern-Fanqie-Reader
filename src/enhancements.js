@@ -1,0 +1,107 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
+import { mountChapterCommentsUI } from './para-comments.js';
+import { addNotebookEntry, openNotebookDialog } from './notebook.js';
+import { applyDialogueTint, clearDialogueTint } from './dialogue-tint.js';
+import { FocusSpotlightController } from './reading-modes.js';
+
+const commentSecretKey = 'fanqie_reader_comment_api_key';
+export function loadCommentApiKey() {
+  try { return localStorage.getItem(commentSecretKey) || ''; } catch { return ''; }
+}
+export function saveCommentApiKey(value) {
+  if (value) localStorage.setItem(commentSecretKey, value.trim());
+  else localStorage.removeItem(commentSecretKey);
+}
+
+// 复用原有消息观察器及帧合并，不增加全聊天轮询或另一套滚屏器。
+export class ReaderEnhancements {
+  constructor(reader, signal) {
+    this.reader = reader; this.signal = signal; this.mounts = new Map();
+    this.spotlight = new FocusSpotlightController(() => reader.chat);
+    signal.addEventListener('abort', () => this.dispose(), { once: true });
+  }
+  saveSelection(selected, kind = 'highlight', note = '') {
+    const reader = this.reader, context = reader.host.context();
+    if (!reader.chatKey) return reader.notice('请先打开一个聊天。');
+    const character = context.groups?.find(g => String(g.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '未命名故事';
+    try {
+      if (addNotebookEntry({ bookKey: reader.chatKey, bookTitle: character, character, mesId: selected.id, text: selected.quote, kind, note })) reader.notice('已收进名场面手账本。');
+    } catch (error) { reader.notice(error.message); }
+  }
+  openNotebook() { openNotebookDialog({ signal: this.session?.signal ?? this.signal, onToast: text => this.reader.notice(text) }); }
+  reset() {
+    this.session?.abort(); this.session = new AbortController();
+    this.commentsEnabled = this.tintEnabled = false;
+    const hadComments = this.mounts.size > 0;
+    for (const ctx of this.mounts.values()) ctx.cleanup?.();
+    this.mounts.clear();
+    if (hadComments && this.reader.active && !this.signal.aborted) this.reader.queueLayout(true);
+    clearDialogueTint(this.reader.chat); this.spotlight.dispose();
+    document.getElementById('fq-para-drawer-backdrop')?.remove();
+    document.getElementById('fq-notebook-backdrop')?.remove();
+    this.chatKey = this.reader.chatKey;
+  }
+  schedule() {
+    if (this.frame || this.signal.aborted) return;
+    this.frame = requestAnimationFrame(() => { this.frame = 0; this.sync(); });
+  }
+  sync() {
+    const reader = this.reader, state = reader.state;
+    if (this.signal.aborted || !reader.active) return;
+    if (this.chatKey !== reader.chatKey || !this.session) this.reset();
+    if (!state.enableParaComments && !state.dialogueTint && !state.focusSpotlight) {
+      if (this.mounts.size || this.commentsEnabled || this.tintEnabled || this.spotlight._enabled) this.reset();
+      this.commentsEnabled = this.tintEnabled = false; return;
+    }
+    const enabled = state.enableParaComments && !!reader.chatKey && !reader.isGenerating;
+    const tint = state.dialogueTint && !reader.isGenerating;
+    if (!enabled) {
+      if (this.commentsEnabled) this.reset();
+      this.commentsEnabled = false;
+    } else this.commentsEnabled = true;
+    this.spotlight.setEnabled(state.focusSpotlight && !reader.isGenerating && !reader.editingMessage && !reader.pager?.active());
+    if (!tint && this.tintEnabled) clearDialogueTint(reader.chat);
+    this.tintEnabled = tint;
+    if (reader.isGenerating) return;
+    const context = reader.host.context();
+    const speakers = [...new Set([context.name1, context.name2, ...(context.chat ?? []).slice(-200).map(m => m?.name)].filter(Boolean))];
+    const nodes = reader.getMessages(), present = new Set(nodes);
+    for (const [message, ctx] of this.mounts) if (!present.has(message)) { ctx.cleanup?.(); this.mounts.delete(message); }
+    let changed = false;
+    for (const message of nodes) {
+      const text = message.querySelector(':scope > .mes_block > .mes_text');
+      const id = message.getAttribute('mesid');
+      const old = this.mounts.get(message);
+      const editing = !!message.querySelector('.edit_textarea');
+      if (tint && !editing) applyDialogueTint(message, { speakers: speakers });
+      if (!enabled || !text || editing || message.getAttribute('is_system') === 'true') {
+        if (old) { old.cleanup?.(); this.mounts.delete(message); changed = true; }
+        continue;
+      }
+      // 内容未变时保留输入草稿、焦点、按钮和请求状态；流式生成期间不挂载。
+      const signature = text.textContent;
+      const paragraphs = [...text.querySelectorAll(':scope > p')];
+      if (old?.text === text && old.mesId === id && old.signature === signature && paragraphs.length === old.paragraphs.length && paragraphs.every((p, i) => p === old.paragraphs[i]) && text.nextElementSibling?.classList.contains('fq-chapter-reviews')) continue;
+      old?.cleanup?.();
+      const ctx = { bookKey: reader.chatKey, mesId: id, signature, paragraphs, text,
+        signal: this.session.signal,
+        getApiConfig: () => ({ mode: reader.state.commentApiMode, baseUrl: reader.state.commentApiBaseUrl, model: reader.state.commentApiModel, apiKey: loadCommentApiKey(), vibe: reader.state.commentVibe, customPrompt: reader.state.commentCustomPrompt }),
+        isCurrent: () => this.mounts.get(message) === ctx && reader.chatKey === ctx.bookKey && reader.state.enableParaComments && !this.signal.aborted && message.isConnected && message.getAttribute('mesid') === id && !message.querySelector('.edit_textarea'),
+        isGenerating: () => reader.isGenerating || this.aiPending,
+        onGenerating: value => { this.aiPending = value; },
+        onToast: text => reader.notice(text), onLayout: () => reader.queueLayout(true),
+        onSave: comment => this.saveSelection({ id: Number(id), quote: comment.text }, 'comment', `书友：${comment.author}`),
+      };
+      this.mounts.set(message, ctx); mountChapterCommentsUI(text, ctx); changed = true;
+    }
+    if (changed) reader.queueLayout(true);
+  }
+  dispose() {
+    cancelAnimationFrame(this.frame); this.frame = 0;
+    this.reset(); this.session?.abort();
+  }
+}

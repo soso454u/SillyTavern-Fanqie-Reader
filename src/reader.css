@@ -2312,3 +2312,345 @@ html[data-fq-enabled] body[data-fq-enabled] :is(#PersonaManagement, #completion_
   background-color: var(--SmartThemeBlurTintColor) !important;
   border-color: var(--SmartThemeBorderColor) !important;
 }
+
+/* =========================================================
+ * Fanqie Reader v2.2 增量样式补丁
+ * 涵盖：段评气泡、段评抽屉、章末热评区、名场面手账本、
+ *       群像台词微高亮、聚光灯专注模式、自动滚屏悬浮条、双栏精装书
+ * ========================================================= */
+
+/* ---------- 1. 段落末尾段评气泡 ---------- */
+.fq-para-bubble {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    vertical-align: middle;
+    border-radius: 9px 9px 9px 2px;
+    border: 1px solid var(--fq-line, rgba(128, 128, 128, 0.28));
+    background: var(--fq-soft, rgba(128, 128, 128, 0.08));
+    color: var(--fq-muted, rgba(128, 128, 128, 0.78));
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.42;
+    transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.16s ease;
+}
+
+.mes_text p:hover .fq-para-bubble,
+.fq-para-bubble.has-comments {
+    opacity: 1;
+}
+
+.fq-para-bubble.has-comments {
+    border-color: var(--fq-accent, #ff6a38);
+    background: var(--fq-soft, rgba(255, 106, 56, 0.14));
+    color: var(--fq-accent, #ff6a38);
+    font-weight: 600;
+}
+
+.fq-para-bubble:hover {
+    transform: translateY(-1px);
+}
+
+/* ---------- 2. 章末热评区 & 通用评论卡片 ---------- */
+.fq-chapter-reviews {
+    margin: 22px 0 8px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--fq-line, rgba(128, 128, 128, 0.2));
+    background: var(--fq-soft, rgba(128, 128, 128, 0.06));
+}
+
+.fq-cr-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.fq-cr-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--fq-ui-ink, inherit);
+}
+
+.fq-cr-ai-btn {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--fq-accent, #ff6a38);
+    background: var(--fq-soft, rgba(255, 106, 56, 0.12));
+    color: var(--fq-accent, #ff6a38);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+
+.fq-cr-ai-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.fq-cr-list,
+.fq-drawer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fq-cr-empty {
+    padding: 14px 8px;
+    text-align: center;
+    font-size: 12px;
+    opacity: 0.65;
+}
+
+.fq-comment-item {
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: var(--fq-panel, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--fq-line, rgba(128, 128, 128, 0.16));
+}
+
+.fq-comment-item.is-user {
+    border-color: var(--fq-accent, rgba(255, 106, 56, 0.45));
+}
+
+.fq-comment-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-size: 12px;
+}
+
+.fq-comment-author {
+    font-weight: 600;
+}
+
+.fq-comment-tag {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--fq-soft, rgba(255, 106, 56, 0.14));
+    color: var(--fq-accent, #ff6a38);
+}
+
+.fq-comment-actions {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fq-comment-like,
+.fq-comment-del {
+    border: none;
+    background: transparent;
+    color: var(--fq-muted, rgba(128, 128, 128, 0.78));
+    font-size: 12px;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+
+.fq-comment-like.is-liked {
+    color: #ef4444;
+    font-weight: 600;
+}
+
+.fq-comment-body {
+    font-size: 13px;
+    line-height: 1.55;
+    word-break: break-word;
+}
+
+.fq-cr-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.fq-cr-input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--fq-line, rgba(128, 128, 128, 0.25));
+    background: var(--fq-panel, transparent);
+    color: var(--fq-ui-ink, inherit);
+    font-size: 13px;
+}
+
+.fq-cr-submit {
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: none;
+    background: var(--fq-accent, #ff6a38);
+    color: var(--fq-on-accent, #fffdf7);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* ---------- 3. 段评抽屉 & 名场面手账本弹窗 ---------- */
+.fq-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483630;
+    background: rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 16px;
+}
+
+.fq-para-drawer,
+.fq-notebook-panel {
+    width: min(560px, 100%);
+    max-height: 78vh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--fq-panel, #1e1e22);
+    color: var(--fq-ui-ink, #f1f1f1);
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.42);
+}
+
+.fq-notebook-panel {
+    align-self: center;
+    width: min(680px, 100%);
+    max-height: 82vh;
+}
+
+.fq-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.fq-drawer-close {
+    border: 1px solid var(--fq-line, rgba(128, 128, 128, 0.28));
+    background: transparent;
+    color: inherit;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.fq-drawer-quote {
+    padding: 8px 10px;
+    border-left: 3px solid var(--fq-accent, #ff6a38);
+    background: var(--fq-soft, rgba(128, 128, 128, 0.08));
+    border-radius: 0 8px 8px 0;
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+.fq-drawer-list {
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.fq-nb-head-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.fq-nb-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fq-nb-select {
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--fq-line, rgba(128, 128, 128, 0.25));
+    background: var(--fq-panel, transparent);
+    color: var(--fq-ui-ink, inherit);
+    font-size: 12px;
+}
+
+.fq-nb-card {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--fq-line, rgba(128, 128, 128, 0.2));
+    background: var(--fq-soft, rgba(128, 128, 128, 0.06));
+}
+
+.fq-nb-meta {
+    font-size: 11px;
+    opacity: 0.68;
+}
+
+.fq-nb-quote {
+    margin: 6px 0 4px;
+    padding-left: 10px;
+    border-left: 3px solid var(--fq-accent, #ff6a38);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.fq-nb-note {
+    font-size: 12px;
+    opacity: 0.85;
+    margin-top: 4px;
+}
+
+/* ---------- 4. 群像台词微高亮 ---------- */
+#chat > .mes > .mes_block > .mes_text > p[data-fq-dialogue-tint="1"] {
+    border-left: 2.5px solid var(--fq-dialogue-color, rgba(128, 128, 128, 0.4));
+    padding-left: 10px;
+    margin-left: -2px;
+    border-radius: 1px;
+    transition: border-color 0.2s ease;
+}
+
+/* ---------- 5. 深夜聚光灯专注模式 ---------- */
+.fq-spotlight-active > .mes > .mes_block > .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(button, a, input, textarea, iframe, details, canvas, table, pre)) {
+    opacity: 0.36;
+    transition: opacity 0.22s ease;
+}
+
+.fq-spotlight-active > .mes > .mes_block > .mes_text > p[data-fq-spotlight-focus],
+.fq-spotlight-active > .mes > .mes_block > .mes_text > p:not([class], [id], [style], [role], [onclick]):not(:has(button, a, input, textarea, iframe, details, canvas, table, pre)):hover {
+    opacity: 1;
+}
+
+
+/* 气泡与正文段落并列，不插入正文文本，避免干扰划线偏移和分享。 */
+#chat .mes_text > .fq-para-bubble { display: flex; width: max-content; margin: -.6em 0 .35em auto; opacity: .8; }
+.fq-para-bubble::after { content: attr(data-count); }
+.fq-drawer-backdrop, .fq-para-drawer, .fq-notebook-panel { box-sizing: border-box; }
+.fq-para-drawer, .fq-notebook-panel { color-scheme: var(--fq-scheme); overflow: hidden; }
+.fq-drawer-list { min-height: 0; flex: 1; overscroll-behavior: contain; }
+.fq-cr-header, .fq-comment-head, .fq-comment-actions, .fq-drawer-head { flex-wrap: wrap; }
+:is(.fq-drawer-backdrop, .fq-chapter-reviews) :is(input, select, button) { font-family: inherit; text-shadow: none; }
+:is(.fq-drawer-backdrop, .fq-chapter-reviews) :is(input, select) { background-color: var(--fq-panel); color: var(--fq-ui-ink); border-color: var(--fq-line); }
+.fq-chapter-reviews { color: var(--fq-ui-ink); }
+.fq-chapter-reviews small { color: var(--fq-muted); font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { .fq-spotlight-active p, .fq-para-bubble { transition: none; } }
+@media (min-width: 1024px) {
+  body[data-fq-active][data-fq-two-page][data-fq-mode="immersive"][data-fq-method="pages"] #chat:not([data-fq-page-fallback]) > .mes .mes_text {
+    background-image: linear-gradient(to right, transparent calc(50% - 22px), color-mix(in srgb, var(--fq-ink) 6%, transparent) 50%, transparent calc(50% + 22px));
+  }
+}
+
+#chat p[data-fq-dialogue-color="#c97a63"] { --fq-dialogue-color: #c97a63; }
+#chat p[data-fq-dialogue-color="#6d90a8"] { --fq-dialogue-color: #6d90a8; }
+#chat p[data-fq-dialogue-color="#7c9a7e"] { --fq-dialogue-color: #7c9a7e; }
+#chat p[data-fq-dialogue-color="#a37fa6"] { --fq-dialogue-color: #a37fa6; }
+#chat p[data-fq-dialogue-color="#c49a52"] { --fq-dialogue-color: #c49a52; }
+#chat p[data-fq-dialogue-color="#b56c7c"] { --fq-dialogue-color: #b56c7c; }
+#chat p[data-fq-dialogue-color="#5e8f8c"] { --fq-dialogue-color: #5e8f8c; }
+#chat p[data-fq-dialogue-color="#8c7b6b"] { --fq-dialogue-color: #8c7b6b; }

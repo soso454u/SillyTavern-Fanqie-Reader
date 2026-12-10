@@ -16,6 +16,9 @@ import { openEbookDialog } from './ebook.js';
 import { AmbientSoundEngine } from './ambient.js';
 import { ReadingTimeTracker, openReadingReportDialog } from './stats-card.js';
 import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword } from './radar-timeline.js';
+import { exportCommentData, importCommentData } from './para-comments.js';
+import { exportNotebookData, importNotebookData } from './notebook.js';
+import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
 import { installDesktopShortcuts } from './ergonomics.js';
 
 const setValue = (node, key, value) => { if (node[key] !== value) node[key] = value; };
@@ -288,6 +291,8 @@ export class Reader {
     this.pager = new ViewportPager(chat, () => this.state, text => this.notice(text), signal, () => this.getMessages(), () => { if (this.state.mode === 'immersive') this.showReaderTools(true); else this.host.toggleDrawer(this.toggle).catch(error => this.notice(error.message)); });
     this.customization = new ReaderCustomization(this, signal);
     this.annotations = new ReaderAnnotations(this, signal);
+    this.enhancements = new ReaderEnhancements(this, signal);
+    this.panel.querySelector('#fq-comment-api-key').value = loadCommentApiKey();
     this.ambient = new AmbientSoundEngine(text => this.notice(text));
     this.startReadingTracker();
     this.removeDesktopShortcuts = installDesktopShortcuts({
@@ -436,9 +441,10 @@ export class Reader {
     this.resizeObserver.observe(chat); this.resizeObserver.observe(sheld);
     this.eventCleanup = [];
     this.onNative('CHAT_CHANGED', () => {
+      this.enhancements?.reset();
       this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.(); if (this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
-      this.tocRevision = (this.tocRevision ?? 0) + 1; this.annotations.reset(); this.restorePosition(); this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc();
+      this.tocRevision = (this.tocRevision ?? 0) + 1; this.annotations.reset(); this.restorePosition(); this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
       this.onNative(name, id => {
@@ -585,6 +591,7 @@ export class Reader {
     if (!changed || changed === 'dialogueHighlight') this.annotations?.refreshDialogue?.();
     this.pager.syncGestures();
     this.syncMessageObserver();
+    this.enhancements?.schedule();
     syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s);
     if (layoutChanged) this.queueLayout(true);
     else this.updateControls();
@@ -840,6 +847,7 @@ export class Reader {
     if (focusInside) (this.state.mode === 'immersive' ? this.penButton : this.toggle.querySelector('button')).focus({ preventScroll: true });
   }
   generating(value) {
+    this.enhancements?.schedule();
     if (!this.active) return;
     if (value && this.autoScroll.active && !this.autoScroll.paused) this.setAutoScrollPaused(true);
     if (value && this.state.mode === 'immersive') this.followGeneration = document.body.hasAttribute('data-fq-composing') || (this.anchor(.5)?.id ?? -1) >= (this.host.context().chat?.length ?? 0) - 2;
@@ -1209,6 +1217,7 @@ export class Reader {
       settings: themeSnapshot(this.state),
       themes: this.state.themes ?? [],
       chats,
+      readerExtras: { comments: exportCommentData(), notebook: exportNotebookData() },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = element('a', { href: url, download: `书籍模式完整备份-${new Date().toISOString().slice(0, 10)}.json` });
@@ -1230,6 +1239,7 @@ export class Reader {
       bulk.push({ key, record: rec, annotations: ann });
       if (key === this.chatKey) { nextRecords[key] = rec; nextAnnotations[key] = ann; }
     }
+    if (data.readerExtras) { importCommentData(data.readerExtras.comments); importNotebookData(data.readerExtras.notebook); this.enhancements?.reset(); }
     if (bulk.length) await chatDataStore('bulkPut', null, bulk);
     const anchor = this.anchor();
     this.state = normalize({ ...data.settings, appearancePolicy: this.state.appearancePolicy, enabled: true, themes: Array.isArray(data.themes) ? data.themes : this.state.themes, records: nextRecords, annotations: nextAnnotations });
@@ -1304,6 +1314,11 @@ export class Reader {
   }
   async action(action) {
     const s = this.state;
+    if (action === 'notebook') this.enhancements.openNotebook();
+    if (action === 'save-comment-key' || action === 'clear-comment-key') {
+      const input = this.panel.querySelector('#fq-comment-api-key');
+      try { saveCommentApiKey(action === 'clear-comment-key' ? '' : input.value); input.value = loadCommentApiKey(); this.notice(action === 'clear-comment-key' ? '已清除本机 API Key。' : 'API Key 已保存到本机，不会随配置导出。'); } catch { this.notice('API Key 保存失败：本机存储不可用。'); }
+    }
     if (action === 'directory') await this.openDirectory();
     if (action === 'close-directory') this.closeDirectory();
     if (action === 'close') { if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle); }
