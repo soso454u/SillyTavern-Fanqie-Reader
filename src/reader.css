@@ -5,32 +5,11 @@
 
 @import url('./base.css');
 
-/* 所有覆盖均以总开关为边界；原生主题变量只在聊天阅读区生效。 */
-body[data-fq-enabled] #chat {
-  --SmartThemeBodyColor: var(--fq-ui-ink) !important;
-  --SmartThemeQuoteColor: var(--fq-quote) !important;
-  --SmartThemeEmColor: var(--fq-muted) !important;
-  --SmartThemeUnderlineColor: var(--fq-accent) !important;
-  --SmartThemeBlurTintColor: var(--fq-panel) !important;
-  --SmartThemeChatTintColor: var(--fq-paper-surface, var(--fq-paper)) !important;
-  --SmartThemeUserMesBlurTintColor: var(--fq-soft) !important;
-  --SmartThemeBotMesBlurTintColor: var(--fq-paper) !important;
-  --SmartThemeBorderColor: var(--fq-line) !important;
-  --SmartThemeShadowColor: transparent !important;
-}
+/* 原生配色由 native-colors.css 统一生成；此文件仅保留阅读器布局与交互样式。 */
 body[data-fq-enabled] {
   color: var(--fq-canvas-ink);
 }
 body[data-fq-enabled] :is(.drawer-content, .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #form_sheld, #top-settings-holder) { --fq-ink: var(--fq-ui-ink); --fq-accent: var(--fq-ui-accent); }
-/* 输入区、独立弹窗和原生加载层也需成对接管主题文字与底色变量。
-   不提升到 body，保留正文卡片及未接管编辑器的原生主题。 */
-body[data-fq-enabled] :is(#form_sheld, #preloader, .popup:not(.transparent_dialogue_popup)) {
-  --SmartThemeBodyColor: var(--fq-ui-ink) !important;
-  --SmartThemeEmColor: var(--fq-muted) !important;
-  --SmartThemeBlurTintColor: var(--fq-panel) !important;
-  --SmartThemeBorderColor: var(--fq-line) !important;
-  --SmartThemeCheckboxTickColor: var(--fq-panel) !important;
-}
 body[data-fq-enabled] #fq-reader-drawer .drawer-icon { border: 0; margin: 0; box-shadow: none; }
 body[data-fq-enabled] #fq-reader-drawer .drawer-icon:focus:not(:focus-visible) { outline: none; }
 body[data-fq-enabled] #fq-reader-drawer .drawer-icon:focus-visible { outline: 1px solid var(--fq-accent); outline-offset: 2px; }
@@ -1490,94 +1469,6 @@ html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion]) #chat .m
 }
 html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion]) #chat .edit_textarea { font-family: var(--fq-reading-font); }
 
-/* 全覆盖统一酒馆原生浮层。设置面板必须不透明，避免正文与控件重叠；
-   阅读纸色及顶栏透明度仍由各自的设置控制。只接管原生 UI 外壳与通用控件。 */
-html[data-fq-enabled] body[data-fq-enabled] :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), #options, #extensionsMenu) {
-  --SmartThemeBodyColor: var(--fq-ui-ink) !important;
-  --SmartThemeEmColor: var(--fq-muted) !important;
-  --SmartThemeBlurTintColor: var(--fq-panel) !important;
-  --SmartThemeBorderColor: var(--fq-line) !important;
-  --SmartThemeCheckboxTickColor: var(--fq-panel) !important;
-  color: var(--fq-ui-ink) !important;
-  background: var(--fq-panel) !important;
-  background-image: none !important;
-  border-color: var(--fq-line) !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  opacity: 1 !important;
-  filter: none !important;
-}
-/* 原生扩展折叠标题自带 background-image 渐变，不能只设置背景色。
-   与随附书籍美化的密度、圆角、细边框、箭头保持统一。 */
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block :is(.inline-drawer-toggle.inline-drawer-header, .inline-drawer-header) {
-  padding: 8px 10px;
-  border: 0 !important;
-  border-bottom: 1px solid var(--fq-line) !important;
-  border-radius: 6px !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(h4, .standoutHeader, .inline-drawer-toggle.inline-drawer-header, .inline-drawer-header, .userSettingsInnerExpandable) {
-  color: var(--fq-ui-ink) !important;
-  background: var(--fq-soft) !important;
-  background-image: none !important;
-  border-color: var(--fq-line) !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
-  filter: none !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) :is(.menu_button, .text_pole:not(textarea), input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select):not(#chat .mes_text *) {
-  color: var(--fq-ui-ink) !important;
-  background-color: var(--fq-panel) !important;
-  border-color: var(--fq-line) !important;
-  text-shadow: none !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] :is(#left-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #right-nav-panel, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer) select option {
-  color: var(--fq-ui-ink) !important;
-  background-color: var(--fq-panel) !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] :is(#rm_extensions_block, #extensions_settings, #extensions_settings2) :is(.inline-drawer-toggle.inline-drawer-header, .inline-drawer-header) :is(b, strong, h3, h4) {
-  color: var(--fq-ui-ink) !important;
-  text-shadow: none !important;
-  filter: none !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block :is(.inline-drawer-icon, .custom-drawer-icon) {
-  color: var(--fq-muted) !important;
-  font-size: 1em !important;
-  filter: none !important;
-  text-shadow: none !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block :is(.extensions_block > div > h3, .checkbox_label, .checkbox_label > span, .fq-manager-policy, .fq-manager-policy > span, #extensions_details, #third_party_extension_button) {
-  color: var(--fq-ui-ink) !important;
-  text-shadow: none !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block :is(.standoutHeader ~ .inline-drawer-content, #fq-manager-details) {
-  color: var(--fq-ui-ink) !important;
-  background-color: var(--fq-panel) !important;
-  border-color: var(--fq-line) !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] #rm_extensions_block .menu_button {
-  background-image: none !important;
-  filter: none !important;
-}
-/* 扩展详情使用 .popup-body > .popup-content，不一定存在 .dialogue_popup 祖先。 */
-html[data-fq-enabled] body[data-fq-enabled] .popup-body > .popup-content > .extensions_info :is(h3, h4, a, .extension_block, .extension_icon, .extension_name, .extension_author, .extension_version, .extension_modules, .extension_enabled, .extension_disabled, .extension_missing, .extensions_toolbar, .third_party_extension_toolbar) {
-  color: var(--fq-ui-ink) !important;
-  text-shadow: none !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] .popup-body > .popup-content > .extensions_info :is(.extension_author, .extension_version, .extension_modules) {
-  color: var(--fq-muted) !important;
-}
-html[data-fq-enabled] body[data-fq-enabled] .popup-body > .popup-content > .extensions_info :is(.menu_button, button) {
-  color: var(--fq-ui-ink) !important;
-  background-color: var(--fq-panel) !important;
-  background-image: none !important;
-  border-color: var(--fq-line) !important;
-  text-shadow: none !important;
-  filter: none !important;
-}
-
-
 body[data-fq-active]:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-native-gutter] #chat > .mes > .mes_block { padding-inline: var(--fq-gutter); }
 body[data-fq-active]:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-native-width] #chat > .mes { max-width: var(--fq-text-width); margin-inline: auto; }
 body[data-fq-active]:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-native-gap] #chat > .mes { margin-block: var(--fq-floor-gap); }
@@ -2305,13 +2196,6 @@ mark[data-fq-search-hit="1"].is-fading { opacity: 0; transition: opacity .35s ea
 .fq-report-card { width: min(520px, 100%); }
 .fq-report-preview canvas { display: block; }
 .fq-directory-tabs, .fq-directory-shortcuts { flex-wrap: wrap; }
-
-/* 原生编辑框使用面板作用域内的配色，避免继承宿主白字后落在浅色背景上。 */
-html[data-fq-enabled] body[data-fq-enabled] :is(#PersonaManagement, #completion_prompt_manager_popup, #floatingPrompt, #WorldInfo, #AdvancedFormatting, #user-settings-block, #Backgrounds, #left-nav-panel, #right-nav-panel, #rm_api_block, #cfgConfig, #logprobsViewer) textarea:not(#chat .mes_text *) {
-  color: var(--SmartThemeBodyColor) !important;
-  background-color: var(--SmartThemeBlurTintColor) !important;
-  border-color: var(--SmartThemeBorderColor) !important;
-}
 
 /* =========================================================
  * Fanqie Reader v2.2 增量样式补丁

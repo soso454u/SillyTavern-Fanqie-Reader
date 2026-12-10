@@ -13,6 +13,32 @@ def read_source(path):
         raise ValueError(f'{path.relative_to(root)} 缺少指定作者署名，请保留 AUTHOR_HEADER.txt 的完整头注释')
     return source[len(author_header):].lstrip('\n')
 
+# 一份原生界面名单 + 一份 CSS 模板，同时维护插件与独立主题。
+# 外壳与控件分开：顶栏/输入栏只接入配色，不改变原有背景布局。
+native_panels = [
+    '#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel)',
+    '#left-nav-panel', '#right-nav-panel', '#rm_api_block', '#AdvancedFormatting',
+    '#WorldInfo', '#user-settings-block', '#Backgrounds', '#rm_extensions_block',
+    '#PersonaManagement', '#completion_prompt_manager_popup', '#floatingPrompt',
+    '#cfgConfig', '#logprobsViewer', '.dialogue_popup:not(.transparent_dialogue_popup)',
+    '.popup:not(.transparent_dialogue_popup)', '#options', '#extensionsMenu',
+]
+native_controls = native_panels + ['#form_sheld', '#preloader', '.extensions_info', '#fq-extension-switch']
+native_colors = read_source(root / 'src/native-colors.css')
+# 顶栏只继承色板，不将原生控件外观规则扩散到阅读器自己的设置面板。
+for placeholder, selectors in [('.fq-native-palette', native_controls + ['#top-settings-holder']), ('.fq-native-ui', native_controls), ('.fq-native-surface', native_panels)]:
+    native_colors = native_colors.replace(placeholder, ':is(' + ', '.join(selectors) + '):not(#chat .mes_text *)')
+standalone_path = root / 'standalone.css'
+standalone = standalone_path.read_text()
+start_marker, end_marker = '/* BEGIN GENERATED NATIVE COLORS */', '/* END GENERATED NATIVE COLORS */'
+if standalone.count(start_marker) != 1 or standalone.count(end_marker) != 1:
+    raise ValueError('standalone.css 缺少唯一原生配色生成区')
+a = standalone.index(start_marker) + len(start_marker)
+b = standalone.index(end_marker, a)
+standalone = standalone[:a] + '\n' + native_colors.rstrip() + '\n' + standalone[b:]
+if standalone_path.read_text() != standalone:
+    standalone_path.write_text(standalone)
+
 modules = ['config.js', 'assets.js', 'ui.js', 'interactions.js', 'fonts.js', 'customization.js', 'cinema-strip.js', 'share-settings.js', 'share-privacy.js', 'share-stationery.js', 'ambient.js', 'stats-card.js', 'radar-timeline.js', 'ergonomics.js', 'para-comments.js', 'notebook.js', 'dialogue-tint.js', 'reading-modes.js', 'enhancements.js', 'share.js', 'share-editor.js', 'annotations.js', 'sound.js', 'pager.js', 'epub-cover.js', 'ebook.js', 'styles.js', 'theme.js', 'native-ui.js', 'app.js', 'lifecycle.js']
 manifest = json.loads((root / 'manifest.json').read_text())
 package = json.loads((root / 'package.json').read_text())
@@ -29,7 +55,9 @@ if theme_path.read_text() != theme_text:
 sources = {name: read_source(root / 'src' / name) for name in modules}
 css = read_source(root / 'standalone.css')
 css = re.sub(r'body :is\(#bg1, #bg_custom\)\s*\{[^}]*\}', '', css)
-css = css.replace(':root', ':root[data-fq-enabled]').replace('body', 'body[data-fq-enabled]')
+css = css.replace(':root', ':root[data-fq-enabled]')
+# 只给 body 类型选择器加开关；不能改写 --reasoning-body-color 等属性名。
+css = re.sub(r'(?<![\w#.-])body(?=[\s.#:\[>{+~,)])', 'body[data-fq-enabled]', css)
 style = css + '\n' + re.sub(r'^@import[^\n]*\n', '', read_source(root / 'src/reader.css'))
 # 隔离运行时变量与原生可导入的独立美化（含旧版已导入的主题）。
 # 保持 standalone.css 和主题 JSON 的自定义属性接口，不让原生主题与插件互相覆盖。

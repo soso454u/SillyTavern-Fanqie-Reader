@@ -206,6 +206,7 @@ export function resolveColors(state, dark) {
   colors.uiAccent = readable(colors.accent, colors.panel);
   colors.canvasInk = readable(colors.ink, colors.canvas);
   colors.quote = readable(colors.quote, colors.paper);
+  colors.readingMuted = readable(colors.muted, colors.paper);
   colors.muted = readable(colors.muted, colors.panel);
   colors.onAccent = readable('#ffffff', colors.accent);
   colors.selection = mix(colors.paper, colors.accent, .30);

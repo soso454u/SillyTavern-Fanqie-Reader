@@ -1,0 +1,162 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
+/* 原生配色适配唯一来源。构建将占位类展开为 tools/build.py 中的原生界面名单，
+   并同步到 standalone.css 的生成区；不要手改生成区或发布文件。 */
+body .fq-native-palette {
+  --fq-native-ink: var(--fq-ui-ink, var(--fq-ink));
+  --fq-native-accent: var(--fq-ui-accent, var(--fq-accent));
+  --SmartThemeBodyColor: var(--fq-native-ink) !important;
+  --SmartThemeEmColor: var(--fq-muted) !important;
+  --SmartThemeQuoteColor: var(--fq-native-accent) !important;
+  --SmartThemeUnderlineColor: var(--fq-native-accent) !important;
+  --SmartThemeBlurTintColor: var(--fq-panel) !important;
+  --SmartThemeBorderColor: var(--fq-line) !important;
+  --SmartThemeShadowColor: transparent !important;
+  --SmartThemeCheckboxTickColor: var(--fq-on-accent) !important;
+  --reasoning-body-color: var(--SmartThemeEmColor);
+  --reasoning-em-color: color-mix(in srgb, var(--SmartThemeEmColor) 67%, var(--SmartThemeBlurTintColor) 33%);
+  color: var(--SmartThemeBodyColor);
+  text-shadow: none;
+}
+
+/* 仅为原生面板外壳铺底，输入栏、顶栏继续沿用现有布局和透明度。 */
+body .fq-native-surface {
+  background: var(--fq-panel) !important;
+  background-image: none !important;
+  border-color: var(--fq-line);
+  border-radius: var(--fq-radius);
+  box-shadow: none;
+  text-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 原生控件的半透明黑底不跟随 BlurTintColor，需连同文字成对适配。
+   不强制改按钮文字，不进入正文卡片，保留内联自定义样式和原生状态色。 */
+body .fq-native-ui :is(.text_pole, textarea:not([class]), select:not([class]), .neo-range-input, .range-block-counter input):not([style*="color" i], [style*="background" i]):not(#chat .mes_text *) {
+  color: var(--SmartThemeBodyColor);
+  background-color: var(--SmartThemeBlurTintColor);
+  border-color: var(--SmartThemeBorderColor);
+  text-shadow: none;
+}
+body .fq-native-ui select:not([style*="color" i], [style*="background" i]) option:not([style*="color" i], [style*="background" i]) {
+  color: var(--SmartThemeBodyColor);
+  background-color: var(--SmartThemeBlurTintColor);
+}
+body .fq-native-ui select option[disabled]:not([style*="color" i], [style*="background" i]) { color: var(--SmartThemeEmColor); }
+
+/* 这些扩展详情字段是原生次要信息；保留更新、启用、错误等状态的原生色。 */
+body .extensions_info :is(.extension_author, .extension_version, .extension_modules, .extension_disabled, .extension_missing) { color: var(--SmartThemeEmColor); }
+
+body .fq-native-ui :is(h4, .standoutHeader, .inline-drawer-toggle.inline-drawer-header, .inline-drawer-header, .userSettingsInnerExpandable) {
+  padding: 8px 10px;
+  background: var(--fq-soft) !important;
+  border: 0;
+  border-bottom: 1px solid var(--fq-line);
+  border-radius: 6px;
+  box-shadow: none;
+  text-shadow: none;
+  filter: none !important;
+}
+
+body .fq-native-ui .standoutHeader ~ .inline-drawer-content {
+  background: var(--fq-panel-surface, var(--fq-panel));
+  border-color: var(--fq-line);
+}
+
+body .fq-native-ui :is(.inline-drawer-icon, .custom-drawer-icon) {
+  color: var(--fq-muted);
+  font-size: 1em;
+  filter: none;
+}
+
+body .fq-native-ui :is(input[type="range"], input[type="checkbox"], input[type="radio"]):not(#chat .mes_text *) {
+  accent-color: var(--fq-native-accent);
+}
+
+body .fq-native-ui input[type="range"]:not(#chat .mes_text *) {
+  height: 5px;
+  margin-block: 10px;
+  background: var(--fq-line);
+  border-radius: 999px;
+  box-shadow: none;
+  filter: none;
+}
+
+body .fq-native-ui input[type="range"]:not(#chat .mes_text *)::-webkit-slider-thumb {
+  width: 15px;
+  height: 15px;
+  background: var(--fq-native-accent);
+  border: 2px solid var(--fq-panel);
+  box-shadow: 0 0 0 1px var(--fq-native-accent);
+}
+
+body .fq-native-ui input[type="range"]:not(#chat .mes_text *)::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--fq-native-accent);
+  border: 2px solid var(--fq-panel);
+  border-radius: 50%;
+}
+
+body .fq-native-ui :is(.neo-range-input, .range-block-counter input):not(#chat .mes_text *) {
+  padding: 5px 8px;
+  background: var(--fq-panel-surface, var(--fq-panel));
+  border: 1px solid var(--fq-line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+body .fq-native-ui input[type="checkbox"]:not(#chat .mes_text *) {
+  background: var(--fq-panel-surface, var(--fq-panel));
+  border-color: var(--fq-line);
+  outline: none;
+  box-shadow: none;
+  filter: none;
+}
+
+body .fq-native-ui input[type="checkbox"]:not(#chat .mes_text *):checked {
+  background: var(--fq-native-accent);
+  border-color: var(--fq-native-accent);
+}
+
+body .fq-native-ui input[type="checkbox"]:not(#chat .mes_text *)::before {
+  box-shadow: inset 1em 1em var(--fq-on-accent);
+}
+
+/* Select2 会自行绘制背景，需要与普通下拉框分开覆盖。 */
+body .fq-native-ui .select2-container :is(.select2-selection--single, .select2-selection--multiple),
+body .fq-native-ui .select2-dropdown,
+body .fq-native-ui .select2-search__field {
+  color: var(--fq-native-ink);
+  background: var(--fq-panel-surface, var(--fq-panel));
+  border-color: var(--fq-line);
+  box-shadow: none;
+}
+
+body .fq-native-ui .select2-container .select2-selection__choice {
+  background: var(--fq-soft);
+  border-color: var(--fq-line);
+}
+
+body .fq-native-ui .select2-container .select2-search--inline .select2-search__field {
+  background: transparent;
+}
+
+body .fq-native-ui .select2-results .select2-results__option {
+  color: var(--fq-native-ink);
+  background: var(--fq-panel-surface, var(--fq-panel));
+}
+
+body .fq-native-ui .select2-results .select2-results__option--highlighted {
+  color: var(--fq-native-ink);
+  background: var(--fq-soft);
+}
+
+/* Select2 的文本层使用固定颜色，需与其绘制的底色成对同步。 */
+body .fq-native-ui .select2-container .select2-selection__rendered { color: var(--fq-native-ink); }
+body .fq-native-ui .select2-container :is(.select2-selection__placeholder, .select2-selection__choice__remove),
+body .fq-native-ui .select2-results .select2-results__option--disabled { color: var(--SmartThemeEmColor); }

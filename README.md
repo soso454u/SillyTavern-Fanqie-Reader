@@ -33,6 +33,8 @@ https://github.com/soso454u/SillyTavern-Fanqie-Reader
 | 热更新器更新 | 由更新器卸载旧实例、载入新版，再调用 `update` / `activate`；本版 `update` 无持久化迁移，不重写配置。 |
 | 页面刷新 | 按现有安装文件和已保存开关重新加载；刷新本身不检查更新、不安装新版本。 |
 
+原生界面配色只维护 `src/native-colors.css`，界面范围集中在 `tools/build.py` 的 `native_panels` / `native_controls` 名单。构建会同步 `standalone.css` 中标记的生成区、独立主题与插件样式；不要单独修改生成区或在 `reader.css` 重复添加原生配色补丁。
+
 本仓库发布时应同时提交源码及生成的 `index.js`、`style.css`。用户更新后无需在酒馆里执行构建。
 
 ## 旧版 CSS 迁移
