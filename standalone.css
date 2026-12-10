@@ -651,7 +651,7 @@ body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel),
 
 /* 原生控件的半透明黑底不跟随 BlurTintColor，需连同文字成对适配。
    标准按钮与控件使用配套文字/底色，不进入正文卡片，保留显式状态色。 */
-body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #right-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #select_chat_popup, #character_popup, #dialogue_popup:not(.transparent_dialogue_popup), #dialogue_del_mes, #character_context_menu, #world_popup, #export_format_popup, #form_sheld, #preloader, .extensions_info, #fq-extension-switch, .select2-container--open):not(#chat .mes_text *) :is(.text_pole, textarea, select:not([class]), .neo-range-input, .range-block-counter input):not([style*="color" i], [style*="background" i]):not(#chat .mes_text *) {
+body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #right-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #select_chat_popup, #character_popup, #dialogue_popup:not(.transparent_dialogue_popup), #dialogue_del_mes, #character_context_menu, #world_popup, #export_format_popup, #form_sheld, #preloader, .extensions_info, #fq-extension-switch, .select2-container--open):not(#chat .mes_text *) :is(.text_pole, textarea, select, .neo-range-input, .range-block-counter input):not([style*="color" i], [style*="background" i]):not(#chat .mes_text *) {
   color: var(--SmartThemeBodyColor);
   -webkit-text-fill-color: currentColor;
   background-color: var(--SmartThemeBlurTintColor);
@@ -696,9 +696,9 @@ body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel),
 body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #right-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #select_chat_popup, #character_popup, #dialogue_popup:not(.transparent_dialogue_popup), #dialogue_del_mes, #character_context_menu, #world_popup, #export_format_popup, #form_sheld, #preloader, .extensions_info, #fq-extension-switch, .select2-container--open):not(#chat .mes_text *) input[type="range"]:not(#chat .mes_text *) {
   height: 5px;
   margin-block: 10px;
-  background: var(--fq-line);
+  background: var(--fq-line) !important;
   border-radius: 999px;
-  box-shadow: none;
+  box-shadow: none !important;
   filter: none;
 }
 
@@ -796,6 +796,18 @@ body #select_chat_popup :is(.select_chat_block, .swipe_picker_block):hover { bac
 body #select_chat_popup :is(.select_chat_block, .swipe_picker_block)[highlight] { background-color: color-mix(in srgb, var(--fq-ui-accent, var(--fq-accent)) 10%, var(--fq-panel)); border-color: var(--fq-ui-accent, var(--fq-accent)); }
 body #select_chat_popup .select_chat_block_filename_item { color: var(--fq-muted); opacity: 1; }
 body #select_chat_popup .select_chat_block_mes { color: var(--fq-ui-ink, var(--fq-ink)); }
+
+/* 面板说明中的行内代码/快捷键单独适配；不改正文和代码编辑器。 */
+body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #right-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #select_chat_popup, #character_popup, #dialogue_popup:not(.transparent_dialogue_popup), #dialogue_del_mes, #character_context_menu, #world_popup, #export_format_popup, #form_sheld, #preloader, .extensions_info, #fq-extension-switch, .select2-container--open):not(#chat .mes_text *) :is(code:not(pre code), kbd):not(#chat .mes_text *, .CodeMirror *, .cm-editor *, .ace_editor *, .monaco-editor *, [style*="color" i], [style*="background" i]) {
+  color: var(--fq-native-ink);
+  background-color: var(--fq-soft);
+  border-color: var(--fq-line);
+  box-shadow: none;
+  text-shadow: none;
+}
+body :is(#top-settings-holder > .drawer > .drawer-content:not(#fq-reader-panel), #left-nav-panel, #right-nav-panel, #rm_api_block, #AdvancedFormatting, #WorldInfo, #user-settings-block, #Backgrounds, #rm_extensions_block, #PersonaManagement, #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, .dialogue_popup:not(.transparent_dialogue_popup), .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #select_chat_popup, #character_popup, #dialogue_popup:not(.transparent_dialogue_popup), #dialogue_del_mes, #character_context_menu, #world_popup, #export_format_popup, #form_sheld, #preloader, .extensions_info, #fq-extension-switch, .select2-container--open):not(#chat .mes_text *) .menu_button:is([disabled], .disabled) {
+  filter: grayscale(1);
+}
 /* END GENERATED NATIVE COLORS */
 
 /* 两个原生菜单直接展开，优先使用可用高度，不增加分组翻页。 */
