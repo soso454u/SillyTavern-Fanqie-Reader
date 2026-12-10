@@ -22,11 +22,13 @@ native_panels = [
     '#PersonaManagement', '#completion_prompt_manager_popup', '#floatingPrompt',
     '#cfgConfig', '#logprobsViewer', '.dialogue_popup:not(.transparent_dialogue_popup)',
     '.popup:not(.transparent_dialogue_popup)', '#options', '#extensionsMenu',
+    '#select_chat_popup', '#character_popup', '#dialogue_popup:not(.transparent_dialogue_popup)', '#dialogue_del_mes',
+    '#character_context_menu', '#world_popup', '#export_format_popup',
 ]
-native_controls = native_panels + ['#form_sheld', '#preloader', '.extensions_info', '#fq-extension-switch']
+native_controls = native_panels + ['#form_sheld', '#preloader', '.extensions_info', '#fq-extension-switch', '.select2-container--open']
 native_colors = read_source(root / 'src/native-colors.css')
 # 顶栏只继承色板，不将原生控件外观规则扩散到阅读器自己的设置面板。
-for placeholder, selectors in [('.fq-native-palette', native_controls + ['#top-settings-holder']), ('.fq-native-ui', native_controls), ('.fq-native-surface', native_panels)]:
+for placeholder, selectors in [('.fq-native-palette', native_controls + ['#top-settings-holder', 'dialog:not(.transparent_dialogue_popup)']), ('.fq-native-ui', native_controls), ('.fq-native-surface', native_panels)]:
     native_colors = native_colors.replace(placeholder, ':is(' + ', '.join(selectors) + '):not(#chat .mes_text *)')
 standalone_path = root / 'standalone.css'
 standalone = standalone_path.read_text()

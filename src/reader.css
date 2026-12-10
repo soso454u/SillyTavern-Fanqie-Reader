@@ -430,9 +430,9 @@ body[data-fq-reading] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 
 /* 分享编辑器：紧凑精致的工作台、清晰层级、桌面与移动端均衡适配。 */
 #fq-share-dialog {
-  width: min(880px, calc(100vw - 32px));
-  height: min(650px, 88dvh);
-  max-height: 88dvh;
+  width: min(1040px, calc(100vw - 24px));
+  height: min(780px, 94dvh);
+  max-height: 94dvh;
   padding: 0;
   overflow: hidden;
   display: flex;
@@ -905,6 +905,7 @@ body[data-fq-reading] #fq-composer-head .fq-icon-button { width: 28px; height: 2
   overflow: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
+  overflow-anchor: none;
 }
 #fq-share-dialog .fq-share-preview canvas {
   display: block;
@@ -965,13 +966,15 @@ body[data-fq-reading] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 #fq-share-dialog :is(input,select,button,textarea):focus-visible { outline: 2px solid color-mix(in srgb,var(--fq-ui-accent) 35%,transparent); outline-offset: 2px; }
 
 @media (max-width: 760px) {
-  #fq-share-dialog {
+  #fq-share-dialog[open] {
     position: fixed;
     inset: var(--fq-overlay-top, 0px) auto auto var(--fq-overlay-left, 0px);
     margin: 6px;
     width: calc(var(--fq-overlay-width, 100vw) - 12px);
+    min-width: calc(var(--fq-overlay-width, 100vw) - 12px);
     max-width: none;
     height: calc(var(--fq-overlay-height, 100dvh) - 12px);
+    min-height: calc(var(--fq-overlay-height, 100dvh) - 12px);
     max-height: calc(var(--fq-overlay-height, 100dvh) - 12px);
     border-radius: 14px;
   }
@@ -984,7 +987,7 @@ body[data-fq-reading] #fq-composer-head .fq-icon-button { width: 28px; height: 2
   #fq-share-dialog .fq-share-heading strong { order: 1; font-size: 14px; }
   #fq-share-dialog .fq-share-close { order: 2; }
   #fq-share-dialog .fq-share-source { order: 3; flex-basis: 100%; max-width: none; }
-  #fq-share-dialog .fq-share-source select { font-size: 12px; min-height: 28px; }
+  #fq-share-dialog .fq-share-heading .fq-share-source select { font-size: 16px; min-height: 32px; }
   #fq-share-dialog .fq-share-workspace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(80px, 38%) minmax(0, 1fr);

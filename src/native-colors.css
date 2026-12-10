@@ -19,6 +19,7 @@ body .fq-native-palette {
   --reasoning-body-color: var(--SmartThemeEmColor);
   --reasoning-em-color: color-mix(in srgb, var(--SmartThemeEmColor) 67%, var(--SmartThemeBlurTintColor) 33%);
   color: var(--SmartThemeBodyColor);
+  color-scheme: var(--fq-scheme);
   text-shadow: none;
 }
 
@@ -35,9 +36,10 @@ body .fq-native-surface {
 }
 
 /* 原生控件的半透明黑底不跟随 BlurTintColor，需连同文字成对适配。
-   不强制改按钮文字，不进入正文卡片，保留内联自定义样式和原生状态色。 */
+   标准按钮与控件使用配套文字/底色，不进入正文卡片，保留显式状态色。 */
 body .fq-native-ui :is(.text_pole, textarea:not([class]), select:not([class]), .neo-range-input, .range-block-counter input):not([style*="color" i], [style*="background" i]):not(#chat .mes_text *) {
   color: var(--SmartThemeBodyColor);
+  -webkit-text-fill-color: currentColor;
   background-color: var(--SmartThemeBlurTintColor);
   border-color: var(--SmartThemeBorderColor);
   text-shadow: none;
@@ -160,3 +162,23 @@ body .fq-native-ui .select2-results .select2-results__option--highlighted {
 body .fq-native-ui .select2-container .select2-selection__rendered { color: var(--fq-native-ink); }
 body .fq-native-ui .select2-container :is(.select2-selection__placeholder, .select2-selection__choice__remove),
 body .fq-native-ui .select2-results .select2-results__option--disabled { color: var(--SmartThemeEmColor); }
+
+/* 原生菜单按钮沿用布局，仅同步成对配色；明确的危险/成功状态色继续保留。 */
+body .fq-native-ui :is(.menu_button, button:not([class]), input[type="button"], input[type="submit"]):not([style*="color" i], [style*="background" i], .redWarningBG, .red_button, .green_button) {
+  color: var(--fq-native-ink);
+  background-color: var(--fq-panel);
+  border-color: var(--fq-line);
+  text-shadow: none;
+}
+body .fq-native-ui :is(.text_pole, textarea, input:not([type="color"])):not([style*="color" i])::placeholder {
+  color: var(--fq-muted);
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+}
+
+/* 聊天记录是独立原生窗口，不属于 .popup / 顶栏抽屉。 */
+body #select_chat_popup :is(.select_chat_block, .swipe_picker_block) { background-color: var(--fq-panel); color: var(--fq-ui-ink, var(--fq-ink)); }
+body #select_chat_popup :is(.select_chat_block, .swipe_picker_block):hover { background-color: var(--fq-soft); }
+body #select_chat_popup :is(.select_chat_block, .swipe_picker_block)[highlight] { background-color: color-mix(in srgb, var(--fq-ui-accent, var(--fq-accent)) 10%, var(--fq-panel)); border-color: var(--fq-ui-accent, var(--fq-accent)); }
+body #select_chat_popup .select_chat_block_filename_item { color: var(--fq-muted); opacity: 1; }
+body #select_chat_popup .select_chat_block_mes { color: var(--fq-ui-ink, var(--fq-ink)); }

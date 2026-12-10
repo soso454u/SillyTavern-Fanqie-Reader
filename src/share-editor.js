@@ -60,9 +60,9 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   const counter = make('span', { class: 'fq-share-counter' });
   const dims = make('span', { class: 'fq-share-dims' });
   const lastOutput = make('a', { class: 'fq-share-open-link', text: '打开 PNG', hidden: '', target: '_blank', rel: 'noopener' });
-  let previewZoom=false;
-  const zoom=btn('放大',()=>{previewZoom=!previewZoom;preview.dataset.fit=previewZoom?'width':'page';zoom.textContent=previewZoom?'整页':'放大';zoom.setAttribute('aria-pressed',String(previewZoom));},{class:'fq-share-zoom','aria-pressed':'false'});
-  preview.dataset.fit='page';
+  let previewZoom=matchMedia('(max-width: 760px)').matches;
+  const zoom=btn(previewZoom?'整页':'放大',()=>{previewZoom=!previewZoom;preview.dataset.fit=previewZoom?'width':'page';zoom.textContent=previewZoom?'整页':'放大';zoom.setAttribute('aria-pressed',String(previewZoom));preview.scrollTop=preview.scrollLeft=0;},{class:'fq-share-zoom','aria-pressed':String(previewZoom)});
+  preview.dataset.fit=previewZoom?'width':'page';
   const previous = btn('‹', () => changePage(-1), { 'aria-label': '上一张' }), next = btn('›', () => changePage(1), { 'aria-label': '下一张' });
   const sources = [['chapter', '整章'], ['dialogue', '双人对话（多楼）']];
   if (selected) sources.push(['selection', '选中文字']);
