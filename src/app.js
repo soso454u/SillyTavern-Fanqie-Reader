@@ -465,8 +465,10 @@ export class Reader {
     this.resizeObserver.observe(chat); this.resizeObserver.observe(sheld);
     this.eventCleanup = [];
     this.commentHook = new ReaderCommentHook(this, signal);
+    this.onNative('APP_READY', () => this.enhancements?.editorial.home?.refreshCharacters());
     this.onNative('CHAT_CHANGED', () => {
       this.enhancements?.reset();
+      this.enhancements?.editorial.syncLibraryPage();
       this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.(); if (this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
       this.tocRevision = (this.tocRevision ?? 0) + 1; this.tocCache = null; this.searchIndex.clear(); this.moodCache.clear(); this.annotations.reset(); this.restorePosition(); this.chatDataLoading = this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
@@ -574,13 +576,14 @@ export class Reader {
     this.attribute(document.body, 'data-fq-global-font', enabled ? '' : null);
   }
   apply(changed, layoutChanged = true) {
-    const s = this.state, reading = s.mode !== 'native', appearance = reading && s.appearancePolicy === 'full';
+    const s = this.state, reading = s.mode !== 'native', appearance = reading && s.appearancePolicy !== 'fusion';
     for (const node of [document.documentElement, document.body]) {
       this.attribute(node, 'data-fq-enabled', appearance ? '' : null);
       this.attribute(node, 'data-fq-reading', reading ? '' : null);
       this.attribute(node, 'data-fq-fusion', reading && !appearance ? '' : null);
       this.attribute(node, 'data-fq-reader-style', s.readerStyle);
     }
+    this.enhancements.editorial.syncLibrary(reading && s.appearancePolicy === 'library');
     this.themeIsolation.sync(appearance);
     this.host.syncAppearance?.();
     this.applyColors();

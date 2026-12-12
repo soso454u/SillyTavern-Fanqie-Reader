@@ -12,11 +12,11 @@ function allShelfBooks() {
   return (Array.isArray(rows) ? rows : []).filter(x => x && typeof x.bookKey === 'string' && typeof x.title === 'string').slice(-500).sort((a,b) => Number(!!b.pinned)-Number(!!a.pinned) || (b.lastReadAt || 0)-(a.lastReadAt || 0));
 }
 export function listShelfBooks() { return allShelfBooks().filter(x => !x.removed); }
-export function upsertShelfBook(book, force = false) {
+export function upsertShelfBook(book, force = false, read = true) {
   if (!book?.bookKey) return;
   const rows = allShelfBooks(), old = rows.find(x => x.bookKey === book.bookKey) || {};
   if (old.removed && !force) return old;
-  const next = { ...old, ...book, removed: false, pinned: !!old.pinned, customCoverUrl: old.customCoverUrl || '', lastReadAt: Date.now() };
+  const next = { ...old, ...book, removed: false, pinned: !!old.pinned, customCoverUrl: old.customCoverUrl || '', lastReadAt: read ? Date.now() : book.lastReadAt || old.lastReadAt || 0 };
   saveEditorialStore(EDITORIAL_KEYS.shelf, [next, ...rows.filter(x => x.bookKey !== book.bookKey)].slice(0, 500)); return next;
 }
 function editShelfBook(key, edit) { saveEditorialStore(EDITORIAL_KEYS.shelf, allShelfBooks().map(x => x.bookKey === key ? edit(x) : x)); }
@@ -40,6 +40,9 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
   const dialog = openEditorialDialog({ id: 'fq-bookshelf-dialog', title: '我的书架', signal, onToast });
   const search = element('input', { type: 'search', placeholder: '搜索书名或角色', 'aria-label': '搜索书架' });
   const list = element('div', { class: 'fq-shelf-grid' });
+  const errorLine = element('div', { role: 'alert' });
+  dialog.report = text => { errorLine.textContent = text; errorLine.scrollIntoView({ block: 'nearest' }); };
+  dialog.body.append(errorLine);
   const resume = element('div', { class: 'fq-shelf-resume', hidden: '' });
   const filters = element('div', { class: 'fq-shelf-filters', role: 'group', 'aria-label': '书架筛选' }, [['all', '全部'], ['recent', '最近阅读'], ['marked', '有收藏或摘录']].map(([id, text]) => element('button', { type: 'button', class: 'fq-button', 'data-shelf-filter': id, 'aria-pressed': String(id === 'all'), text })));
   let filter = 'all', stats = new Map(), statsKey = '';
@@ -53,7 +56,7 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
   const render = (reloadStats = true) => {
     list.replaceChildren();
     const all = listShelfBooks();
-    const latest = [...all].sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0))[0];
+    const latest = all.filter(x => x.lastReadAt).sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0))[0];
     resume.hidden = !latest;
     if (latest) {
       const button = element('button', { type: 'button', class: 'fq-button fq-primary', text: '继续阅读' });
@@ -65,7 +68,7 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
       ]), button);
     }
     let books = all.filter(x => `${x.title} ${x.characterName || ''}`.toLowerCase().includes(search.value.trim().toLowerCase()));
-    if (filter === 'recent') books = [...books].sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0)).slice(0, 12);
+    if (filter === 'recent') books = books.filter(x => x.lastReadAt).sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0)).slice(0, 12);
     if (filter === 'marked') books = books.filter(book => { const s = stats.get(book.bookKey); return s && (s.bookmarks > 0 || s.marks > 0); });
     for (const button of filters.children) button.setAttribute('aria-pressed', String(button.dataset.shelfFilter === filter));
     if (reloadStats) refreshStats(all);
@@ -100,4 +103,142 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
   search.addEventListener('input', () => render(false));
   filters.addEventListener('click', event => { const button = event.target.closest('[data-shelf-filter]'); if (button) { filter = button.dataset.shelfFilter; render(false); } });
   dialog.body.append(resume, element('div', { class: 'fq-shelf-toolbar' }, [search, editorialButton('加入当前聊天', () => dialog.run(() => { onAddCurrent(); render(); }))]), filters, list); render(); return dialog;
+}
+
+// 角色列表只读宿主内存。进入角色后才请求该角色的存档元数据。
+export function openLibraryHome(editorial) {
+  const r = editorial.reader;
+  const dialog = openEditorialDialog({ id: 'fq-library-home', title: '角色书架', signal: editorial.signal });
+  const head = dialog.card.querySelector('.fq-ebook-head');
+  const tabs = element('nav', { 'aria-label': '书架导航' });
+  head.firstElementChild.replaceWith(tabs);
+  head.lastElementChild.textContent = r.getChatKey() ? '返回阅读' : '回酒馆';
+  const search = element('input', { type: 'search', placeholder: '搜索角色', 'aria-label': '搜索角色或聊天' });
+  const status = element('div', { class: 'fq-library-status', role: 'status' });
+  const grid = element('div', { class: 'fq-library-grid' });
+  const section = element('div', { class: 'fq-library-section' });
+  dialog.body.append(section, search, status, grid);
+  dialog.report = text => { status.textContent = text; };
+  let page = '书架', selected = null, revision = 0, items = [], favoritesOnly = false;
+  const button = (text, action) => editorialButton(text, () => {
+    Promise.resolve().then(action).catch(error => dialog.report(error.message));
+  });
+  const portrait = avatar => avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(avatar)}` : '';
+  const characters = () => (r.host.context().characters || []).filter(c => c?.avatar);
+  const makeBook = (char, file) => ({
+    avatar: char.avatar, characterName: char.name, chatFile: file, title: file,
+    bookKey: `char:${char.avatar}:${file}`, coverUrl: portrait(char.avatar),
+  });
+  const render = () => {
+    const term = search.value.trim().toLowerCase();
+    const matches = items.filter(x => (!x.character || !favoritesOnly || String(x.character.fav ?? x.character.data?.extensions?.fav) === 'true') && `${x.title} ${x.characterName || ''}`.toLowerCase().includes(term));
+    grid.replaceChildren();
+    dialog.report(matches.length ? `${matches.length} ${matches[0].character ? '个角色' : '条记录'}` :
+      term || (favoritesOnly && !selected && page === '书架') ? '没有匹配项' : selected ? '未读到聊天记录，可在酒馆打开角色后重试。' :
+      page === '收藏' ? '点开角色，在聊天封面下方点「收藏」。' : page === '历史' ? '暂无本机阅读记录' : '暂无角色，请先在酒馆添加角色。');
+    const saved = new Map(listShelfBooks().map(x => [x.bookKey, x]));
+    for (const item of matches) {
+      const book = saved.get(item.bookKey);
+      const open = button('', async () => {
+        if (item.character) return navigate('书架', item.character);
+        open.disabled = true;
+        try { await editorial.openBook(item, dialog); } finally { open.disabled = false; }
+      });
+      open.className = 'fq-library-open';
+      open.title = item.title;
+      const cover = element('span', { class: 'fq-library-cover', text: item.title.slice(0, 1) });
+      const url = book?.customCoverUrl || item.coverUrl;
+      if (url) {
+        const img = element('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+        img.addEventListener('error', () => img.remove(), { once: true });
+        cover.append(img);
+      }
+      const label = item.character ? item.title : item.title.replace(/^(.*?) - (\d{4}-\d\d-\d\d)@(\d\d)h(\d\d)m.*$/, '$1 · $2 $3:$4');
+      open.append(cover, element('strong', { text: label }));
+      const card = element('article', {}, [open]);
+      if (!item.character) {
+        const meta = [item.lastReadAt && shelfTime(item.lastReadAt), item.currentId != null ? `读至第 ${item.currentId} 层` : item.totalChapters ? `共 ${item.totalChapters} 层` : item.characterName].filter(Boolean);
+        card.append(element('small', { text: meta.join(' · ') }));
+        const star = button(book?.favorite ? '已收藏' : '收藏', () => {
+          if (book) editShelfBook(item.bookKey, x => ({ ...x, favorite: !x.favorite }));
+          else upsertShelfBook({ ...item, favorite: true }, true, false);
+          if (page === '收藏') return navigate(page);
+          render();
+        });
+        star.setAttribute('aria-pressed', String(!!book?.favorite));
+        card.append(star);
+      }
+      grid.append(card);
+    }
+  };
+  async function navigate(next, char = null) {
+    const token = ++revision;
+    page = next; selected = char; items = [];
+    for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.textContent === page));
+    grid.replaceChildren(); section.replaceChildren(); dialog.body.scrollTop = 0;
+    search.value = ''; search.hidden = page === '我的';
+    search.placeholder = char || page !== '书架' ? '搜索聊天记录' : '搜索角色';
+    dialog.report('');
+    if (page === '我的') {
+      section.append(
+        button('酒馆角色管理', () => {
+          const icon = document.getElementById('rightNavDrawerIcon');
+          if (!icon) throw new Error('当前酒馆未找到角色管理入口。');
+          dialog.close(); editorial.expandTools(true);
+          if (!icon.classList.contains('openIcon')) icon.click();
+        }),
+        button('管理已上架的聊天', () => { dialog.close(); editorial.openSavedShelf(); }),
+        button('阅读设置', () => { dialog.close(); editorial.expandTools(true); return r.openReadingPanel(false); }),
+        button('展开酒馆顶栏', () => { dialog.close(); editorial.expandTools(true); }),
+        element('p', { text: '收藏的聊天会加入本机书架。取消收藏后仍保留在书架，可在管理中移出。' }),
+      );
+      return;
+    }
+    if (char) {
+      section.append(button('‹ 全部角色', () => navigate('书架')), element('strong', { text: char.name }));
+      dialog.report('正在读取聊天记录…');
+      const id = r.host.context().characters.findIndex(c => c?.avatar === char.avatar);
+      if (id < 0 || !r.host.core?.getPastCharacterChats) throw new Error('角色不存在或当前酒馆不支持读取记录。');
+      let rows;
+      try { rows = await r.host.core.getPastCharacterChats(id); }
+      catch (error) {
+        if (!dialog.signal.aborted && token === revision) dialog.report(error.message || '读取聊天记录失败');
+        return;
+      }
+      if (dialog.signal.aborted || token !== revision) return;
+      items = rows.filter(row => row?.file_name).map(row => {
+        const book = makeBook(char, row.file_name.replace(/\.jsonl$/, ''));
+        const record = r.state.records[book.bookKey];
+        return { ...book, totalChapters: row.chat_items ?? row.message_count, currentId: record?.id, ratio: record?.ratio };
+      });
+    } else if (page === '书架') {
+      const filter = button('酒馆收藏角色', () => {
+        favoritesOnly = !favoritesOnly;
+        filter.setAttribute('aria-pressed', String(favoritesOnly));
+        render();
+      });
+      filter.setAttribute('aria-pressed', String(favoritesOnly));
+      section.append(filter);
+      items = characters().map(character => ({ character, title: character.name, coverUrl: portrait(character.avatar) }));
+    } else if (page === '收藏') {
+      items = listShelfBooks().filter(book => book.favorite);
+    } else {
+      const history = new Map(listShelfBooks().filter(x => x.lastReadAt).map(x => [x.bookKey, x]));
+      const cards = new Map(characters().map(c => [c.avatar, c]));
+      for (const [key, record] of Object.entries(r.state.records)) {
+        const split = key.indexOf(':', 5), character = cards.get(key.slice(5, split));
+        const book = history.get(key) || (key.startsWith('char:') && character && makeBook(character, key.slice(split + 1)));
+        if (book && record.updatedAt) history.set(key, { ...book, currentId: record.id, ratio: record.ratio, lastReadAt: record.updatedAt });
+      }
+      items = [...history.values()].sort((a,b) => b.lastReadAt - a.lastReadAt);
+    }
+    render();
+  }
+  search.addEventListener('input', render);
+  for (const name of ['书架', '历史', '收藏', '我的']) tabs.append(button(name, () => navigate(name)));
+  dialog.refreshCharacters = () => {
+    if (page === '书架' && !selected) navigate(page).catch(error => dialog.report(error.message));
+  };
+  dialog.refreshCharacters();
+  return dialog;
 }

@@ -6,13 +6,14 @@
 import { collectLoreEntries, annotateLoreTerms, clearLoreAnnotations, openLoreEditor } from './lore-popover.js';
 import { getReplacementRules, applyTextReplacements, restoreReplacedText, restoreReplacementSelection, openReplacerDialog } from './text-replacer.js';
 import { mountVolumeFrontispieces, clearVolumeFrontispieces } from './volume-frontispiece.js';
-import { upsertShelfBook, openBookshelfDialog } from './bookshelf.js';
+import { upsertShelfBook, openBookshelfDialog, openLibraryHome } from './bookshelf.js';
+import { element } from './ui.js';
 import { chatDataStore } from './assets.js';
 
 export class ReaderEditorial {
   constructor(reader, signal) {
     this.reader = reader; this.signal = signal; this.reset();
-    signal.addEventListener('abort', () => { this.reset(); this.session.abort(); }, { once: true });
+    signal.addEventListener('abort', () => { this.syncLibrary(false); this.reset(); this.session.abort(); }, { once: true });
   }
   reset() {
     this.session?.abort(); this.session = new AbortController();
@@ -79,6 +80,31 @@ export class ReaderEditorial {
     upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId || null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: c.chat.reduce((sum,m) => sum + String(m?.mes || '').length, 0) }, force);
     this.shelfSignature = signature;
   }
+  syncLibrary(enabled) {
+    if (!!this.libraryBar === enabled) return;
+    if (!enabled) {
+      this.home?.close();
+      this.libraryBar.remove();
+      this.libraryBar = null;
+      return;
+    }
+    const home = element('button', { type: 'button', text: '书架' });
+    const tools = element('button', { type: 'button', text: '酒馆工具' });
+    this.libraryBar = element('div', { id: 'fq-library-bar' }, [home, tools]);
+    home.addEventListener('click', () => this.openShelf());
+    tools.addEventListener('click', () => this.expandTools(true));
+    document.getElementById('top-settings-holder').prepend(this.libraryBar);
+    this.syncLibraryPage();
+  }
+  expandTools(expanded) {
+    this.libraryBar?.classList.toggle('expanded', expanded);
+    if (expanded) this.reader.reveal(true);
+  }
+  syncLibraryPage() {
+    if (!this.libraryBar) return;
+    if (this.reader.getChatKey()) this.home?.close();
+    else if (!this.openingBook && !this.home) this.openShelf();
+  }
   async openBook(book, dialog) {
     const r = this.reader, startKey = r.chatKey;
     if (this.openingBook || r.isGenerating || r.editingMessage || r.chat.querySelector('.edit_textarea')) throw new Error('请先结束正文生成或编辑，再切换书架。');
@@ -92,7 +118,7 @@ export class ReaderEditorial {
           if (typeof c.openGroupChat !== 'function') throw new Error('当前酒馆不支持安全切换群聊，请手动打开。');
           let groups;
           if (String(c.groupId) !== String(group.id)) { groups = await import('/scripts/group-chats.js'); if (typeof groups.openGroupById !== 'function') throw new Error('当前酒馆缺少群组切换接口。'); }
-          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted) return;
+          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
           dialog.close(); r.capturePosition(); r.flush();
           if (groups) { await groups.openGroupById(group.id); if (String(r.host.context().groupId) !== String(group.id)) throw new Error('酒馆未完成群组切换，请稍后重试。'); }
           await r.host.context().openGroupChat(group.id, book.chatFile);
@@ -104,7 +130,8 @@ export class ReaderEditorial {
           if (typeof select !== 'function' || typeof open !== 'function' || typeof history !== 'function') throw new Error('当前酒馆缺少安全切换与存档校验接口，请手动打开该聊天。');
           const rows = await history(id);
           if (!rows.some(x => String(x.file_name || '').replace(/\.jsonl$/, '') === book.chatFile.replace(/\.jsonl$/, ''))) throw new Error('这个聊天存档已不存在或改名，请手动在酒馆确认。');
-          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted) return;
+          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
+          if (r.host.context().characters?.[id]?.avatar !== book.avatar) throw new Error('角色列表已变动，请重新打开书架。');
           dialog.close(); r.capturePosition(); r.flush();
           await select(id, { switchMenu: false });
           if (r.host.context().characters?.[r.host.context().characterId]?.avatar !== book.avatar || r.host.context().groupId) throw new Error('酒馆未完成角色切换，请稍后重试。');
@@ -113,12 +140,26 @@ export class ReaderEditorial {
         await r.chatDataLoading;
         if (r.chatKey !== book.bookKey || this.signal.aborted) throw new Error('当前聊天与书架记录不一致，已停止跳转。');
       } else dialog.close();
+      const progress = r.state.records[book.bookKey];
+      const id = progress?.id ?? book.currentId;
+      if (id == null) return;
       cancelAnimationFrame(r.restoreFrame);
-      await r.jump(book.currentId || 0, book.ratio || 0);
-    } catch (error) { r.notice(error.message || '书架续读失败'); }
+      await r.jump(id, progress?.ratio ?? book.ratio ?? 0);
+    } catch (error) {
+      if (!dialog.signal.aborted && dialog.report) dialog.report(error.message);
+      else r.notice(error.message || '书架续读失败');
+    }
     finally { this.openingBook = false; }
   }
   openShelf() {
+    if (!this.libraryBar) return this.openSavedShelf();
+    if (this.home) return this.home;
+    this.expandTools(false);
+    this.home = openLibraryHome(this);
+    this.home.signal.addEventListener('abort', () => { this.home = null; }, { once: true });
+    return this.home;
+  }
+  openSavedShelf() {
     const loadStats = async keys => {
       const rows = await chatDataStore('getMany', keys.filter(key => key.length <= 512));
       const map = new Map(rows.map(row => [row.key, { bookmarks: row.record?.bookmarks?.length ?? 0, marks: row.annotations?.length ?? 0 }]));

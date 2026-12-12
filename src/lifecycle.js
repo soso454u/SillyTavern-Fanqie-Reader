@@ -81,6 +81,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     const appearanceSelect = element('select', { id: 'fq-appearance-policy', 'aria-label': '美化接管方式' }, [
       element('option', { value: 'native', text: '保留酒馆原生外观' }),
       element('option', { value: 'full', text: '全覆盖模式 · 独立书籍外观' }),
+      element('option', { value: 'library', text: '书架模式 · 角色书架主页' }),
       element('option', { value: 'fusion', text: '融合模式 · 保留酒馆美化' }),
     ]);
     const appearanceNote = element('p', { class: 'fq-manager-note', role: 'status', 'aria-live': 'polite' });
@@ -107,6 +108,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
         appearanceNote.textContent = {
           native: '保留酒馆外观，只启用排版、字体、分享等功能。',
           full: '书籍配色与布局独立于酒馆主题，切换酒馆美化仍保持书籍外观；切回原生、融合或关闭时恢复当前酒馆主题。',
+          library: '点角色查看聊天书架。阅读时可从精简顶栏返回书架，或在「我的」展开酒馆工具。',
           fusion: '保留酒馆背景、装饰与配色，叠加阅读排版；可在背景页另选书页背景。',
         }[appearanceSelect.value];
       },
