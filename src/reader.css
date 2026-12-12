@@ -2800,13 +2800,16 @@ html[data-fq-active] body[data-fq-active] #fq-undo-toast { color: var(--fq-ui-in
 #fq-bookshelf-dialog .fq-shelf-resume-text strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 body:has(#fq-bookshelf-dialog) #fq-undo-toast { z-index: 4102; }
 
-#fq-library-bar { display: flex; align-items: center; justify-content: space-between; width: 100%; padding-inline: 8px; }
+#fq-library-bar { position: absolute; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; padding-inline: 8px; }
 #fq-library-bar button { color: var(--fq-ui-ink); background: transparent; border: none; font: 14px/1.4 var(--fq-font, system-ui); padding: 6px; cursor: pointer; }
 #fq-library-bar button:first-child { font-weight: 700; color: var(--fq-ui-accent); }
-body[data-fq-enabled] #top-settings-holder:has(#fq-library-bar:not(.expanded)):not(:has(.openDrawer, .openIcon)) > .drawer { display: none; }
-#fq-library-bar.expanded, #top-settings-holder:has(.openDrawer, .openIcon) #fq-library-bar { width: auto; flex: none; padding: 0; }
-#fq-library-bar.expanded button, #top-settings-holder:has(.openDrawer, .openIcon) #fq-library-bar button { padding: 2px; font-size: 12px; }
-#fq-library-bar.expanded button:last-child, #top-settings-holder:has(.openDrawer, .openIcon) #fq-library-bar button:last-child { display: none; }
+/* 精简栏不占用图标宽度，也不隐藏抽屉容器。 */
+#fq-library-bar.expanded { display: none; }
+#top-settings-holder > #fq-library-bar:not(.expanded) ~ .drawer > .drawer-toggle { visibility: hidden; pointer-events: none; }
+#top-settings-holder > #fq-library-bar ~ .drawer > .drawer-content { transition-property: none; animation: none; }
+#top-settings-holder > #fq-library-bar ~ .drawer > .drawer-toggle .drawer-icon { transition-property: color, background-color; transition-duration: 100ms; }
+#fq-library-home .fq-library-more { display: block; margin: 0 auto 20px; }
+#fq-library-home .fq-library-more[hidden] { display: none; }
 
 #fq-library-home { padding: 0; background: var(--fq-panel); }
 #fq-library-home .fq-editorial-card {

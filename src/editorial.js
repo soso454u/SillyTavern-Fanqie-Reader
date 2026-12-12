@@ -84,6 +84,9 @@ export class ReaderEditorial {
     if (!!this.libraryBar === enabled) return;
     if (!enabled) {
       this.home?.close();
+      clearTimeout(this.toolsTimer);
+      this.drawerWatch.disconnect();
+      this.libraryEvents.abort();
       this.libraryBar.remove();
       this.libraryBar = null;
       return;
@@ -93,12 +96,48 @@ export class ReaderEditorial {
     this.libraryBar = element('div', { id: 'fq-library-bar' }, [home, tools]);
     home.addEventListener('click', () => this.openShelf());
     tools.addEventListener('click', () => this.expandTools(true));
-    document.getElementById('top-settings-holder').prepend(this.libraryBar);
+    const navbar = document.getElementById('top-settings-holder');
+    navbar.prepend(this.libraryBar);
+    // 只监听原生面板自身的开关，避免观察角色列表或聊天正文的变化。
+    this.libraryEvents = new AbortController();
+    const touch = () => this.resetToolsTimer();
+    this.drawerWatch = new MutationObserver(touch);
+    for (const panel of navbar.querySelectorAll(':scope > .drawer > .drawer-content')) {
+      this.drawerWatch.observe(panel, { attributes: true, attributeFilter: ['class'] });
+    }
+    for (const event of ['pointerdown', 'keydown', 'focusin']) {
+      navbar.addEventListener(event, touch, { signal: this.libraryEvents.signal, passive: true });
+    }
+    this.resetToolsTimer();
     this.syncLibraryPage();
   }
+  resetToolsTimer() {
+    clearTimeout(this.toolsTimer);
+    const bar = this.libraryBar;
+    if (!bar) return;
+    if (bar.parentElement.querySelector(':scope > .drawer > .drawer-content.openDrawer')) {
+      bar.classList.add('expanded');
+      return;
+    }
+    if (bar.classList.contains('expanded')) {
+      this.toolsTimer = setTimeout(() => bar.classList.remove('expanded'), 8000);
+    }
+  }
   expandTools(expanded) {
-    this.libraryBar?.classList.toggle('expanded', expanded);
-    if (expanded) this.reader.reveal(true);
+    if (!this.libraryBar) return;
+    this.libraryBar.classList.toggle('expanded', expanded);
+    this.resetToolsTimer();
+    if (expanded && this.reader.state.mode === 'immersive') this.reader.reveal(true);
+  }
+  async openCharacters() {
+    const toggle = document.getElementById('rightNavDrawerIcon')?.closest('.drawer-toggle');
+    const panel = document.getElementById('right-nav-panel');
+    if (!toggle || !panel) throw new Error('当前酒馆未找到角色管理入口。');
+    this.home?.close();
+    this.expandTools(true);
+    if (!panel.classList.contains('openDrawer')) await this.reader.host.toggleDrawer(toggle);
+    if (!this.libraryBar || !panel.classList.contains('openDrawer')) return;
+    if (this.reader.host.core?.menu_type !== 'characters') document.getElementById('rm_button_characters')?.click();
   }
   syncLibraryPage() {
     if (!this.libraryBar) return;

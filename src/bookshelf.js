@@ -117,7 +117,10 @@ export function openLibraryHome(editorial) {
   const status = element('div', { class: 'fq-library-status', role: 'status' });
   const grid = element('div', { class: 'fq-library-grid' });
   const section = element('div', { class: 'fq-library-section' });
-  dialog.body.append(section, search, status, grid);
+  const more = editorialButton('加载更多', () => appendBatch());
+  more.classList.add('fq-library-more');
+  more.hidden = true;
+  dialog.body.append(section, search, status, grid, more);
   dialog.report = text => { status.textContent = text; };
   let page = '书架', selected = null, revision = 0, items = [], favoritesOnly = false;
   const button = (text, action) => editorialButton(text, () => {
@@ -129,16 +132,24 @@ export function openLibraryHome(editorial) {
     avatar: char.avatar, characterName: char.name, chatFile: file, title: file,
     bookKey: `char:${char.avatar}:${file}`, coverUrl: portrait(char.avatar),
   });
+  let matches = [], saved, cursor = 0;
   const render = () => {
     const term = search.value.trim().toLowerCase();
-    const matches = items.filter(x => (!x.character || !favoritesOnly || String(x.character.fav ?? x.character.data?.extensions?.fav) === 'true') && `${x.title} ${x.characterName || ''}`.toLowerCase().includes(term));
+    matches = !term && !favoritesOnly ? items : items.filter(x => (!x.character || !favoritesOnly || String(x.character.fav ?? x.character.data?.extensions?.fav) === 'true') && `${x.title} ${x.characterName || ''}`.toLowerCase().includes(term));
     grid.replaceChildren();
     dialog.report(matches.length ? `${matches.length} ${matches[0].character ? '个角色' : '条记录'}` :
       term || (favoritesOnly && !selected && page === '书架') ? '没有匹配项' : selected ? '未读到聊天记录，可在酒馆打开角色后重试。' :
       page === '收藏' ? '点开角色，在聊天封面下方点「收藏」。' : page === '历史' ? '暂无本机阅读记录' : '暂无角色，请先在酒馆添加角色。');
-    const saved = new Map(listShelfBooks().map(x => [x.bookKey, x]));
-    for (const item of matches) {
-      const book = saved.get(item.bookKey);
+    saved = matches[0]?.bookKey ? new Map(listShelfBooks().map(x => [x.bookKey, x])) : null;
+    cursor = 0;
+    appendBatch();
+  };
+  function appendBatch() {
+    const batch = document.createDocumentFragment();
+    const end = Math.min(cursor + 24, matches.length);
+    for (; cursor < end; cursor++) {
+      const item = matches[cursor];
+      const book = saved?.get(item.bookKey);
       const open = button('', async () => {
         if (item.character) return navigate('书架', item.character);
         open.disabled = true;
@@ -147,7 +158,7 @@ export function openLibraryHome(editorial) {
       open.className = 'fq-library-open';
       open.title = item.title;
       const cover = element('span', { class: 'fq-library-cover', text: item.title.slice(0, 1) });
-      const url = book?.customCoverUrl || item.coverUrl;
+      const url = item.character ? portrait(item.character.avatar) : book?.customCoverUrl || item.coverUrl;
       if (url) {
         const img = element('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
         img.addEventListener('error', () => img.remove(), { once: true });
@@ -160,33 +171,37 @@ export function openLibraryHome(editorial) {
         const meta = [item.lastReadAt && shelfTime(item.lastReadAt), item.currentId != null ? `读至第 ${item.currentId} 层` : item.totalChapters ? `共 ${item.totalChapters} 层` : item.characterName].filter(Boolean);
         card.append(element('small', { text: meta.join(' · ') }));
         const star = button(book?.favorite ? '已收藏' : '收藏', () => {
+          const book = saved.get(item.bookKey);
           if (book) editShelfBook(item.bookKey, x => ({ ...x, favorite: !x.favorite }));
           else upsertShelfBook({ ...item, favorite: true }, true, false);
           if (page === '收藏') return navigate(page);
-          render();
+          star.setAttribute('aria-pressed', String(!book?.favorite));
+          star.textContent = book?.favorite ? '收藏' : '已收藏';
+          saved.set(item.bookKey, { ...item, favorite: !book?.favorite });
         });
         star.setAttribute('aria-pressed', String(!!book?.favorite));
         card.append(star);
       }
-      grid.append(card);
+      batch.append(card);
     }
-  };
+    grid.append(batch);
+    more.hidden = cursor >= matches.length;
+  }
+  dialog.body.addEventListener('scroll', () => {
+    const body = dialog.body;
+    if (!more.hidden && body.scrollHeight - body.scrollTop - body.clientHeight < 360) appendBatch();
+  }, { passive: true });
   async function navigate(next, char = null) {
     const token = ++revision;
     page = next; selected = char; items = [];
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.textContent === page));
-    grid.replaceChildren(); section.replaceChildren(); dialog.body.scrollTop = 0;
+    more.hidden = true; grid.replaceChildren(); section.replaceChildren(); dialog.body.scrollTop = 0;
     search.value = ''; search.hidden = page === '我的';
     search.placeholder = char || page !== '书架' ? '搜索聊天记录' : '搜索角色';
     dialog.report('');
     if (page === '我的') {
       section.append(
-        button('酒馆角色管理', () => {
-          const icon = document.getElementById('rightNavDrawerIcon');
-          if (!icon) throw new Error('当前酒馆未找到角色管理入口。');
-          dialog.close(); editorial.expandTools(true);
-          if (!icon.classList.contains('openIcon')) icon.click();
-        }),
+        button('酒馆角色管理', () => editorial.openCharacters()),
         button('管理已上架的聊天', () => { dialog.close(); editorial.openSavedShelf(); }),
         button('阅读设置', () => { dialog.close(); editorial.expandTools(true); return r.openReadingPanel(false); }),
         button('展开酒馆顶栏', () => { dialog.close(); editorial.expandTools(true); }),
@@ -219,7 +234,7 @@ export function openLibraryHome(editorial) {
       });
       filter.setAttribute('aria-pressed', String(favoritesOnly));
       section.append(filter);
-      items = characters().map(character => ({ character, title: character.name, coverUrl: portrait(character.avatar) }));
+      items = characters().map(character => ({ character, title: character.name || '未命名角色' }));
     } else if (page === '收藏') {
       items = listShelfBooks().filter(book => book.favorite);
     } else {
