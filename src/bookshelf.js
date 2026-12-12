@@ -108,11 +108,14 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
 // 角色列表只读宿主内存。进入角色后才请求该角色的存档元数据。
 export function openLibraryHome(editorial) {
   const r = editorial.reader;
-  const dialog = openEditorialDialog({ id: 'fq-library-home', title: '角色书架', signal: editorial.signal });
+  const homepage = editorial.isLibraryHomepage();
+  const dialog = openEditorialDialog({ id: 'fq-library-home', title: '角色书架', signal: editorial.signal, page: homepage });
+  if (homepage) dialog.overlay.classList.add('fq-library-page');
   const head = dialog.card.querySelector('.fq-ebook-head');
   const tabs = element('nav', { 'aria-label': '书架导航' });
   head.firstElementChild.replaceWith(tabs);
-  head.lastElementChild.textContent = r.getChatKey() ? '返回阅读' : '回酒馆';
+  if (homepage) head.lastElementChild.remove();
+  else head.lastElementChild.textContent = '返回阅读';
   const search = element('input', { type: 'search', placeholder: '搜索角色', 'aria-label': '搜索角色或聊天' });
   const status = element('div', { class: 'fq-library-status', role: 'status' });
   const grid = element('div', { class: 'fq-library-grid' });
@@ -202,9 +205,9 @@ export function openLibraryHome(editorial) {
     if (page === '我的') {
       section.append(
         button('酒馆角色管理', () => editorial.openCharacters()),
-        button('管理已上架的聊天', () => { dialog.close(); editorial.openSavedShelf(); }),
-        button('阅读设置', () => { dialog.close(); editorial.expandTools(true); return r.openReadingPanel(false); }),
-        button('展开酒馆顶栏', () => { dialog.close(); editorial.expandTools(true); }),
+        button('管理已上架的聊天', () => { if (!homepage) dialog.close(); editorial.openSavedShelf(); }),
+        button('阅读设置', () => { if (!homepage) dialog.close(); editorial.expandTools(true); return r.openReadingPanel(false); }),
+        button('展开酒馆顶栏', () => { if (!homepage) dialog.close(); editorial.expandTools(true); }),
         element('p', { text: '收藏的聊天会加入本机书架。取消收藏后仍保留在书架，可在管理中移出。' }),
       );
       return;

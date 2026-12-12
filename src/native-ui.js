@@ -24,7 +24,7 @@ export class NativeUIColorBridge {
     this.stopFollowingHost();
     const home = state.appearancePolicy === 'library' && this.reader.enhancements?.editorial.home;
     const paper = state.mode === 'immersive' && state.background !== 'native' && !document.body.hasAttribute('data-fq-revealed');
-    const next = home ? colors.soft : paper ? colors.immersivePaper : colors.panel;
+    const next = home && !home.overlay.classList.contains('fq-tools-visible') ? colors.soft : paper ? colors.immersivePaper : colors.panel;
     this.setColor(next);
   }
   setColor(next) {

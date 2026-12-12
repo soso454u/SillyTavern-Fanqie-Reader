@@ -34,19 +34,19 @@ export function importEditorialData(data) {
   }
 }
 const editorialDialogs = new Map();
-export function openEditorialDialog({ id, title, signal, onToast = () => {} }) {
+export function openEditorialDialog({ id, title, signal, page = false, onToast = () => {} }) {
   editorialDialogs.get(id)?.();
   const controller = new AbortController(), prior = document.activeElement;
   const overlay = element('div', { id, class: 'fq-ebook-overlay fq-editorial-overlay' });
-  const card = element('section', { class: 'fq-ebook-card fq-editorial-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title });
+  const card = element('section', { class: 'fq-ebook-card fq-editorial-card', ...(page ? { role: 'main' } : { role: 'dialog', 'aria-modal': 'true' }), 'aria-label': title });
   const closeButton = element('button', { type: 'button', class: 'fq-button', text: '关闭' });
   const body = element('div', { class: 'fq-editorial-body' });
   let restoreViewport = () => {}, releaseModal = () => {};
   const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); controller.abort(); overlay.remove(); if (editorialDialogs.get(id) === close) editorialDialogs.delete(id); if (prior?.isConnected) prior.focus({ preventScroll: true }); };
   editorialDialogs.set(id, close);
-  closeButton.addEventListener('click', close);
-  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-  overlay.addEventListener('keydown', e => {
+  if (!page) closeButton.addEventListener('click', close);
+  if (!page) overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  if (!page) overlay.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     if (e.key === 'Tab') {
       const all = [...card.querySelectorAll('button,input,textarea,select,[tabindex="0"]')].filter(x => !x.disabled && x.getClientRects().length);
@@ -56,9 +56,9 @@ export function openEditorialDialog({ id, title, signal, onToast = () => {} }) {
   });
   card.append(element('div', { class: 'fq-ebook-head' }, [element('strong', { text: title }), closeButton]), body); overlay.append(card);
   document.body.append(overlay); restoreViewport = fitReaderOverlay(overlay, controller.signal);
-  releaseModal = bindReaderModal(overlay, close, controller.signal, { escape: false });
-  signal?.addEventListener('abort', close, { once: true }); if (signal?.aborted) close(); else closeButton.focus({ preventScroll: true });
-  return { overlay, card, body, close, signal: controller.signal, run: task => Promise.resolve().then(task).catch(error => { if (!controller.signal.aborted) onToast(error.message || '操作失败'); }) };
+  if (!page) releaseModal = bindReaderModal(overlay, close, controller.signal, { escape: false });
+  signal?.addEventListener('abort', close, { once: true }); if (signal?.aborted) close(); else if (!page) closeButton.focus({ preventScroll: true });
+  return { overlay, card, body, close, page, signal: controller.signal, run: task => Promise.resolve().then(task).catch(error => { if (!controller.signal.aborted) onToast(error.message || '操作失败'); }) };
 }
 export function editorialField(label, control) { return element('label', { class: 'fq-editorial-field' }, [element('span', { text: label }), control]); }
 export function editorialButton(text, click) { const b = element('button', { type: 'button', class: 'fq-button', text }); b.addEventListener('click', click); return b; }

@@ -111,17 +111,24 @@ export class ReaderEditorial {
     this.resetToolsTimer();
     this.syncLibraryPage();
   }
+  syncHomeTools() {
+    if (!this.home?.page) return;
+    this.home.overlay.classList.toggle('fq-tools-visible', this.libraryBar.classList.contains('expanded'));
+    this.reader.nativeUI.sync();
+  }
   resetToolsTimer() {
     clearTimeout(this.toolsTimer);
     const bar = this.libraryBar;
     if (!bar) return;
     if (bar.parentElement.querySelector(':scope > .drawer > .drawer-content.openDrawer')) {
       bar.classList.add('expanded');
-      return;
+    } else if (bar.classList.contains('expanded')) {
+      this.toolsTimer = setTimeout(() => {
+        bar.classList.remove('expanded');
+        this.syncHomeTools();
+      }, 8000);
     }
-    if (bar.classList.contains('expanded')) {
-      this.toolsTimer = setTimeout(() => bar.classList.remove('expanded'), 8000);
-    }
+    this.syncHomeTools();
   }
   expandTools(expanded) {
     if (!this.libraryBar) return;
@@ -133,16 +140,25 @@ export class ReaderEditorial {
     const toggle = document.getElementById('rightNavDrawerIcon')?.closest('.drawer-toggle');
     const panel = document.getElementById('right-nav-panel');
     if (!toggle || !panel) throw new Error('当前酒馆未找到角色管理入口。');
-    this.home?.close();
+    if (!this.home?.page) this.home?.close();
     this.expandTools(true);
     if (!panel.classList.contains('openDrawer')) await this.reader.host.toggleDrawer(toggle);
     if (!this.libraryBar || !panel.classList.contains('openDrawer')) return;
     if (this.reader.host.core?.menu_type !== 'characters') document.getElementById('rm_button_characters')?.click();
   }
+  isLibraryHomepage() {
+    const r = this.reader;
+    if (r.getChatKey()) return false;
+    // 无存档的临时对话也要能返回阅读。
+    return !!r.chat.querySelector('.welcomePanel') || !r.host.context().chat?.some(message => message?.is_user);
+  }
   syncLibraryPage() {
     if (!this.libraryBar) return;
-    if (this.reader.getChatKey()) this.home?.close();
-    else if (!this.openingBook && !this.home) this.openShelf();
+    if (!this.isLibraryHomepage()) this.home?.close();
+    else if (!this.openingBook && !this.home?.page) {
+      this.home?.close();
+      this.openShelf();
+    }
   }
   async openBook(book, dialog) {
     const r = this.reader, startKey = r.chatKey;
@@ -158,7 +174,8 @@ export class ReaderEditorial {
           let groups;
           if (String(c.groupId) !== String(group.id)) { groups = await import('/scripts/group-chats.js'); if (typeof groups.openGroupById !== 'function') throw new Error('当前酒馆缺少群组切换接口。'); }
           if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
-          dialog.close(); r.capturePosition(); r.flush();
+          if (!dialog.page) dialog.close();
+          r.capturePosition(); r.flush();
           if (groups) { await groups.openGroupById(group.id); if (String(r.host.context().groupId) !== String(group.id)) throw new Error('酒馆未完成群组切换，请稍后重试。'); }
           await r.host.context().openGroupChat(group.id, book.chatFile);
         } else {
@@ -171,7 +188,8 @@ export class ReaderEditorial {
           if (!rows.some(x => String(x.file_name || '').replace(/\.jsonl$/, '') === book.chatFile.replace(/\.jsonl$/, ''))) throw new Error('这个聊天存档已不存在或改名，请手动在酒馆确认。');
           if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
           if (r.host.context().characters?.[id]?.avatar !== book.avatar) throw new Error('角色列表已变动，请重新打开书架。');
-          dialog.close(); r.capturePosition(); r.flush();
+          if (!dialog.page) dialog.close();
+          r.capturePosition(); r.flush();
           await select(id, { switchMenu: false });
           if (r.host.context().characters?.[r.host.context().characterId]?.avatar !== book.avatar || r.host.context().groupId) throw new Error('酒馆未完成角色切换，请稍后重试。');
           if (r.host.context().chatId !== book.chatFile) await open(book.chatFile);
@@ -188,14 +206,15 @@ export class ReaderEditorial {
       if (!dialog.signal.aborted && dialog.report) dialog.report(error.message);
       else r.notice(error.message || '书架续读失败');
     }
-    finally { this.openingBook = false; }
+    finally { this.openingBook = false; if (this.libraryBar && !r.getChatKey() && !this.home) this.syncLibraryPage(); }
   }
   openShelf() {
     if (!this.libraryBar) return this.openSavedShelf();
     if (this.home) return this.home;
     this.expandTools(false);
     this.home = openLibraryHome(this);
-    this.reader.nativeUI.sync();
+    if (this.home.page) this.syncHomeTools();
+    else this.reader.nativeUI.sync();
     this.home.signal.addEventListener('abort', () => {
       this.home = null;
       this.reader.nativeUI.sync();
