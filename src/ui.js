@@ -11,7 +11,7 @@ const schema = {
   theme: [
     ['readerStyle', '阅读风格', options('fanqie:番茄阅读|jjwxc:晋江文学城')],
     ['theme', '主题', [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
-    ['nativeUI', '同步手机顶部颜色（全覆盖）', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
+    ['nativeUI', '同步手机顶部颜色（全覆盖 / 书架）', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
     ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
     ['eyeCareWarmth', '暖色护眼', [0, 0.4, 0.02]], ['eyeCareDim', '柔光调暗', [0, 0.45, 0.02]],
     ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],

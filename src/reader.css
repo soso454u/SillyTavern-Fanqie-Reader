@@ -2826,7 +2826,7 @@ body:has(#fq-bookshelf-dialog) #fq-undo-toast { z-index: 4102; }
 #fq-library-home .fq-editorial-card {
   width: min(100%, 1040px); height: 100%; border: none; border-radius: 0; box-shadow: none;
   padding: max(14px, env(safe-area-inset-top)) clamp(16px, 5vw, 42px) max(12px, env(safe-area-inset-bottom));
-  background: linear-gradient(165deg, var(--fq-soft), transparent 22%), var(--fq-panel);
+  background: linear-gradient(to bottom, var(--fq-soft) env(safe-area-inset-top, 0px), transparent 22%), var(--fq-panel);
   font: 14px/1.5 var(--fq-font, system-ui);
 }
 #fq-library-home .fq-ebook-head { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 0; flex-wrap: wrap; }

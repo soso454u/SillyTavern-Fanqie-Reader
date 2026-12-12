@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-// 原生 UI 色板属于酒馆主题，不参与书籍配色。全覆盖时只临时同步手机顶部 theme-color。
+// 原生 UI 色板属于酒馆主题，不参与书籍配色。全覆盖和书架模式只临时同步手机顶部 theme-color。
 export class NativeUIColorBridge {
   constructor(reader, signal) {
     this.reader = reader;
@@ -11,13 +11,18 @@ export class NativeUIColorBridge {
     this.observer = new MutationObserver(() => this.refresh());
     signal.addEventListener('abort', () => this.restore(), { once: true });
   }
-  sync(colors) {
+  sync(colors = this.reader.panel?.fqResolvedColors) {
+    if (!colors || !this.reader.active) return;
     const { state } = this.reader;
-    if (!state.nativeUI || state.mode === 'native' || state.appearancePolicy !== 'full') {
+    if (!state.nativeUI || state.mode === 'native' || state.appearancePolicy === 'fusion') {
       this.restore();
       return;
     }
-    this.color = state.mode === 'immersive' && state.background !== 'native' ? colors.immersivePaper : colors.panel;
+    const home = state.appearancePolicy === 'library' && this.reader.enhancements?.editorial.home;
+    const paper = state.mode === 'immersive' && state.background !== 'native' && !document.body.hasAttribute('data-fq-revealed');
+    const next = home ? colors.soft : paper ? colors.immersivePaper : colors.panel;
+    if (this.color === next) return;
+    this.color = next;
     this.refresh();
   }
   refresh() {

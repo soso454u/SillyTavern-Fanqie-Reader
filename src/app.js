@@ -742,7 +742,11 @@ export class Reader {
     return this.messageNodes;
   }
   setLayerStyle(node, name, value) { if (node.style.getPropertyValue(name) !== String(value)) node.style.setProperty(name, String(value)); }
-  reveal(value) { this.attribute(document.body, 'data-fq-revealed', value ? '' : null); this.queueLayout(false); }
+  reveal(value) {
+    this.attribute(document.body, 'data-fq-revealed', value ? '' : null);
+    if (this.state.mode === 'immersive') this.nativeUI?.sync();
+    this.queueLayout(false);
+  }
   showReaderTools(value) {
     value = value && this.state.mode === 'immersive';
     const focusInside = this.readingSheet.contains(document.activeElement);

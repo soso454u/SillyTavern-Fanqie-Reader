@@ -195,7 +195,11 @@ export class ReaderEditorial {
     if (this.home) return this.home;
     this.expandTools(false);
     this.home = openLibraryHome(this);
-    this.home.signal.addEventListener('abort', () => { this.home = null; }, { once: true });
+    this.reader.nativeUI.sync();
+    this.home.signal.addEventListener('abort', () => {
+      this.home = null;
+      this.reader.nativeUI.sync();
+    }, { once: true });
     return this.home;
   }
   openSavedShelf() {
