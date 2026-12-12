@@ -3,27 +3,114 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-// 原生 UI 色板属于酒馆主题，不参与书籍配色。全覆盖和书架模式只临时同步手机顶部 theme-color。
+// 原生 UI 色板属于酒馆主题，不参与书籍配色。各模式只临时同步手机顶部 theme-color。
 export class NativeUIColorBridge {
   constructor(reader, signal) {
     this.reader = reader;
+    this.signal = signal;
     this.original = new Map();
     this.observer = new MutationObserver(() => this.refresh());
     signal.addEventListener('abort', () => this.restore(), { once: true });
   }
   sync(colors = this.reader.panel?.fqResolvedColors) {
-    if (!colors || !this.reader.active) return;
+    if (!colors || this.signal.aborted) return;
     const { state } = this.reader;
-    if (!state.nativeUI || state.mode === 'native' || state.appearancePolicy === 'fusion') {
-      this.restore();
+    if (!state.nativeUI) return this.restore();
+    if (state.mode === 'native' || state.appearancePolicy === 'fusion') {
+      if (!document.body) return this.restore();
+      this.followHost();
       return;
     }
+    this.stopFollowingHost();
     const home = state.appearancePolicy === 'library' && this.reader.enhancements?.editorial.home;
     const paper = state.mode === 'immersive' && state.background !== 'native' && !document.body.hasAttribute('data-fq-revealed');
     const next = home ? colors.soft : paper ? colors.immersivePaper : colors.panel;
+    this.setColor(next);
+  }
+  setColor(next) {
     if (this.color === next) return;
+    if (!next) return this.restoreMeta();
     this.color = next;
     this.refresh();
+  }
+  followHost() {
+    if (this.hostWatch) return this.scheduleSample();
+    this.hostEvents = new AbortController();
+    const { signal } = this.hostEvents;
+    const schedule = () => this.scheduleSample();
+    this.hostWatch = new MutationObserver(schedule);
+    this.hostWatch.observe(document.head, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['href', 'media', 'disabled'] });
+    for (const node of [document.documentElement, document.body, document.getElementById('top-bar'), document.getElementById('top-settings-holder')]) {
+      if (!node) continue;
+      this.hostWatch.observe(node, { attributes: true, attributeFilter: ['style', 'class', 'data-theme', 'data-color-scheme'] });
+      node.addEventListener('transitionend', event => {
+        if (event.target === node && event.propertyName === 'background-color') schedule();
+      }, { signal });
+    }
+    document.head.addEventListener('load', schedule, { capture: true, signal });
+    window.addEventListener('resize', schedule, { passive: true, signal });
+    this.reader.media?.addEventListener('change', schedule, { signal });
+    schedule();
+  }
+  scheduleSample() {
+    if (this.sampleFrame) return;
+    this.sampleFrame = requestAnimationFrame(() => {
+      this.sampleFrame = 0;
+      this.setColor(this.hostColor());
+    });
+  }
+  stopFollowingHost() {
+    if (!this.hostWatch) return;
+    this.hostWatch.disconnect();
+    this.hostWatch = null;
+    this.hostEvents.abort();
+    cancelAnimationFrame(this.sampleFrame);
+    this.sampleFrame = 0;
+  }
+  hostColor() {
+    // 只把 CSS 颜色叠在一个像素上，不载入壁纸，也不读取聊天内容。
+    if (!this.pixel) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      this.pixel = canvas.getContext('2d', { willReadFrequently: true });
+    }
+    const ctx = this.pixel;
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, 1, 1);
+    const paint = color => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+    };
+    const layer = node => {
+      if (!node) return false;
+      const css = getComputedStyle(node);
+      if (css.display === 'none' || css.visibility !== 'visible' || Number(css.opacity) === 0) return false;
+      ctx.globalAlpha = Number(css.opacity);
+      paint(css.backgroundColor);
+      const gradient = css.backgroundImage;
+      if (gradient.startsWith('linear-gradient(')) {
+        const stops = gradient.match(/(?:rgba?|oklch|oklab|lab|lch|color)\([^()]+\)/g);
+        const upwards = /^linear-gradient\((?:to top|0deg)/.test(gradient);
+        if (stops?.length) paint(upwards ? stops.at(-1) : stops[0]);
+      }
+      return true;
+    };
+    layer(document.documentElement);
+    layer(document.body);
+    layer(document.getElementById('bg1'));
+    layer(document.getElementById('bg_custom'));
+    const top = document.getElementById('top-bar');
+    const holder = document.getElementById('top-settings-holder');
+    if (this.reader.state.mode === 'immersive' && !document.body.hasAttribute('data-fq-revealed')) {
+      layer(this.reader.sheld);
+      layer(this.reader.chat);
+      layer(this.reader.readerTop);
+    } else {
+      layer(top);
+      layer(holder);
+    }
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return a ? '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('') : null;
   }
   refresh() {
     if (!this.color) return;
@@ -49,6 +136,10 @@ export class NativeUIColorBridge {
     }
   }
   restore() {
+    this.stopFollowingHost();
+    this.restoreMeta();
+  }
+  restoreMeta() {
     this.color = null;
     this.observer.disconnect();
     for (const [meta, { content, applied }] of this.original) {
