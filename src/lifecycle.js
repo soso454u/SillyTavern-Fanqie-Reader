@@ -40,8 +40,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     if (opening) {
       for (const other of document.querySelectorAll('.openDrawer:not(.pinnedOpen)')) {
         if (other === content) continue;
-        if (jq) jq(other).stop(true, true).hide();
-        else other.style.display = 'none';
+        // 酒馆通过状态类重新打开面板，写入行内 display:none 会导致图标亮起但面板仍隐藏。
         other.classList.remove('openDrawer'); other.classList.add('closedDrawer');
         other.parentElement?.querySelectorAll('.openIcon:not(.drawerPinnedOpen)').forEach(node => {
           node.classList.remove('openIcon'); node.classList.add('closedIcon');
@@ -52,7 +51,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
       jq(content).stop(true, true);
       for (const prop of ['height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom', 'overflow']) content.style.removeProperty(prop);
     }
-    content.style.display = opening ? 'block' : 'none';
+    if (content.id === 'fq-reader-panel') content.style.display = opening ? 'block' : 'none';
     content.classList.toggle('openDrawer', opening); content.classList.toggle('closedDrawer', !opening);
     icon?.classList.toggle('openIcon', opening); icon?.classList.toggle('closedIcon', !opening);
   }

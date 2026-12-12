@@ -2808,6 +2808,17 @@ body:has(#fq-bookshelf-dialog) #fq-undo-toast { z-index: 4102; }
 #top-settings-holder > #fq-library-bar:not(.expanded) ~ .drawer > .drawer-toggle { visibility: hidden; pointer-events: none; }
 #top-settings-holder > #fq-library-bar ~ .drawer > .drawer-content { transition-property: none; animation: none; }
 #top-settings-holder > #fq-library-bar ~ .drawer > .drawer-toggle .drawer-icon { transition-property: color, background-color; transition-duration: 100ms; }
+/* 热更新后旧版留下的行内隐藏仍可能存在。仅在手机原生角色抽屉已打开时恢复布局。 */
+@media (max-width: 1000px) {
+  body[data-fq-enabled] #top-settings-holder > #rightNavHolder > #right-nav-panel.openDrawer {
+    display: flex !important;
+    flex-direction: column;
+    height: calc(100dvh - var(--topBarBlockSize, 42px));
+    left: 0 !important;
+    right: 0;
+    top: var(--topBarBlockSize, 42px) !important;
+  }
+}
 #fq-library-home .fq-library-more { display: block; margin: 0 auto 20px; }
 #fq-library-home .fq-library-more[hidden] { display: none; }
 
