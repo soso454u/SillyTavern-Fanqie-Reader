@@ -41,7 +41,7 @@ standalone = standalone[:a] + '\n' + native_colors.rstrip() + '\n' + standalone[
 if standalone_path.read_text() != standalone:
     standalone_path.write_text(standalone)
 
-modules = ['config.js', 'assets.js', 'ui.js', 'interactions.js', 'fonts.js', 'customization.js', 'cinema-strip.js', 'share-settings.js', 'share-privacy.js', 'share-stationery.js', 'stats-card.js', 'radar-timeline.js', 'ergonomics.js', 'comment-api.js', 'para-comments.js', 'notebook.js', 'dialogue-tint.js', 'reading-modes.js', 'editorial-common.js', 'bookshelf.js', 'lore-popover.js', 'text-replacer.js', 'volume-frontispiece.js', 'editorial.js', 'enhancements.js', 'mood-ribbon.js', 'recap-card.js', 'share.js', 'share-editor.js', 'annotations.js', 'sound.js', 'pager.js', 'epub-cover.js', 'ebook.js', 'styles.js', 'theme.js', 'native-ui.js', 'comment-hook.js', 'app.js', 'lifecycle.js']
+modules = ['perf.js', 'config.js', 'assets.js', 'ui.js', 'interactions.js', 'fonts.js', 'customization.js', 'cinema-strip.js', 'share-settings.js', 'share-privacy.js', 'share-stationery.js', 'stats-card.js', 'radar-timeline.js', 'ergonomics.js', 'comment-api.js', 'para-comments.js', 'notebook.js', 'dialogue-tint.js', 'reading-modes.js', 'editorial-common.js', 'command-palette.js', 'data-manager.js', 'bookshelf.js', 'lore-popover.js', 'text-replacer.js', 'volume-frontispiece.js', 'editorial.js', 'enhancements.js', 'mood-ribbon.js', 'recap-card.js', 'share.js', 'share-editor.js', 'annotations.js', 'sound.js', 'pager.js', 'epub-cover.js', 'ebook.js', 'styles.js', 'theme.js', 'native-ui.js', 'comment-hook.js', 'app.js', 'lifecycle.js']
 manifest = json.loads((root / 'manifest.json').read_text())
 package = json.loads((root / 'package.json').read_text())
 if manifest['version'] != package['version']:

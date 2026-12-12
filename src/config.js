@@ -48,6 +48,31 @@ export const COMMENT_VIBES = {
         instruction: '同时模拟四组书友：真实番茄风的自然追更感想、嗑糖发疯的感情线讨论、伏笔推理党的细节分析、沙雕玩梗的轻松吐槽。段评和章评整体须覆盖这四种口吻，均衡分配，不要所有评论都写成同一种风格。',
     },
 };
+export const READING_FONTS = {
+  system: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
+  song: '"Noto Serif CJK SC", "Songti SC", SimSun, serif',
+  hei: '"Heiti SC", SimHei, "Microsoft YaHei", sans-serif',
+  kai: '"Kaiti SC", KaiTi, STKaiti, serif',
+};
+// 沉浸模式「···」菜单的可选项；toolbar 数组即显示顺序，未列出的项目隐藏。
+export const TOOLBAR_ITEMS = [
+  ['directory', '章节目录'], ['settings', '阅读设置'], ['share', '分享本章'], ['excerpts', '摘录本'], ['palette', '快捷指令'], ['bookshelf', '我的书架'],
+  ['scroll', '连续滑动'], ['pages', '左右翻页'], ['resume', '恢复翻页'], ['reveal', '唤出顶栏'], ['exit', '退出沉浸'],
+];
+export const DEFAULT_TOOLBAR = Object.freeze(['directory', 'settings', 'share', 'scroll', 'pages', 'resume', 'reveal', 'exit']);
+const toolbarIds = new Set(TOOLBAR_ITEMS.map(([id]) => id));
+// 阅读方案只含外观字段；聊天记录、主题库、图库与功能开关不在其中。
+export const PRESET_KEYS = Object.freeze([
+  'readerStyle', 'theme', 'customColors', 'colors', 'unified', 'surfaces', 'paperOpacity', 'panelOpacity', 'eyeCareWarmth', 'eyeCareDim',
+  'size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'fontSource', 'fontURL', 'fontAsset', 'separator', 'dropCap', 'dialogueHighlight',
+  'background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope', 'mode', 'method', 'animation', 'twoPage',
+]);
+export const BUILTIN_PRESETS = Object.freeze([
+  { id: 'day', name: '日间', note: '米杏纸色 · 关闭护眼', settings: { theme: 'apricot', customColors: false, eyeCareWarmth: 0, eyeCareDim: 0 } },
+  { id: 'night', name: '夜间', note: '夜墨纸色 · 微暖', settings: { theme: 'night', customColors: false, eyeCareWarmth: 0.06, eyeCareDim: 0 } },
+  { id: 'focus', name: '专注', note: '沉浸全屏 · 无背景', settings: { mode: 'immersive', background: 'none', dialogueHighlight: false, dropCap: false, leading: 2.05, paragraph: 1, width: 760 } },
+  { id: 'mobile', name: '手机', note: '19px · 上下滑动', settings: { size: 19, leading: 1.9, paragraph: 0.8, letter: 0, gutter: 14, width: 0, method: 'scroll', animation: 'none', twoPage: false } },
+]);
 export const DEFAULTS = Object.freeze({
   version: VERSION, enabled: true, nativeUI: true, readerStyle: 'fanqie', theme: 'auto', customColors: false, unified: true,
   colors: { paper: '#f6f0e3', ink: '#39372f', canvas: '#e9e3d7', panel: '#fbf7ef', accent: '#af452f', quote: '#af452f' },
@@ -63,7 +88,7 @@ export const DEFAULTS = Object.freeze({
   dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
   eyeCareWarmth: 0, eyeCareDim: 0, autoScrollSpeed: 3,
   tapZoneMode: 'edge', desktopShortcuts: false,
-  remember: true, themes: [], records: {}, annotations: {},
+  remember: true, toolbar: [...DEFAULT_TOOLBAR], themes: [], presets: [], records: {}, annotations: {},
 });
 const ranges = {
   size: [12, 30], leading: [1.3, 3], paragraph: [0, 2], letter: [0, 3], gutter: [0, 64], floorGap: [0, 60], width: [0, 1600],
@@ -152,7 +177,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
-  for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'desktopShortcuts', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   for (const key of ['commentApiModel', 'commentCustomPrompt']) if (typeof input[key] === 'string') value[key] = input[key].trim().slice(0, key === 'commentCustomPrompt' ? 1000 : 200);
   if (typeof input.commentApiBaseUrl === 'string' && input.commentApiBaseUrl.trim()) { try { const url = new URL(input.commentApiBaseUrl.trim()); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.commentApiBaseUrl = url.href.slice(0, 2048).replace(/\/+$/, ''); } catch {} }
@@ -160,6 +185,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (typeof input.fontURL === 'string') { try { const url = new URL(input.fontURL); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.fontURL = url.href.slice(0, 2048); } catch { /* 空链接继续用系统字体。 */ } }
   if (typeof input.fontAsset === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(input.fontAsset)) value.fontAsset = input.fontAsset;
   for (const key of Object.keys(value.colors)) if (/^#[\da-f]{6}$/i.test(input.colors?.[key])) value.colors[key] = input.colors[key];
+  if (Array.isArray(input.toolbar)) value.toolbar = [...new Set(input.toolbar.filter(id => toolbarIds.has(id)))];
   if (includeLibrary) {
     if (input.annotations && typeof input.annotations === 'object') {
       for (const [key, entries] of Object.entries(input.annotations).slice(-30)) {
@@ -168,6 +194,11 @@ export function normalize(input = {}, includeLibrary = true) {
       }
     }
     if (Array.isArray(input.themes)) value.themes = input.themes.slice(0, 20).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0, 40), settings: normalize(t.settings, false) }));
+    if (Array.isArray(input.presets)) {
+      const presets = new Map();
+      for (const p of input.presets) if (typeof p?.id === 'string' && /^[\w-]{1,40}$/.test(p.id) && typeof p.name === 'string' && p.name.trim() && !presets.has(p.id) && presets.size < 12) presets.set(p.id, { id: p.id, name: p.name.trim().slice(0, 40), settings: presetSnapshot(normalize(p.settings, false)) });
+      value.presets = [...presets.values()];
+    }
     if (input.records && typeof input.records === 'object') {
       for (const [key, record] of Object.entries(input.records).slice(-30)) {
         if (!record || typeof record !== 'object') continue;
@@ -243,6 +274,19 @@ export function resolveColors(state, dark) {
 }
 export function themeSnapshot(state) {
   const copy = normalize(state, false);
-  delete copy.records; delete copy.themes; delete copy.annotations; delete copy.enabled;
+  delete copy.records; delete copy.themes; delete copy.annotations; delete copy.enabled; delete copy.toolbar; delete copy.presets;
   return copy;
+}
+// 背景与图片按当前接管方式取实际生效值，应用时再写回对应字段。
+export function presetSnapshot(state) {
+  const copy = {};
+  for (const key of PRESET_KEYS) copy[key] = structuredClone(key === 'background' ? effectiveBackground(state) : key === 'customImage' ? effectiveImage(state) : state[key]);
+  return copy;
+}
+export function mergePreset(state, settings = {}) {
+  const next = { ...state };
+  for (const key of PRESET_KEYS) if (Object.hasOwn(settings, key) && key !== 'background' && key !== 'customImage') next[key] = structuredClone(settings[key]);
+  if (Object.hasOwn(settings, 'background')) next[backgroundKey(next)] = settings.background;
+  if (Object.hasOwn(settings, 'customImage')) next[imageKey(next)] = settings.customImage;
+  return next;
 }

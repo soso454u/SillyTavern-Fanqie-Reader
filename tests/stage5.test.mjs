@@ -1,0 +1,84 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULTS, DEFAULT_TOOLBAR, PRESET_KEYS, normalize, presetSnapshot, mergePreset } from '../src/config.js';
+import { readBackupFile, summarizeBackup, formatBytes } from '../src/data-manager.js';
+
+test('沉浸工具栏只保留已知项目并去重，顺序即显示顺序', () => {
+  assert.deepEqual(normalize({ toolbar: ['share', 'bad', 'settings', 'share', 'palette'] }).toolbar, ['share', 'settings', 'palette']);
+  assert.deepEqual(normalize({ toolbar: 'share' }).toolbar, DEFAULT_TOOLBAR);
+  assert.deepEqual(normalize({ toolbar: [] }).toolbar, []);
+});
+
+test('阅读方案仅保存外观键，过滤无效名称并限制数量', () => {
+  const state = normalize({ presets: [
+    { id: 'mine', name: '  我的方案  ', settings: { size: 21, theme: 'night', toolbar: ['share'], records: { bad: 1 }, enabled: false } },
+    { id: 'mine', name: '重复', settings: {} },
+    { id: 'bad id', name: '无效', settings: {} },
+    ...Array.from({ length: 14 }, (_, i) => ({ id: `p${i}`, name: `方案${i}`, settings: {} })),
+  ] });
+  assert.equal(state.presets.length, 12);
+  assert.equal(state.presets[0].name, '我的方案');
+  assert.equal(state.presets[0].settings.size, 21);
+  assert.equal(state.presets[0].settings.theme, 'night');
+  for (const preset of state.presets) assert.deepEqual(Object.keys(preset.settings).sort(), [...PRESET_KEYS].sort());
+  assert.equal(Object.hasOwn(state.presets[0].settings, 'toolbar'), false);
+});
+
+test('方案快照取当前背景策略，应用方案写回对应字段且不修改原状态', () => {
+  const state = normalize({ appearancePolicy: 'fusion', mode: 'immersive', fusionBackground: 'paper', fusionCustomImage: 'img-b', background: 'none', customImage: 'img-a', size: 18 });
+  const snapshot = presetSnapshot(state);
+  assert.equal(snapshot.background, 'paper');
+  assert.equal(snapshot.customImage, 'img-b');
+  const next = mergePreset(state, { background: 'none', customImage: 'img-c', size: 22 });
+  assert.equal(next.fusionBackground, 'none');
+  assert.equal(next.fusionCustomImage, 'img-c');
+  assert.equal(next.background, 'none');
+  assert.equal(next.customImage, 'img-a');
+  assert.equal(next.size, 22);
+  assert.equal(state.size, 18);
+  assert.deepEqual(next.toolbar, state.toolbar);
+  assert.deepEqual(DEFAULTS.presets, []);
+});
+
+test('备份读取检查格式、JSON 和大小，预览按类别汇总', async () => {
+  const backup = {
+    format: 'fanqie-reader-backup', exportedAt: '2026-01-02T03:04:05.000Z',
+    settings: { size: 18 }, themes: [{ name: '甲' }], presets: [{ id: 'u1', name: '乙' }],
+    chats: { a: { record: { bookmarks: [1, 2] }, annotations: [{ id: 1 }] }, b: { record: {}, annotations: [] } },
+    readerExtras: { comments: { a: [] }, notebook: [{}], editorial: { shelf: [{}, {}] } },
+  };
+  const file = data => ({ size: 100, text: async () => typeof data === 'string' ? data : JSON.stringify(data) });
+  assert.deepEqual(await readBackupFile(file(backup)), backup);
+  const summary = summarizeBackup(backup);
+  assert.match(summary.parts.settings, /主题 1 个 · 阅读方案 1 个/);
+  assert.match(summary.parts.chats, /2 个聊天 · 收藏 2 处 · 摘录 1 条/);
+  assert.match(summary.parts.extras, /段评 1 章 · 手账 1 条 · 书架 2 本/);
+  await assert.rejects(readBackupFile(file('{')), /有效的 JSON/);
+  await assert.rejects(readBackupFile(file({ format: 'other' })), /不支持|不是支持/);
+  await assert.rejects(readBackupFile({ size: 10 * 1024 * 1024 + 1, text: async () => '{}' }), /10 MB/);
+  assert.equal(formatBytes(2048), '2 KB');
+});
+
+test('桌面快捷键默认关闭，启用后可保存', () => {
+  assert.equal(normalize().desktopShortcuts, false);
+  assert.equal(normalize({ desktopShortcuts: true }).desktopShortcuts, true);
+});
+
+test('跨模式预览和还原不改变两套背景及预览期间的阅读记录', async () => {
+  const { Reader } = await import('../src/app.js');
+  const reader = new Reader({ load: () => ({ appearancePolicy: 'fusion', mode: 'native', background: 'paper', fusionBackground: 'native' }), context: () => ({}) });
+  Object.assign(reader, { panel: {}, apply() {}, anchor: () => null, pager: { reset() {} }, notice() {} });
+  reader.previewPreset(reader.findPreset('focus'));
+  assert.equal(reader.state.fusionBackground, 'none');
+  reader.state.records.a = { id: 9 };
+  assert.equal(reader.savedState().fusionBackground, 'native');
+  reader.endPresetPreview(false);
+  assert.equal(reader.state.background, 'paper');
+  assert.equal(reader.state.fusionBackground, 'native');
+  assert.equal(reader.state.records.a.id, 9);
+});

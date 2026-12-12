@@ -7,6 +7,6 @@
   "scripts": {
     "build": "python3 tools/build.py",
     "check": "node --check index.js",
-    "test": "node --test tests/config.test.mjs"
+    "test": "node --test tests/config.test.mjs tests/cache.test.mjs tests/assets-db.test.mjs tests/perf.test.mjs tests/modal.test.mjs tests/stage5.test.mjs"
   }
 }

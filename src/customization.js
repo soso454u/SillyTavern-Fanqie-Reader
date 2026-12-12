@@ -4,7 +4,7 @@
  */
 
 import { fontStore, imageStore, prepareImage } from './assets.js';
-import { element } from './ui.js';
+import { element, bindReaderModal } from './ui.js';
 import { loadFontResource } from './fonts.js';
 
 export class ReaderCustomization {
@@ -102,13 +102,15 @@ export class ReaderCustomization {
     this.reader.state.fontAsset = ''; this.reader.state.fontSource = 'upload'; this.reader.setting('font', 'system'); await this.listFonts();
   }
   async backgroundGallery() {
-    this.gallery?.remove();
+    this.galleryRelease?.(); this.gallery?.remove();
     const close = element('button', { type: 'button', text: '收起' });
     const grid = element('div', { class: 'fq-native-bg-grid' });
     const status = element('p', { role: 'status', text: '正在读取酒馆背景…' });
     const dialog = this.gallery = element('dialog', { id: 'fq-native-backgrounds', 'aria-label': '酒馆背景图库' }, [element('div', { class: 'fq-share-heading' }, [element('strong', { text: '复用酒馆背景' }), close]), status, grid]);
-    document.body.append(dialog); dialog.showModal(); close.onclick = () => dialog.close();
-    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    const releaseModal = this.galleryRelease = bindReaderModal(dialog, () => dialog.close(), this.signal, { escape: false });
+    dialog.showModal(); close.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => { releaseModal(); dialog.remove(); }, { once: true });
     let data;
     try {
       const response = await fetch('/api/backgrounds/all', { method: 'POST', headers: this.reader.host.context().getRequestHeaders?.() ?? { 'Content-Type': 'application/json' }, body: '{}', signal: this.signal });

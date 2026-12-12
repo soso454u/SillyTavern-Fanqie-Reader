@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { element, fitReaderOverlay } from './ui.js';
+import { element, fitReaderOverlay, bindReaderModal } from './ui.js';
 
 export const EDITORIAL_KEYS = { shelf: 'fq_v23_bookshelf_v1', lore: 'fq_v23_custom_lore_v1', replacer: 'fq_v23_text_replacer_v1', epigraphs: 'fq_v23_volume_epigraphs_v1' };
 export function readEditorialStore(key, fallback) {
@@ -41,8 +41,8 @@ export function openEditorialDialog({ id, title, signal, onToast = () => {} }) {
   const card = element('section', { class: 'fq-ebook-card fq-editorial-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title });
   const closeButton = element('button', { type: 'button', class: 'fq-button', text: '关闭' });
   const body = element('div', { class: 'fq-editorial-body' });
-  let restoreViewport = () => {};
-  const close = () => { restoreViewport(); signal?.removeEventListener('abort', close); controller.abort(); overlay.remove(); if (editorialDialogs.get(id) === close) editorialDialogs.delete(id); if (prior?.isConnected) prior.focus({ preventScroll: true }); };
+  let restoreViewport = () => {}, releaseModal = () => {};
+  const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); controller.abort(); overlay.remove(); if (editorialDialogs.get(id) === close) editorialDialogs.delete(id); if (prior?.isConnected) prior.focus({ preventScroll: true }); };
   editorialDialogs.set(id, close);
   closeButton.addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
@@ -56,6 +56,7 @@ export function openEditorialDialog({ id, title, signal, onToast = () => {} }) {
   });
   card.append(element('div', { class: 'fq-ebook-head' }, [element('strong', { text: title }), closeButton]), body); overlay.append(card);
   document.body.append(overlay); restoreViewport = fitReaderOverlay(overlay, controller.signal);
+  releaseModal = bindReaderModal(overlay, close, controller.signal, { escape: false });
   signal?.addEventListener('abort', close, { once: true }); if (signal?.aborted) close(); else closeButton.focus({ preventScroll: true });
   return { overlay, card, body, close, signal: controller.signal, run: task => Promise.resolve().then(task).catch(error => { if (!controller.signal.aborted) onToast(error.message || '操作失败'); }) };
 }

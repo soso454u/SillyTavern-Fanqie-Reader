@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { fitReaderOverlay } from './ui.js';
+import { bindReaderModal, fitReaderOverlay } from './ui.js';
 
 let closeReadingReport = null;
 export class ReadingTimeTracker {
@@ -116,6 +116,7 @@ export function openReadingReportDialog({ bookTitle, messages, record, annotatio
   ctx.textAlign = "center"; ctx.fillStyle = accent; ctx.font = "24px serif";
   ctx.fillText("每一次翻页，都是与故事相遇。", 450, 1030);
   const overlay = document.createElement("div"); overlay.id = "fq-report-dialog"; overlay.className = "fq-ebook-overlay";
+  overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true"); overlay.setAttribute("aria-label", "本书阅读纪念卡");
   const card = document.createElement("div"); card.className = "fq-ebook-card fq-report-card";
   const head = document.createElement("div"); head.className = "fq-ebook-head";
   const heading = document.createElement("strong"); heading.textContent = "本书阅读纪念卡"; head.append(heading);
@@ -124,8 +125,8 @@ export function openReadingReportDialog({ bookTitle, messages, record, annotatio
   const foot = document.createElement("div"); foot.className = "fq-ebook-foot";
   const close = document.createElement("button"); close.type = "button"; close.className = "fq-button"; close.textContent = "关闭";
   const save = document.createElement("button"); save.type = "button"; save.className = "fq-button fq-primary"; save.textContent = "保存纪念卡 PNG";
-  let restoreViewport = () => {};
-  const dismiss = () => { restoreViewport(); signal?.removeEventListener('abort', dismiss); overlay.remove(); if (closeReadingReport === dismiss) closeReadingReport = null; };
+  let restoreViewport = () => {}, releaseModal = () => {};
+  const dismiss = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', dismiss); overlay.remove(); if (closeReadingReport === dismiss) closeReadingReport = null; };
   closeReadingReport = dismiss;
   close.addEventListener("click", dismiss);
   overlay.addEventListener("click", event => { if (event.target === overlay) dismiss(); });
@@ -135,7 +136,10 @@ export function openReadingReportDialog({ bookTitle, messages, record, annotatio
     link.href = url; link.download = String(bookTitle || "阅读纪念卡").replaceAll("/", "_").replaceAll(":", "_") + "-阅读纪念卡.png";
     link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1500); onToast("已保存阅读纪念卡。");
   }, "image/png"));
-  foot.append(close, save); card.append(head, preview, foot); overlay.append(card); document.body.append(overlay); restoreViewport = fitReaderOverlay(overlay, signal);
+  foot.append(close, save); card.append(head, preview, foot); overlay.append(card);
+  releaseModal = bindReaderModal(overlay, dismiss, signal);
+  document.body.append(overlay); restoreViewport = fitReaderOverlay(overlay, signal);
   signal?.addEventListener('abort', dismiss, { once: true });
+  close.focus({ preventScroll: true });
   return stats;
 }

@@ -3,6 +3,8 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { perfCount } from "./perf.js";
+
 function cleanSearchText(raw = "") {
   let text = String(raw ?? "");
   for (const tag of ["think", "details", "style", "script"]) {
@@ -25,14 +27,55 @@ function cleanSearchText(raw = "") {
   return plain.replaceAll("\n", " ").replaceAll("\t", " ").replaceAll("  ", " ").trim();
 }
 
-export function searchKeywordRadar(chat = [], query = "", maxHits = 80, contextChars = 34) {
+// 可复用的正文检索索引：按楼层缓存清理后的纯文本及其小写形式。
+// 每次使用时以原文和角色名校验，编辑、删除、重试、切换 swipe 后只重算变化的楼层。
+export function createSearchIndex() {
+  let entries = [];
+  const entry = (chat, id) => {
+    const item = chat?.[id];
+    if (!item) return null;
+    const mes = String(item.mes || ""), name = String(item.name || "");
+    let current = entries[id];
+    if (!current || current.mes !== mes || current.name !== name) { entries[id] = current = { mes, name }; perfCount('search.index.rebuild'); }
+    return current;
+  };
+  const text = (chat, id) => {
+    const current = entry(chat, id);
+    if (!current) return "";
+    if (current.text === undefined) current.text = cleanSearchText(current.mes);
+    return current.text;
+  };
+  const lower = (chat, id) => {
+    const current = entry(chat, id);
+    if (!current) return "";
+    if (current.lower === undefined) current.lower = text(chat, id).toLowerCase();
+    return current.lower;
+  };
+  // 供目录等调用方缓存同一楼层的其他派生结果，随原文一起失效。
+  const derive = (chat, id, key, build) => {
+    const current = entry(chat, id);
+    if (!current) return undefined;
+    const slot = "derived:" + key;
+    if (!Object.hasOwn(current, slot)) current[slot] = build(current.mes, current.name);
+    return current[slot];
+  };
+  return {
+    entry, text, lower, derive,
+    trim(length) { if (entries.length > length) entries.length = length; },
+    clear() { entries = []; },
+    get size() { return entries.reduce(count => count + 1, 0); },
+  };
+}
+
+export function searchKeywordRadar(chat = [], query = "", maxHits = 80, contextChars = 34, index = null) {
   const needle = String(query || "").trim().toLowerCase();
   if (!needle || !Array.isArray(chat)) return [];
+  index?.trim(chat.length);
   const hits = [];
   for (let id = 0; id < chat.length; id++) {
     const item = chat[id];
     if (!item || item.is_system) continue;
-    const text = cleanSearchText(item.mes || ""), lower = text.toLowerCase();
+    const text = index ? index.text(chat, id) : cleanSearchText(item.mes || ""), lower = index ? index.lower(chat, id) : text.toLowerCase();
     let from = 0, count = 0;
     while (from < lower.length) {
       const at = lower.indexOf(needle, from);
@@ -63,7 +106,7 @@ export function buildVolumeGroups(chat = [], titles = {}, options = {}) {
     if (!groups.has(volume)) groups.set(volume, []);
     groups.get(volume).push({
       id,
-      title: String(meta.title || cleanSearchText(item.mes || "").slice(0, 32) || ("第 " + (id + 1) + " 章")),
+      title: String(meta.title || (options.index ? options.index.text(chat, id) : cleanSearchText(item.mes || "")).slice(0, 32) || ("第 " + (id + 1) + " 章")),
       current: id === currentId,
     });
   }
@@ -145,7 +188,7 @@ export function buildTimelineNodes(chat = [], record = {}, options = {}) {
     detail.textContent = "#" + (id + 1) + (message.send_date ? " · " + message.send_date : "");
     const excerpt = document.createElement("span");
     excerpt.className = "fq-timeline-excerpt";
-    excerpt.textContent = String(bookmark?.note || cleanSearchText(message.mes || "").slice(0, 56));
+    excerpt.textContent = String(bookmark?.note || (options.index ? options.index.text(chat, id) : cleanSearchText(message.mes || "")).slice(0, 56));
     body.append(head, detail, excerpt);
     row.append(dot, body);
     if (typeof options.onJump === "function") row.addEventListener("click", () => options.onJump(id));

@@ -7,6 +7,7 @@ import { element } from './ui.js';
 import { openShareEditor } from './share-editor.js';
 import { MARK_STYLES } from './config.js';
 import { copyCleanSelection } from './ergonomics.js';
+import { perfStart, perfEnd } from './perf.js';
 
 const emptyMarks = Object.freeze([]);
 const STYLE_LABELS = {
@@ -38,7 +39,7 @@ export class ReaderAnnotations {
     this.reader = reader; this.signal = signal; this.urls = new Set(); this.cache = new Map(); this.pending = new Set(); this.markIndex = new Map();
     this.dialogueApplied = new WeakSet();
     // 仅观察消息正文及楼层结构；自身包裹文本时暂停观察，避免与其他扩展互相触发。
-    this.observer = new MutationObserver(records => this.changed(records));
+    this.observer = new MutationObserver(records => { const perfAt = perfStart(); this.changed(records); perfEnd('observer.annotations', perfAt, records.length); });
     this.observe();
     const button = (action, text, extra = {}) => element('button', { type: 'button', 'data-selection-action': action, text, ...extra });
     const hlDot = (style, label) => element('button', { type: 'button', class: `fq-hl-dot-btn fq-${style}`, 'data-selection-action': style, 'data-hl-swatch': style, title: `荧光笔·${label}`, 'aria-label': `荧光笔·${label}` });

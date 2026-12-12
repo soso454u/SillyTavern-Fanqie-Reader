@@ -3,9 +3,11 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { DEFAULTS, MARK_STYLES, normalize, normalizeMarks, normalizeRecord, mergeRecords, mergeMarks, resolveColors, themeSnapshot, backgroundKey, effectiveBackground, imageKey, effectiveImage } from './config.js';
-import { assetURL, imageStore, prepareImage, chatDataStore } from './assets.js';
-import { buildPanel, syncPanel, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels } from './ui.js';
+import { DEFAULTS, MARK_STYLES, READING_FONTS, TOOLBAR_ITEMS, BUILTIN_PRESETS, normalize, normalizeMarks, normalizeRecord, mergeRecords, mergeMarks, resolveColors, themeSnapshot, presetSnapshot, mergePreset, backgroundKey, effectiveBackground, imageKey, effectiveImage } from './config.js';
+import { assetURL, imageStore, fontStore, prepareImage, chatDataStore, closeAssetDatabase } from './assets.js';
+import { buildPanel, syncPanel, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal } from './ui.js';
+import { openCommandPalette } from './command-palette.js';
+import { openDataManager, readBackupFile, formatBytes, BACKUP_PARTS } from './data-manager.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
 import { installReadingInteractions } from './interactions.js';
@@ -14,24 +16,20 @@ import { ReaderAnnotations } from './annotations.js';
 import { NativeUIColorBridge, NativeThemeIsolation } from './native-ui.js';
 import { openEbookDialog } from './ebook.js';
 import { ReadingTimeTracker, openReadingReportDialog } from './stats-card.js';
-import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword } from './radar-timeline.js';
+import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword, createSearchIndex } from './radar-timeline.js';
 import { ReaderCommentHook } from './comment-hook.js';
 import { fetchCommentModels } from './comment-api.js';
 import { exportCommentData, importCommentData } from './para-comments.js';
 import { exportNotebookData, importNotebookData } from './notebook.js';
 import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
-import { mountMoodRibbon } from './mood-ribbon.js';
+import { mountMoodRibbon, createMoodCache } from './mood-ribbon.js';
 import { openReaderRecap } from './recap-card.js';
 import { exportEditorialData, importEditorialData } from './editorial-common.js';
 import { installDesktopShortcuts } from './ergonomics.js';
+import { perfStart, perfEnd } from './perf.js';
 
 const setValue = (node, key, value) => { if (node[key] !== value) node[key] = value; };
-const fonts = {
-  system: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
-  song: '"Noto Serif CJK SC", "Songti SC", SimSun, serif',
-  hei: '"Heiti SC", SimHei, "Microsoft YaHei", sans-serif',
-  kai: '"Kaiti SC", KaiTi, STKaiti, serif',
-};
+const fonts = READING_FONTS;
 const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'separator', 'readerStyle', 'mode', 'appearancePolicy', 'method', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon', 'dropCap', 'twoPage']);
 export class Reader {
   constructor(host) {
@@ -41,6 +39,7 @@ export class Reader {
     this.autoScroll = { active: false, paused: false, frame: 0, lastAt: 0 };
     this.originalStyles = new Map(); this.originalAttributes = new Map(); this.urls = []; this.bgToken = 0;
     this.chatKey = this.getChatKey(); this.position = null;
+    this.searchIndex = createSearchIndex(); this.moodCache = createMoodCache();
   }
   getChatKey() {
     const c = this.host.context();
@@ -182,7 +181,7 @@ export class Reader {
     if (!this.active || signal.aborted) return;
     this.nativeUI = new NativeUIColorBridge(this, signal);
     this.themeIsolation = new NativeThemeIsolation(signal);
-    const ui = buildPanel(signal, a => this.action(a).catch(e => this.notice(e.message)), (k, v) => this.setting(k, v));
+    const ui = buildPanel(signal, (a, detail) => this.action(a, detail).catch(e => this.notice(e.message)), (k, v) => this.setting(k, v));
     Object.assign(this, ui);
     const near = document.getElementById('user-settings-button');
     if (near?.parentElement === navbar) near.after(ui.drawer); else navbar.append(ui.drawer);
@@ -201,10 +200,20 @@ export class Reader {
       element('button', { type: 'button', 'data-autoscroll': 'pause', text: '暂停' }),
       element('button', { type: 'button', 'data-autoscroll': 'stop', text: '停止' }),
     ]);
+    this.undoToast = element('div', { id: 'fq-undo-toast', role: 'status', 'aria-live': 'polite', hidden: '' }, [
+      element('span', { class: 'fq-undo-text' }),
+      element('button', { type: 'button', 'data-undo': 'run', text: '撤销' }),
+      element('button', { type: 'button', 'data-undo': 'dismiss', text: '×', 'aria-label': '关闭提示' }),
+    ]);
     sheld.prepend(this.readingBg);
     sheld.append(this.autoScrollPill);
     document.body.prepend(this.globalBg);
-    document.body.append(this.eyeCareOverlay);
+    document.body.append(this.eyeCareOverlay, this.undoToast);
+    this.undoToast.addEventListener('click', event => {
+      const kind = event.target.closest('[data-undo]')?.dataset.undo; if (!kind) return;
+      const undo = this.undoAction; this.dismissUndo();
+      if (kind === 'run' && undo) Promise.resolve().then(undo).then(() => this.notice('已撤销。'), error => this.notice(error.message));
+    }, { signal });
     this.autoScrollPill.addEventListener('click', e => {
       const act = e.target.closest('[data-autoscroll]')?.dataset.autoscroll;
       if (act === 'pause') this.setAutoScrollPaused(!this.autoScroll.paused);
@@ -219,11 +228,9 @@ export class Reader {
     this.pageLabel = element('span', { id: 'fq-page-label', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
     this.moreButton = readerButton('more', '···', '更多阅读操作');
     this.moreButton.setAttribute('aria-expanded', 'false'); this.moreButton.setAttribute('aria-controls', 'fq-reading-options');
-    this.readingOptions = element('div', { id: 'fq-reading-options', hidden: '', 'aria-label': '更多阅读操作' }, [
-      readerButton('directory', '章节目录'), readerButton('settings', '阅读设置'), readerButton('share', '分享本章'),
-      readerButton('scroll', '连续滑动'), readerButton('pages', '左右翻页'), readerButton('resume', '恢复翻页'),
-      readerButton('reveal', '唤出顶栏'), readerButton('exit', '退出沉浸'),
-    ]);
+    // 菜单项全部常驻，按 toolbar 排序并在 updateControls 中显隐，避免控件映射缺项。
+    this.readingOptions = element('div', { id: 'fq-reading-options', hidden: '', 'aria-label': '更多阅读操作' }, TOOLBAR_ITEMS.map(([id, label]) => readerButton(id, label)));
+    this.toolbarSignature = null;
     this.pagerBar = element('div', { class: 'fq-pager-bar' }, [
       readerButton('prev', '‹', '上一页'), this.pageLabel, readerButton('next', '›', '下一页'),
       this.moreButton,
@@ -242,11 +249,8 @@ export class Reader {
     }, action => {
       if (action === 'close') this.showReaderTools(false);
       else if (action === 'smaller' || action === 'larger') this.setting('size', this.state.size + (action === 'larger' ? 1 : -1));
-      else if (action === 'night') {
-        const theme = this.state.theme === 'night' ? this.dayTheme ?? 'apricot' : 'night';
-        if (theme === 'night') this.dayTheme = this.state.theme;
-        this.setting('customColors', false); this.setting('theme', theme);
-      } else this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
+      else if (action === 'night') this.toggleNight();
+      else this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
     });
     sheld.append(this.readingSheet);
     this.directoryBackdrop = element('button', { id: 'fq-directory-backdrop', type: 'button', hidden: '', 'aria-label': '关闭章节目录' });
@@ -287,6 +291,7 @@ export class Reader {
       else if (action === 'resume') { this.pager.reset(); this.pager.layout(); this.updateControls(); }
       else if (action === 'scroll') this.setting('method', 'scroll');
       else if (action === 'pages') this.setting('method', 'pages');
+      else if (action === 'excerpts' || action === 'bookshelf' || action === 'palette') this.action(action).catch(error => this.notice(error.message));
     };
     for (const node of [this.controls, this.readerTop, this.composerHead]) node.addEventListener('click', onReaderAction, { signal });
     this.messageSelect.addEventListener('change', () => this.refreshMessageActions(), { signal });
@@ -320,6 +325,12 @@ export class Reader {
         else this.showReaderTools(!document.body.hasAttribute('data-fq-tools'));
       }
       if (e.altKey && e.code === 'KeyR') { e.preventDefault(); this.reveal(!document.body.hasAttribute('data-fq-revealed')); }
+      // Alt+K 打开快捷指令；输入框内不拦截，以免影响 macOS Option 组合字符。
+      if (this.state.desktopShortcuts && !e.repeat && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyK') {
+        const inPalette = !!e.target.closest?.('#fq-command-palette');
+        if (!inPalette && e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+        e.preventDefault(); this.openPalette();
+      }
     }, { signal });
     installReadingInteractions(this, signal);
     const viewport = window.visualViewport;
@@ -409,7 +420,14 @@ export class Reader {
       if (delMark) {
         const marks = this.annotations.marks().slice();
         const idx = Number(delMark.dataset.delMark);
-        if (idx >= 0 && idx < marks.length) { marks.splice(idx, 1); this.annotations.setMarks(marks); this.renderToc(); }
+        if (idx >= 0 && idx < marks.length) {
+          const key = this.chatKey, previous = marks.slice(), [removed] = marks.splice(idx, 1);
+          this.annotations.setMarks(marks); this.renderToc();
+          this.offerUndo(`已删除摘录「${String(removed.quote).slice(0, 12)}${removed.quote.length > 12 ? '…' : ''}」`, () => {
+            if (this.chatKey !== key) throw new Error('已切换聊天，无法撤销这条摘录。');
+            this.annotations.setMarks(previous); this.renderToc();
+          });
+        }
         return;
       }
       const jump = e.target.closest('[data-jump]'); const bookmark = e.target.closest('[data-bookmark]');
@@ -451,7 +469,7 @@ export class Reader {
       this.enhancements?.reset();
       this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.(); if (this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
-      this.tocRevision = (this.tocRevision ?? 0) + 1; this.annotations.reset(); this.restorePosition(); this.chatDataLoading = this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
+      this.tocRevision = (this.tocRevision ?? 0) + 1; this.tocCache = null; this.searchIndex.clear(); this.moodCache.clear(); this.annotations.reset(); this.restorePosition(); this.chatDataLoading = this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
       this.onNative(name, id => {
@@ -500,6 +518,8 @@ export class Reader {
   }
   setting(key, value) {
     if (!this.active) return;
+    // 预览方案期间改动任一设置，视为保留当前预览。
+    if (this.presetPreview) { this.presetPreview = null; this.panel.fqPresetPreview = null; this.saveDirty = true; }
     if (['commentApiMode', 'commentApiBaseUrl'].includes(key)) { this.commentModelsController?.abort(); setCommentModels(this.panel); }
     this.pendingSettings ??= new Set(); this.pendingSettings.add(key);
     if (this.pendingAnchor === undefined && typographyKeys.has(key)) this.pendingAnchor = this.anchor();
@@ -520,7 +540,7 @@ export class Reader {
     if (key === 'customImage') this.state[backgroundKey(this.state)] = 'custom';
     if (key === 'fontAsset') { this.state.fontSource = 'upload'; this.customization.syncFontName(); }
     // 设置面板只规范化外观字段；聊天数据与主题库已经验证，不随滑块重复复制。
-    this.state = { ...normalize(this.state, false), records: this.state.records, annotations: this.state.annotations, themes: this.state.themes };
+    this.state = { ...normalize(this.state, false), records: this.state.records, annotations: this.state.annotations, themes: this.state.themes, presets: this.state.presets };
     if (this.applyFrame) cancelAnimationFrame(this.applyFrame);
     this.applyFrame = requestAnimationFrame(() => {
       this.applyFrame = 0; if (!this.active) return;
@@ -600,7 +620,8 @@ export class Reader {
     this.pager.syncGestures();
     this.syncMessageObserver();
     this.enhancements?.schedule();
-    syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s);
+    this.syncToolbar();
+    syncPanel(this.panel, s); syncReadingSheet(this.readingSheet, s); this.updatePreview();
     if (layoutChanged) this.queueLayout(true);
     else this.updateControls();
     if (!changed || ['customImage', 'appearancePolicy', 'mode'].includes(changed)) this.showCustomThumbnail().catch(e => this.notice(e.message));
@@ -677,6 +698,7 @@ export class Reader {
     if (this.layoutFrame || !this.active) return;
     this.layoutFrame = requestAnimationFrame(() => {
       this.layoutFrame = 0; if (!this.active) return;
+      const perfAt = perfStart();
       const layout = this.layoutPending, scroll = this.scrollPending;
       this.layoutPending = this.scrollPending = false;
       let background;
@@ -698,6 +720,7 @@ export class Reader {
       if (background) for (const [name, value] of Object.entries(background)) this.setLayerStyle(this.readingBg, `--fq-bg-${name}`, `${value}px`);
       if (layout || this.state.attachment === 'scroll') this.updateBackgroundScroll();
       if (scroll) this.afterScroll();
+      perfEnd(this.isGenerating ? 'frame.render.generating' : 'frame.render', perfAt);
     });
   }
   releaseMessage(node) {
@@ -826,7 +849,7 @@ export class Reader {
     if (directory) { await this.openDirectory(); return; }
     this.compose(false); this.showReaderTools(false);
     if (this.state.mode !== 'immersive') this.reveal(true);
-    this.panel.querySelector('[data-tab="typography"]').click();
+    this.panel.querySelector('[data-tab="basic"]')?.click();
     if (!this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
     this.panel.querySelector('#fq-size')?.focus();
   }
@@ -920,7 +943,12 @@ export class Reader {
     setValue(this.controls, 'hidden', false); setValue(this.readerTop, 'hidden', false);
     const visible = { prev: turning, next: turning, resume: pages && this.pager.fallback && !this.isGenerating,
       scroll: pages, pages: !pages, reveal: true, exit: true };
-    for (const [action, show] of Object.entries(visible)) setValue(this.controlNodes.get(action), 'hidden', !show);
+    const enabled = new Set(this.state.toolbar);
+    let shown = 0;
+    for (const [id] of TOOLBAR_ITEMS) { const show = (visible[id] ?? true) && enabled.has(id); setValue(this.controlNodes.get(id), 'hidden', !show); if (show) shown++; }
+    // 菜单为空时保留「阅读设置」，避免沉浸模式失去入口。
+    if (!shown) setValue(this.controlNodes.get('settings'), 'hidden', false);
+    for (const action of ['prev', 'next']) setValue(this.controlNodes.get(action), 'hidden', !visible[action]);
     setValue(this.controlNodes.get('prev'), 'disabled', prevDisabled); setValue(this.controlNodes.get('next'), 'disabled', nextDisabled);
     const reveal = this.controlNodes.get('reveal'), revealLabel = document.body.hasAttribute('data-fq-revealed') ? '继续沉浸' : '唤出顶栏';
     setValue(reveal, 'textContent', revealLabel); setValue(reveal, 'ariaLabel', revealLabel); setValue(reveal, 'title', revealLabel);
@@ -976,7 +1004,33 @@ export class Reader {
     });
   }
   persist() { this.saveDirty = true; clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.flush(), 350); }
-  flush() { clearTimeout(this.saveTimer); if (this.saveDirty) { this.host.save(this.state); this.saveDirty = false; } }
+  // 方案预览只改界面；保存时写回预览前的外观。
+  savedState() { return this.presetPreview ? { ...this.state, ...this.presetPreview.snapshot } : this.state; }
+  flush() { clearTimeout(this.saveTimer); if (this.saveDirty) { this.host.save(this.savedState()); this.saveDirty = false; } }
+  syncToolbar() {
+    const signature = this.state.toolbar.join();
+    if (!this.readingOptions || signature === this.toolbarSignature) return;
+    this.toolbarSignature = signature;
+    const nodes = new Map([...this.readingOptions.children].map(node => [node.dataset.readerAction, node]));
+    const order = [...this.state.toolbar, ...TOOLBAR_ITEMS.map(([id]) => id).filter(id => !this.state.toolbar.includes(id))];
+    this.readingOptions.replaceChildren(...order.map(id => nodes.get(id)).filter(Boolean));
+  }
+  updatePreview() { if (this.panel && this.chat) syncPreview(this.panel, this.state, this.panel.fqResolvedColors, this.chat.style.getPropertyValue('--fq-reading-font')); }
+  toggleNight() {
+    const theme = this.state.theme === 'night' ? this.dayTheme ?? 'apricot' : 'night';
+    if (theme === 'night') this.dayTheme = this.state.theme;
+    this.setting('customColors', false); this.setting('theme', theme);
+  }
+  offerUndo(text, undo) {
+    if (!this.undoToast) return;
+    clearTimeout(this.undoTimer);
+    this.undoAction = undo;
+    this.undoToast.querySelector('.fq-undo-text').textContent = text;
+    this.undoToast.hidden = false;
+    this.undoTimer = setTimeout(() => this.dismissUndo(), 8000);
+    this.notice(text);
+  }
+  dismissUndo() { clearTimeout(this.undoTimer); this.undoAction = null; if (this.undoToast) this.undoToast.hidden = true; }
   tocVisible() { return !!this.directorySheet && !this.directorySheet.hidden; }
   queueToc() {
     if (!this.tocVisible() || this.tocFrame) return;
@@ -998,10 +1052,16 @@ export class Reader {
     }
   }
   renderToc() {
+    const perfAt = perfStart();
+    try { this.renderTocNow(); } finally { perfEnd('toc.render', perfAt); }
+  }
+  renderTocNow() {
     const moodHost = this.directorySheet.querySelector('#fq-directory-mood');
     moodHost.hidden = !this.state.enableMoodRibbon;
-    if (this.state.enableMoodRibbon) mountMoodRibbon(moodHost, { chat: this.host.context().chat ?? [], titles: this.record().titles, currentId: this.directoryAnchor, onJump: id => this.jump(id) });
-    else moodHost.replaceChildren();
+    const moodAt = perfStart();
+    if (this.state.enableMoodRibbon) mountMoodRibbon(moodHost, { chat: this.host.context().chat ?? [], titles: this.record().titles, currentId: this.directoryAnchor, onJump: id => this.jump(id), cache: this.moodCache });
+    else { moodHost.replaceChildren(); moodHost.fqMoodSignature = ''; }
+    perfEnd('toc.mood', moodAt);
     const query = this.directorySheet.querySelector('#fq-search').value.trim().toLowerCase();
     const list = this.directorySheet.querySelector('#fq-toc');
     const paging = this.directorySheet.querySelector('.fq-directory-paging');
@@ -1011,7 +1071,9 @@ export class Reader {
     for (const tab of ['volumes', 'timeline', 'radar']) this.directorySheet.querySelector('[data-action="' + tab + '"]')?.setAttribute('aria-pressed', String(this.tocTab === tab));
     if (this.tocTab === 'radar') {
       const chat = this.host.context().chat ?? [];
-      const hits = searchKeywordRadar(chat, query, 80);
+      const searchAt = perfStart();
+      const hits = searchKeywordRadar(chat, query, 80, 34, this.searchIndex);
+      perfEnd('search.radar', searchAt, chat.length);
       if (this.tocDescending) hits.reverse();
       const rows = hits.map(hit => {
         const row = element('button', { type: 'button', class: 'fq-radar-result' });
@@ -1065,20 +1127,31 @@ export class Reader {
     const chat = this.host.context().chat ?? [], record = this.record();
     const bookmarks = new Set(record.bookmarks), titles = record.titles ?? {};
     const numeric = query.match(/^(?:第)?(\d+)(?:章)?$/)?.[1];
-    const key = JSON.stringify([this.chatKey, chat.length, query ? this.tocRevision ?? 0 : 0, query, this.tocTab, this.tocDescending, [...bookmarks], titles]);
-    let ids = this.tocCache?.key === key ? this.tocCache.ids : null;
+    // 收藏与章节名按记录对象缓存序列化结果；记录未变化时不再重复序列化。
+    const key = [this.chatKey, chat.length, query ? this.tocRevision ?? 0 : 0, query, this.tocTab, this.tocDescending].join('\u0001'), meta = this.tocMetaKey(record);
+    let ids = this.tocCache?.key === key && this.tocCache.meta === meta ? this.tocCache.ids : null;
     if (!ids) {
+      const filterAt = perfStart();
       ids = [];
+      const index = this.searchIndex;
+      index.trim(chat.length);
       for (let id = 0; id < chat.length; id++) {
         if (this.tocTab === 'bookmarks' && !bookmarks.has(id)) continue;
         const message = chat[id]; if (!message) continue;
         const custom = titles[String(id)];
         if (this.tocTab === 'timeline' && !bookmarks.has(id) && !custom?.title && !custom?.tag) continue;
-        if (query && !(numeric != null ? id === Number(numeric) : `${custom?.title ?? ''} ${custom?.tag ?? ''} ${message.name ?? ''} ${(message.mes ?? '').slice(0, 160)}`.toLowerCase().includes(query))) continue;
+        if (query) {
+          if (numeric != null) { if (id !== Number(numeric)) continue; }
+          else {
+            const head = index.derive(chat, id, 'tocHead', (mes, name) => `${name} ${mes.slice(0, 160)}`.toLowerCase());
+            if (!(custom ? `${custom.title ?? ''} ${custom.tag ?? ''} `.toLowerCase() + head : '  ' + head).includes(query)) continue;
+          }
+        }
         ids.push(id);
       }
       if (this.tocDescending) ids.reverse();
-      this.tocCache = { key, ids };
+      this.tocCache = { key, meta, ids };
+      perfEnd('toc.filter', filterAt, chat.length);
     }
     this.tocIds = ids;
     this.tocOffset = Math.min(this.tocOffset, Math.max(0, Math.floor((ids.length - 1) / 60) * 60));
@@ -1087,8 +1160,8 @@ export class Reader {
       const pageIds = ids.slice(this.tocOffset, this.tocOffset + 60), selected = new Set(pageIds);
       const pageChat = chat.map((message, id) => selected.has(id) ? message : null);
       const content = this.tocTab === 'volumes'
-        ? buildVolumeGroups(pageChat, titles, { currentId: current, onJump: id => this.jump(id) })
-        : buildTimelineNodes(pageChat, record, { onJump: id => this.jump(id) });
+        ? buildVolumeGroups(pageChat, titles, { currentId: current, onJump: id => this.jump(id), index: this.searchIndex })
+        : buildTimelineNodes(pageChat, record, { onJump: id => this.jump(id), index: this.searchIndex });
       list.replaceChildren(content);
       this.tocCount = ids.length;
       this.directorySheet.querySelector('#fq-toc-count').textContent = ids.length ? (this.tocOffset + 1) + '–' + Math.min(this.tocOffset + 60, ids.length) + ' / ' + ids.length : '没有匹配内容';
@@ -1099,11 +1172,13 @@ export class Reader {
     const oldRows = new Map([...list.children].filter(node => node.classList.contains('fq-chapter')).map(node => [Number(node.firstChild?.dataset?.jump), node]));
     const nodes = ids.slice(this.tocOffset, this.tocOffset + 60).map(id => {
       const name = String(chat[id].name ?? '');
-      const raw = String(chat[id].mes ?? '').slice(0, 800);
-      const cleaned = raw.replace(/<style\b[^>]*>[\s\S]*?(?:<\/style>|$)/gi, ' ').replace(/<script\b[^>]*>[\s\S]*?(?:<\/script>|$)/gi, ' ');
-      const excerpt = /^\s*<(?:style|script)\b/i.test(raw) ? '' : cleaned.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      const excerpt = this.searchIndex.derive(chat, id, 'tocExcerpt', mes => {
+        const raw = mes.slice(0, 800);
+        const cleaned = raw.replace(/<style\b[^>]*>[\s\S]*?(?:<\/style>|$)/gi, ' ').replace(/<script\b[^>]*>[\s\S]*?(?:<\/script>|$)/gi, ' ');
+        return /^\s*<(?:style|script)\b/i.test(raw) ? '' : cleaned.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      }) ?? '';
       const custom = titles[String(id)];
-      const rowKey = JSON.stringify([name, excerpt, custom?.title ?? '', custom?.tag ?? '', id === current, bookmarks.has(id)]), old = oldRows.get(id);
+      const rowKey = [name, excerpt, custom?.title ?? '', custom?.tag ?? '', id === current, bookmarks.has(id)].join('\u0001'), old = oldRows.get(id);
       if (old?.fqRowKey === rowKey) return old;
       const titleChildren = [];
       if (custom?.tag) titleChildren.push(element('span', { class: 'fq-chapter-tag', text: custom.tag }));
@@ -1120,14 +1195,23 @@ export class Reader {
     this.directorySheet.querySelector('[data-action="toc-order"]').textContent = this.tocDescending ? '正序' : '倒序';
     this.tocCount = ids.length;
   }
+  tocMetaKey(record) {
+    this.tocMetaKeys ??= new WeakMap();
+    let key = this.tocMetaKeys.get(record);
+    if (key === undefined) { key = JSON.stringify([record.bookmarks ?? [], record.titles ?? {}]); this.tocMetaKeys.set(record, key); }
+    return key;
+  }
   renameChapter(id) {
     if (!Number.isSafeInteger(id) || id < 0) return;
+    this.closeRenameDialog?.();
     document.getElementById('fq-chapter-rename-dialog')?.remove();
     const record = this.record(), current = record.titles?.[String(id)] ?? {};
     const titleInput = element('input', { type: 'text', maxlength: '40', value: current.title ?? '', placeholder: '自定义章节名（留空恢复默认）' });
     const tagInput = element('input', { type: 'text', maxlength: '12', value: current.tag ?? '', placeholder: '剧情卷标（如：高甜 / 转折 / 番外）' });
     const overlay = element('div', { id: 'fq-chapter-rename-dialog', class: 'fq-ebook-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': '编辑章节名与卷标' });
-    const close = () => overlay.remove();
+    let releaseModal = () => {};
+    const close = () => { releaseModal(); this.abort.signal.removeEventListener('abort', close); overlay.remove(); if (this.closeRenameDialog === close) this.closeRenameDialog = null; };
+    this.closeRenameDialog = close;
     const save = () => {
       const nextTitles = { ...(this.record().titles ?? {}) };
       const title = titleInput.value.trim().slice(0, 40), tag = tagInput.value.trim().slice(0, 12);
@@ -1142,7 +1226,7 @@ export class Reader {
     saveBtn.addEventListener('click', save);
     cancelBtn.addEventListener('click', close);
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') close(); else if (e.key === 'Enter') save(); });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input')) save(); });
     overlay.append(element('div', { class: 'fq-ebook-card fq-rename-card' }, [
       element('div', { class: 'fq-ebook-head' }, [element('div', { class: 'fq-sheet-title', text: `第 ${id} 章 · 标题与卷标` })]),
       element('div', { class: 'fq-ebook-body' }, [
@@ -1151,6 +1235,8 @@ export class Reader {
       ]),
       element('div', { class: 'fq-ebook-foot' }, [cancelBtn, saveBtn]),
     ]));
+    releaseModal = bindReaderModal(overlay, close, this.abort.signal);
+    this.abort.signal.addEventListener('abort', close, { once: true });
     document.body.append(overlay);
     titleInput.focus();
   }
@@ -1206,53 +1292,207 @@ export class Reader {
     const panelBtn = this.panel?.querySelector('[data-action="toggle-autoscroll"]');
     if (panelBtn) panelBtn.textContent = this.autoScroll.active ? '停止自动滚屏' : '开启自动滚屏';
   }
-  async exportAllData() {
+  async exportAllData(parts = BACKUP_PARTS.map(([id]) => id)) {
+    const include = new Set(parts), full = BACKUP_PARTS.every(([id]) => include.has(id));
     this.flush();
-    await this.flushPendingChatData().catch(() => {});
-    const stored = await chatDataStore('list').catch(() => []);
-    const chats = {};
-    for (const item of stored) if (item?.key) chats[item.key] = { record: normalizeRecord({ ...(item.record ?? {}), updatedAt: item.record?.updatedAt ?? item.updatedAt }), annotations: normalizeMarks(item.annotations ?? []) };
-    for (const [key, rec] of Object.entries(this.state.records ?? {})) {
-      chats[key] = { ...(chats[key] ?? {}), record: mergeRecords(chats[key]?.record, rec) };
+    const payload = { format: 'fanqie-reader-backup', version: 2, exportedAt: new Date().toISOString(), parts: BACKUP_PARTS.map(([id]) => id).filter(id => include.has(id)) };
+    const saved = this.savedState();
+    if (include.has('settings')) Object.assign(payload, { settings: themeSnapshot(saved), themes: saved.themes ?? [], presets: saved.presets ?? [], toolbar: saved.toolbar });
+    let chatCount = 0;
+    if (include.has('chats')) {
+      let stored;
+      try {
+        await this.flushPendingChatData();
+        stored = await chatDataStore('list');
+      } catch (cause) {
+        throw new Error('无法完整备份阅读进度与摘录，请检查浏览器本机存储后重试。', { cause });
+      }
+      const chats = {};
+      for (const item of stored) if (item?.key) chats[item.key] = { record: normalizeRecord({ ...(item.record ?? {}), updatedAt: item.record?.updatedAt ?? item.updatedAt }), annotations: normalizeMarks(item.annotations ?? []) };
+      for (const [key, rec] of Object.entries(this.state.records ?? {})) {
+        chats[key] = { ...(chats[key] ?? {}), record: mergeRecords(chats[key]?.record, rec) };
+      }
+      for (const [key, ann] of Object.entries(this.state.annotations ?? {})) {
+        chats[key] = { ...(chats[key] ?? {}), annotations: mergeMarks(chats[key]?.annotations, ann) };
+      }
+      payload.chats = chats; chatCount = Object.keys(chats).length;
     }
-    for (const [key, ann] of Object.entries(this.state.annotations ?? {})) {
-      chats[key] = { ...(chats[key] ?? {}), annotations: mergeMarks(chats[key]?.annotations, ann) };
-    }
-    const payload = {
-      format: 'fanqie-reader-backup',
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      settings: themeSnapshot(this.state),
-      themes: this.state.themes ?? [],
-      chats,
-      readerExtras: { comments: exportCommentData(), notebook: exportNotebookData(), editorial: exportEditorialData() },
-    };
+    if (include.has('extras')) payload.readerExtras = { comments: exportCommentData(), notebook: exportNotebookData(), editorial: exportEditorialData() };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob), link = element('a', { href: url, download: `书籍模式完整备份-${new Date().toISOString().slice(0, 10)}.json` });
+    const name = full ? '书籍模式完整备份' : `书籍模式备份-${payload.parts.map(id => ({ settings: '外观', chats: '进度摘录', extras: '段评书架' })[id]).join('+')}`;
+    const url = URL.createObjectURL(blob), link = element('a', { href: url, download: `${name}-${new Date().toISOString().slice(0, 10)}.json` });
     link.click(); this.downloads ??= new Map();
     this.downloads.set(url, setTimeout(() => { URL.revokeObjectURL(url); this.downloads.delete(url); }, 1500));
-    this.notice(`已导出全部阅读数据（含 ${Object.keys(chats).length} 个聊天的进度与摘录）。`);
+    const message = full ? `已导出全部阅读数据（含 ${chatCount} 个聊天的进度与摘录）。` : `已导出所选数据${include.has('chats') ? `（含 ${chatCount} 个聊天的进度与摘录）` : ''}。`;
+    this.notice(message);
+    return message;
   }
+  // 面板中的「恢复全部数据」先读文件，再在数据管理中预览确认。
   async importAllData(input) {
     const file = input.files?.[0]; input.value = ''; if (!file) return;
-    if (file.size > 10 * 1024 * 1024) throw new Error('备份文件不能超过 10 MB。');
-    const data = JSON.parse(await file.text());
-    if (data.format !== 'fanqie-reader-backup' || !data.settings || typeof data.settings !== 'object') throw new Error('不是支持的书籍模式完整备份文件。');
-    const chats = data.chats && typeof data.chats === 'object' ? data.chats : {};
+    const data = await readBackupFile(file);
+    if (!this.active) return;
+    this.openDataManagerDialog({ data, name: file.name });
+  }
+  async applyBackup(data, parts, backupFirst = false) {
+    if (backupFirst) await this.exportAllData();
+    if (!this.active) return '';
+    const define = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+    const chats = parts.has('chats') && data.chats && typeof data.chats === 'object' && !Array.isArray(data.chats) ? data.chats : {};
     const bulk = [];
-    const nextRecords = { ...(this.state.records ?? {}) }, nextAnnotations = { ...(this.state.annotations ?? {}) };
     for (const [key, entry] of Object.entries(chats)) {
-      if (!entry || typeof entry !== 'object') continue;
+      if (!key || key.length > 512 || !entry || typeof entry !== 'object' || Array.isArray(entry)
+        || (!(entry.record && typeof entry.record === 'object' && !Array.isArray(entry.record)) && !Array.isArray(entry.annotations))) {
+        throw new Error('备份中的聊天记录格式有误，已停止恢复。');
+      }
       const rec = normalizeRecord(entry.record ?? {}), ann = normalizeMarks(entry.annotations ?? []);
       bulk.push({ key, record: rec, annotations: ann });
-      if (key === this.chatKey) { nextRecords[key] = rec; nextAnnotations[key] = ann; }
     }
-    if (data.readerExtras) { importCommentData(data.readerExtras.comments); importNotebookData(data.readerExtras.notebook); importEditorialData(data.readerExtras.editorial); this.enhancements?.reset(); }
-    if (bulk.length) await chatDataStore('bulkPut', null, bulk);
+    const extras = parts.has('extras') && data.readerExtras && typeof data.readerExtras === 'object' ? data.readerExtras : null;
+    if (bulk.length) {
+      // 恢复前先完成旧进度的延迟写入，避免它随后覆盖备份。
+      if (!backupFirst) await this.flushPendingChatData();
+      if (!this.active) return '';
+      await chatDataStore('bulkPut', null, bulk);
+      if (!this.active) return '';
+    }
+    if (extras) { importCommentData(extras.comments); importNotebookData(extras.notebook); importEditorialData(extras.editorial); this.enhancements?.reset(); }
     const anchor = this.anchor();
-    this.state = normalize({ ...data.settings, appearancePolicy: this.state.appearancePolicy, enabled: true, themes: Array.isArray(data.themes) ? data.themes : this.state.themes, records: nextRecords, annotations: nextAnnotations });
+    const nextRecords = { ...(this.state.records ?? {}) }, nextAnnotations = { ...(this.state.annotations ?? {}) };
+    for (const { key, record, annotations } of bulk) {
+      if (key === this.chatKey || Object.hasOwn(nextRecords, key)) define(nextRecords, key, record);
+      if (key === this.chatKey || Object.hasOwn(nextAnnotations, key)) define(nextAnnotations, key, annotations);
+    }
+    const settings = parts.has('settings') && data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings) ? data.settings : null;
+    if (settings) {
+      this.presetPreview = null; this.panel.fqPresetPreview = null;
+      this.state = normalize({ ...settings, appearancePolicy: this.state.appearancePolicy, enabled: true, toolbar: Array.isArray(data.toolbar) ? data.toolbar : this.state.toolbar, themes: Array.isArray(data.themes) ? data.themes : this.state.themes, presets: Array.isArray(data.presets) ? data.presets : this.state.presets, records: nextRecords, annotations: nextAnnotations });
+    } else { this.state.records = nextRecords; this.state.annotations = nextAnnotations; }
     this.apply(); if (anchor) this.restoreAnchor(anchor); this.annotations.render(); this.pager.reset(); this.persist(); this.queueToc();
-    this.notice(`已恢复完整备份（含 ${bulk.length} 个聊天的进度与摘录）。`);
+    const labels = BACKUP_PARTS.filter(([id]) => (id === 'settings' && settings) || (id === 'chats' && parts.has('chats') && data.chats) || (id === 'extras' && extras)).map(([, label]) => label);
+    const message = `已恢复${labels.join('；') || '备份'}${bulk.length ? `（含 ${bulk.length} 个聊天的进度与摘录）` : ''}。`;
+    this.notice(message);
+    return message;
+  }
+  async storageUsage() {
+    const size = value => { try { return new Blob([typeof value === 'string' ? value : JSON.stringify(value ?? null)]).size; } catch { return 0; } };
+    const [images, fontRows, chats, estimate] = await Promise.all([
+      imageStore('list').catch(() => []), fontStore('list').catch(() => []), chatDataStore('list').catch(() => []),
+      navigator.storage?.estimate ? navigator.storage.estimate().catch(() => null) : Promise.resolve(null),
+    ]);
+    const imageBytes = images.reduce((sum, entry) => sum + (entry.bytes || 0), 0), fontBytes = fontRows.reduce((sum, entry) => sum + (entry.bytes || 0), 0);
+    const rows = [
+      { label: '背景图库', value: `${images.length} / 128 张 · ${formatBytes(imageBytes)} / 50 MB`, ratio: Math.max(images.length / 128, imageBytes / (50 * 1024 * 1024)) },
+      { label: '字体库', value: `${fontRows.length} / 12 款 · ${formatBytes(fontBytes)}`, ratio: fontRows.length / 12 },
+      { label: '阅读进度与摘录', value: `${chats.length} 个聊天 · ${formatBytes(size(chats))}` },
+      { label: '设置、主题与方案', value: `主题 ${this.state.themes.length} / 20 · 方案 ${this.state.presets.length} / 12 · ${formatBytes(size(this.savedState()))}` },
+      { label: '段评、手账与书架', value: formatBytes(size(exportCommentData()) + size(exportNotebookData()) + size(exportEditorialData())) },
+    ];
+    if (estimate?.quota) rows.push({ label: '浏览器为本站分配', value: `已用 ${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}`, ratio: estimate.usage / estimate.quota });
+    return rows;
+  }
+  openDataManagerDialog(pending) {
+    if (!this.active) return;
+    openDataManager({
+      signal: this.abort.signal, pending, onToast: text => this.notice(text),
+      loadUsage: () => this.storageUsage(),
+      onExport: parts => this.exportAllData(parts),
+      onImport: (data, parts, backupFirst) => this.applyBackup(data, new Set(parts), backupFirst),
+      onGotoImages: () => this.openReadingPanel(false).then(() => this.panel.querySelector('.fq-goto[data-goto-group="我的图库"]')?.click()).catch(error => this.notice(error.message)),
+    });
+  }
+  openPalette() {
+    if (!this.active) return;
+    openCommandPalette({ commands: this.paletteCommands(), signal: this.abort.signal, onError: error => this.notice(error.message) });
+  }
+  paletteCommands() {
+    const s = this.state, immersive = s.mode === 'immersive', act = name => () => this.action(name);
+    const command = (group, label, run, extra = {}) => ({ group, label, run, ...extra });
+    return [
+      command('阅读', '章节目录', act('directory'), { keywords: 'toc 目录 章节 跳转' }),
+      command('阅读', '摘录本', act('excerpts'), { keywords: '划线 批注 摘录' }),
+      command('阅读', '跳到最新章节', act('latest'), { keywords: 'latest 最新' }),
+      command('阅读', '回到上次位置', act('position'), { keywords: '进度 继续阅读 书签' }),
+      command('阅读', '前情定位', act('reading-recap'), { keywords: 'recap 回顾 前情' }),
+      command('阅读', this.autoScroll.active ? '停止自动滚屏' : '开启自动滚屏', act('toggle-autoscroll'), { keywords: 'auto scroll 自动 滚动', ...(this.pager?.active() ? { disabled: '左右翻页时不可用' } : {}) }),
+      command('阅读', '分享本章', act('share'), { keywords: 'share 分享图 截图' }),
+      command('阅读', '打开阅读设置', () => this.openReadingPanel(false), { keywords: 'settings 设置 外观 面板' }),
+      command('阅读', immersive ? '退出沉浸模式' : '进入沉浸模式', () => this.setting('mode', immersive ? this.returnMode ?? 'standard' : 'immersive'), { keywords: 'immersive 沉浸 全屏 模式' }),
+      command('阅读', s.method === 'pages' ? '改为上下滑动' : '改为左右翻页', () => this.setting('method', s.method === 'pages' ? 'scroll' : 'pages'), { keywords: '翻页 滑动 阅读方式', ...(immersive ? {} : { hint: '沉浸模式下生效' }) }),
+      command('外观', s.theme === 'night' ? '切换到日间' : '切换到夜间', () => this.toggleNight(), { keywords: 'night day 夜间 日间 深色 护眼' }),
+      command('外观', '字号调大', () => this.setting('size', s.size + 1), { keywords: 'font size 字号 大', hint: `当前 ${s.size}px` }),
+      command('外观', '字号调小', () => this.setting('size', s.size - 1), { keywords: 'font size 字号 小', hint: `当前 ${s.size}px` }),
+      ...[...BUILTIN_PRESETS, ...s.presets].map(preset => command('方案', `应用方案：${preset.name}`, () => this.action('preset', { op: 'apply', id: preset.id }), { keywords: `preset 阅读方案 ${preset.note ?? ''}` })),
+      command('外观', '从酒馆背景选择', act('native-backgrounds'), { keywords: 'background 背景 图片' }),
+      command('外观', '重置背景', act('reset-background'), { keywords: 'background 背景 重置' }),
+      command('书架', '我的书架', act('bookshelf'), { keywords: 'shelf 书架 继续阅读 最近' }),
+      command('书架', '名场面手账本', act('notebook'), { keywords: 'notebook 手账' }),
+      command('书架', '人物与词条', act('lore-editor'), { keywords: 'lore 词条 人物 设定' }),
+      command('书架', '替换词典', act('text-replacer'), { keywords: 'replace 替换' }),
+      command('书架', '阅读统计', act('reading-stats'), { keywords: 'stats 统计 报告' }),
+      command('数据', '数据管理', act('data-manager'), { keywords: 'storage 存储 占用 备份 恢复' }),
+      command('数据', '备份全部数据', act('export-all-data'), { keywords: 'backup export 导出 备份' }),
+      command('数据', '恢复备份…', act('import-all-data'), { keywords: 'restore import 导入 恢复' }),
+      command('数据', '导出电子书', act('export-ebook'), { keywords: 'epub txt ebook 导出' }),
+      command('数据', '导出摘录', act('export-notes'), { keywords: 'markdown notes 导出' }),
+    ];
+  }
+  findPreset(id) { return BUILTIN_PRESETS.find(preset => preset.id === id) ?? this.state.presets.find(preset => preset.id === id); }
+  // 预览与撤销跨模式时需还原两套背景，用户保存的方案仍只记录当前生效的一套。
+  presetBaseline() {
+    const { background, customImage, fusionBackground, fusionCustomImage } = this.state;
+    return { ...presetSnapshot(this.state), background, customImage, fusionBackground, fusionCustomImage };
+  }
+  applyPresetSettings(baseline, settings = {}) {
+    const anchor = this.anchor(), s = { ...this.state, ...baseline }, previousMode = s.mode;
+    this.state = { ...normalize(mergePreset(s, settings), false), records: s.records, annotations: s.annotations, themes: s.themes, presets: s.presets };
+    if (this.state.mode === 'immersive' && previousMode !== 'immersive') this.returnMode = previousMode;
+    this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset();
+  }
+  previewPreset(preset) {
+    if (!this.presetPreview) { this.flush(); this.presetPreview = { snapshot: this.presetBaseline(), returnMode: this.returnMode }; }
+    this.presetPreview.id = preset.id; this.panel.fqPresetPreview = preset.id;
+    // 每次预览都从预览前的外观出发，避免上一个方案的字段残留。
+    this.returnMode = this.presetPreview.returnMode;
+    this.applyPresetSettings(this.presetPreview.snapshot, preset.settings);
+    this.notice(`正在预览「${preset.name}」：点「保留」生效，点「还原」恢复原样。`);
+  }
+  endPresetPreview(commit) {
+    const preview = this.presetPreview; if (!preview) return;
+    this.presetPreview = null; this.panel.fqPresetPreview = null;
+    if (commit) {
+      const name = this.findPreset(preview.id)?.name ?? '方案';
+      this.persist(); syncPanel(this.panel, this.state);
+      this.offerUndo(`已应用方案「${name}」`, () => { this.applyPresetSettings(preview.snapshot); this.returnMode = preview.returnMode; this.persist(); });
+    } else {
+      this.applyPresetSettings(preview.snapshot); this.returnMode = preview.returnMode;
+      this.notice('已还原预览前的外观。');
+    }
+  }
+  async presetAction({ op, id, name } = {}) {
+    if (op === 'refresh') { syncPanel(this.panel, this.state); return; }
+    const preset = this.findPreset(id); if (!preset) return;
+    if (op === 'preview') this.previewPreset(preset);
+    else if (op === 'apply') {
+      const preview = this.presetPreview, before = preview?.snapshot ?? this.presetBaseline(), returnMode = preview ? preview.returnMode : this.returnMode;
+      this.presetPreview = null; this.panel.fqPresetPreview = null;
+      this.returnMode = returnMode; this.applyPresetSettings(before, preset.settings); this.persist();
+      this.offerUndo(`已应用方案「${preset.name}」`, () => { this.applyPresetSettings(before); this.returnMode = returnMode; this.persist(); });
+    } else if (op === 'rename') {
+      const custom = this.state.presets.find(item => item.id === id), next = String(name ?? '').trim().slice(0, 40);
+      if (!custom || !next) { syncPanel(this.panel, this.state); return; }
+      custom.name = next; this.persist(); syncPanel(this.panel, this.state); this.notice(`已重命名为「${next}」。`);
+    } else if (op === 'delete') {
+      const index = this.state.presets.findIndex(item => item.id === id); if (index < 0) return;
+      if (this.presetPreview?.id === id) this.endPresetPreview(false);
+      const [removed] = this.state.presets.splice(index, 1);
+      this.persist(); syncPanel(this.panel, this.state);
+      this.offerUndo(`已删除方案「${removed.name}」`, () => {
+        if (this.state.presets.some(item => item.id === removed.id)) return;
+        if (this.state.presets.length >= 12) throw new Error('方案已满 12 个，无法撤销删除。');
+        this.state.presets.splice(Math.min(index, this.state.presets.length), 0, removed); this.persist(); syncPanel(this.panel, this.state);
+      });
+    }
   }
   markCurrent(resolvedAnchor) {
     if (!this.tocVisible()) return;
@@ -1277,7 +1517,8 @@ export class Reader {
   }
   async showCustomThumbnail() {
     const signature = `${effectiveImage(this.state)}:${this.imageRevision ?? 0}`;
-    if (signature === this.thumbnailSignature) return;
+    const wantGrid = !!this.panel.querySelector('[data-group="我的图库"]')?.open;
+    if (signature === this.thumbnailSignature && (!wantGrid || this.gridSignature === signature)) return;
     const token = this.thumbnailToken = (this.thumbnailToken ?? 0) + 1;
     const entries = await imageStore('list');
     const data = await imageStore('get', null, effectiveImage(this.state));
@@ -1293,6 +1534,25 @@ export class Reader {
     image.hidden = !data?.thumb;
     if (data?.thumb) { this.thumbURL = URL.createObjectURL(data.thumb); image.src = this.thumbURL; }
     else { this.thumbURL = null; image.removeAttribute('src'); }
+    if (wantGrid) await this.renderImageGrid(entries, signature, token);
+  }
+  // 缩略图只在「我的图库」展开时读取，并在重绘或停用时释放对象 URL。
+  async renderImageGrid(entries, signature, token) {
+    const grid = this.panel.querySelector('#fq-image-grid');
+    const thumbs = entries.length ? await imageStore('thumbs').catch(() => new Map()) : new Map();
+    if (!this.active || token !== this.thumbnailToken) return;
+    for (const url of this.gridURLs ?? []) URL.revokeObjectURL(url);
+    this.gridURLs = [];
+    const current = effectiveImage(this.state);
+    grid.replaceChildren(...entries.map(entry => {
+      const thumb = thumbs.get(entry.id), url = thumb ? URL.createObjectURL(thumb) : '';
+      if (url) this.gridURLs.push(url);
+      return element('button', { type: 'button', class: 'fq-image-thumb', 'data-image-id': entry.id, 'aria-pressed': String(entry.id === current && effectiveBackground(this.state) === 'custom'), title: `${entry.name} · ${formatBytes(entry.bytes)}`, 'aria-label': `使用背景：${entry.name}` }, [
+        url ? element('img', { src: url, alt: '', loading: 'lazy' }) : element('span', { class: 'fq-bg-symbol', 'aria-hidden': 'true', text: '▧' }),
+        element('span', { class: 'fq-bg-name', text: entry.name }),
+      ]);
+    }), ...(entries.length ? [] : [element('p', { class: 'fq-note', text: '图库还是空的，可上传图片或从酒馆背景选择。' })]));
+    this.gridSignature = signature;
   }
   async upload(input) {
     const file = input.files?.[0]; input.value = ''; if (!file || this.uploading) return;
@@ -1317,7 +1577,8 @@ export class Reader {
     const data = JSON.parse(await file.text());
     if (data.format !== 'fanqie-reader-theme' || data.version !== 1 || !data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new Error('不是支持的书籍模式主题文件。');
     const anchor = this.anchor();
-    this.state = normalize({ ...data.settings, appearancePolicy: this.state.appearancePolicy, enabled: true, records: this.state.records, annotations: this.state.annotations, themes: this.state.themes });
+    this.presetPreview = null; this.panel.fqPresetPreview = null;
+    this.state = normalize({ ...data.settings, appearancePolicy: this.state.appearancePolicy, enabled: true, records: this.state.records, annotations: this.state.annotations, themes: this.state.themes, presets: this.state.presets, toolbar: this.state.toolbar });
     this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); this.persist(); this.notice('主题已导入；自定义图片需在本设备重新上传。');
   }
   async fetchCommentModels() {
@@ -1343,8 +1604,25 @@ export class Reader {
       if (this.commentModelsController === controller) { button.disabled = false; this.commentModelsController = null; }
     }
   }
-  async action(action) {
+  async action(action, detail) {
     const s = this.state;
+    if (action === 'palette') this.openPalette();
+    if (action === 'data-manager') this.openDataManagerDialog();
+    if (action === 'preset') await this.presetAction(detail);
+    if (action === 'preset-commit') this.endPresetPreview(true);
+    if (action === 'preset-cancel') this.endPresetPreview(false);
+    if (action === 'preset-save') {
+      const input = this.panel.querySelector('#fq-preset-name'), name = input.value.trim().slice(0, 40);
+      if (!name) { this.notice('先填写一个方案名称。'); input.focus(); return; }
+      const settings = presetSnapshot(this.state), existing = s.presets.find(preset => preset.name === name);
+      if (existing) existing.settings = settings;
+      else {
+        if (s.presets.length >= 12) throw new Error('最多保存 12 个阅读方案，请先删除一个。');
+        s.presets.push({ id: `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, settings });
+      }
+      input.value = ''; this.persist(); syncPanel(this.panel, this.state);
+      this.notice(existing ? `已更新方案「${name}」。` : `已保存方案「${name}」，可随时一键应用。`);
+    }
     if (action === 'fetch-comment-models') await this.fetchCommentModels();
     if (action === 'reading-recap') openReaderRecap({ chat: this.host.context().chat ?? [], record: this.record(), signal: this.enhancements.session?.signal ?? this.abort.signal, onJump: (id, ratio) => this.jump(id, ratio), onToast: text => this.notice(text) });
     if (action === 'bookshelf') this.enhancements.editorial.openShelf();
@@ -1357,6 +1635,7 @@ export class Reader {
       try { saveCommentApiKey(action === 'clear-comment-key' ? '' : input.value); input.value = loadCommentApiKey(); this.notice(action === 'clear-comment-key' ? '已清除本机 API Key。' : 'API Key 已保存到本机，不会随配置导出。'); } catch { this.notice('API Key 保存失败：本机存储不可用。'); }
     }
     if (action === 'directory') await this.openDirectory();
+    if (action === 'excerpts') { this.tocTab = 'annotations'; this.onlyBookmarks = false; this.tocOffset = 0; await this.openDirectory(); }
     if (action === 'close-directory') this.closeDirectory();
     if (action === 'close') { if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle); }
     if (action === 'toc') this.renderToc();
@@ -1389,19 +1668,34 @@ export class Reader {
     if (action === 'upload-font') this.panel.querySelector('#fq-font-upload').click();
     if (action === 'save-font') await this.customization.saveFont();
     if (action === 'rename-font') await this.customization.renameFont();
-    if (action === 'delete-font') await this.customization.deleteFont();
+    if (action === 'delete-font') {
+      const id = this.state.fontAsset; if (!id) { this.notice('请先在「已保存字体」中选择要删除的字体。'); return; }
+      const row = this.customization.fontRows?.find(item => item.id === id);
+      if (!await confirmReader({ title: '删除字体', message: `确定从字体库删除「${row?.name ?? '所选字体'}」吗？删除后无法撤销，正文会改用系统字体。`, confirmText: '删除', danger: true, signal: this.abort.signal })) return;
+      await this.customization.deleteFont();
+    }
     if (action === 'custom-colors') { this.setting('customColors', true); this.panel.querySelector('[data-setting="colors.paper"]').focus(); }
     if (action === 'upload') this.panel.querySelector('#fq-upload').click();
     if (action === 'import') this.panel.querySelector('#fq-import').click();
     if (action === 'images') await this.showCustomThumbnail();
     if (action === 'delete-image') {
-      const id = effectiveImage(s);
+      const id = effectiveImage(s), meta = (await imageStore('list')).find(entry => entry.id === id);
+      if (!meta) { this.notice('当前没有选中已上传的图片。'); return; }
+      if (!await confirmReader({ title: '删除背景图片', message: `确定从图库删除「${meta.name}」吗？删除后 8 秒内可撤销。`, confirmText: '删除', danger: true, signal: this.abort.signal }) || !this.active) return;
+      const data = await imageStore('get', null, id);
       await imageStore('delete', null, id);
+      const restore = [];
       for (const [image, background] of [['customImage', 'background'], ['fusionCustomImage', 'fusionBackground']]) {
-        if (this.state[image] === id) { this.state[image] = DEFAULTS[image]; if (this.state[background] === 'custom') this.state[background] = DEFAULTS[background]; }
+        if (this.state[image] === id) { restore.push([image, background, this.state[background]]); this.state[image] = DEFAULTS[image]; if (this.state[background] === 'custom') this.state[background] = DEFAULTS[background]; }
       }
       this.imageRevision = (this.imageRevision ?? 0) + 1;
       this.apply(); this.persist();
+      if (data?.blob) this.offerUndo(`已删除背景「${meta.name}」`, async () => {
+        await imageStore('put', { ...data, name: meta.name }, id);
+        if (!this.active) return;
+        for (const [image, background, value] of restore) { this.state[image] = id; this.state[background] = value; }
+        this.imageRevision = (this.imageRevision ?? 0) + 1; this.apply(); this.persist();
+      });
     }
     if (action === 'reset-background') {
       for (const k of [backgroundKey(s), imageKey(s), 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope']) s[k] = DEFAULTS[k];
@@ -1418,8 +1712,13 @@ export class Reader {
     if (action === 'load-theme' || action === 'delete-theme') {
       const index = Number(this.panel.querySelector('#fq-saved-themes').value); const item = s.themes[index];
       if (!item) return;
-      if (action === 'delete-theme') s.themes.splice(index, 1);
-      else { const anchor = this.anchor(); this.state = normalize({ ...item.settings, appearancePolicy: s.appearancePolicy, enabled: true, records: s.records, annotations: s.annotations, themes: s.themes }); this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); }
+      if (action === 'delete-theme') {
+        s.themes.splice(index, 1);
+        this.offerUndo(`已删除主题「${item.name}」`, () => {
+          if (this.state.themes.length >= 20) throw new Error('主题已满 20 个，无法撤销删除。');
+          this.state.themes.splice(Math.min(index, this.state.themes.length), 0, item); syncPanel(this.panel, this.state); this.persist();
+        });
+      } else { this.presetPreview = null; this.panel.fqPresetPreview = null; const anchor = this.anchor(); this.state = normalize({ ...item.settings, appearancePolicy: s.appearancePolicy, enabled: true, records: s.records, annotations: s.annotations, themes: s.themes, presets: s.presets, toolbar: s.toolbar }); this.apply(); if (anchor) this.restoreAnchor(anchor); this.pager.reset(); }
       syncPanel(this.panel, this.state); this.persist();
     }
     if (action === 'export') {
@@ -1429,7 +1728,12 @@ export class Reader {
       this.downloads.set(url, setTimeout(() => { URL.revokeObjectURL(url); this.downloads.delete(url); }, 1000));
     }
     if (action === 'reset-all') {
-      this.state = normalize({ records: s.records, annotations: s.annotations, themes: s.themes }); this.apply(); this.pager.reset(); this.persist(); this.notice('已恢复默认；主题库、划线、收藏、阅读位置和上传图片保留。');
+      if (!await confirmReader({ title: '恢复全部默认', message: '配色、排版、背景选择、阅读方式与沉浸菜单将恢复默认。主题库、阅读方案、图库、收藏、摘录与阅读位置保留，8 秒内可撤销。', confirmText: '恢复默认', danger: true, signal: this.abort.signal }) || !this.active) return;
+      const before = { ...themeSnapshot(this.savedState()), toolbar: this.state.toolbar };
+      this.presetPreview = null; this.panel.fqPresetPreview = null;
+      const restoreAll = settings => { const t = this.state; this.state = normalize({ ...settings, records: t.records, annotations: t.annotations, themes: t.themes, presets: t.presets }); this.apply(); this.pager.reset(); this.persist(); };
+      restoreAll({});
+      this.offerUndo('已恢复默认；主题库、阅读方案、划线、收藏、阅读位置和上传图片保留', () => restoreAll(before));
     }
     if (action === 'disable') this.host.setEnabled(false);
   }
@@ -1456,8 +1760,15 @@ export class Reader {
     document.getElementById('fq-ebook-dialog')?.remove();
     document.getElementById('fq-report-dialog')?.remove();
     document.getElementById('fq-chapter-rename-dialog')?.remove();
+    clearTimeout(this.undoTimer); this.undoAction = null;
+    // 停用后宿主会直接保存 state，不能留下未确认的预览。
+    if (this.presetPreview) {
+      this.state = this.savedState(); this.returnMode = this.presetPreview.returnMode; this.presetPreview = null;
+    }
+    for (const url of this.gridURLs ?? []) URL.revokeObjectURL(url);
+    this.gridURLs = []; this.gridSignature = null; this.toolbarSignature = null;
     this.pager?.destroy(); this.sheetAnimation?.cancel(); this.directoryAnimation?.cancel();
-    for (const node of [this.drawer, this.sheet, this.readingBg, this.globalBg, this.eyeCareOverlay, this.autoScrollPill, this.controls, this.readerTop, this.readingSheet, this.composerHead, this.messageTools, this.directorySheet, this.directoryBackdrop]) node?.remove();
+    for (const node of [this.drawer, this.sheet, this.readingBg, this.globalBg, this.eyeCareOverlay, this.undoToast, this.autoScrollPill, this.controls, this.readerTop, this.readingSheet, this.composerHead, this.messageTools, this.directorySheet, this.directoryBackdrop]) node?.remove();
     this.nativeEditTarget = null; this.nativeActionTargets = [];
     for (const [node, attributes] of this.originalAttributes) for (const [name, [original, applied]] of attributes) {
       if (node.getAttribute(name) !== applied) continue;
@@ -1471,6 +1782,7 @@ export class Reader {
     this.originalStyles.clear();
     for (const url of [this.bgURL, this.thumbURL]) if (url) URL.revokeObjectURL(url);
     this.bgURL = this.thumbURL = null; this.bgSignature = null;
-    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = this.pendingAnchor = null; this.observedMessages?.clear(); this.tocCache = null; this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
+    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = this.pendingAnchor = null; this.observedMessages?.clear(); this.tocCache = null; this.tocMetaKeys = null; this.searchIndex.clear(); this.moodCache.clear(); this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
+    closeAssetDatabase();
   }
 }

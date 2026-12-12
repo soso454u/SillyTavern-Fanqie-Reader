@@ -4,7 +4,7 @@
  */
 
 import { BUILTIN_BACKGROUNDS } from './config.js';
-import { element, fitReaderOverlay } from './ui.js';
+import { element, fitReaderOverlay, bindReaderModal } from './ui.js';
 import { assetURL, stickerURL, imageStore, prepareImage, fontStore } from './assets.js';
 import { SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS, SHARE_LAYOUT_PRESETS, SHARE_ART_ASSETS, SHARE_SCENE_ASSETS, SHARE_DUAL_PHOTO_LAYOUTS, SHARE_SINGLE_PHOTO_LAYOUTS, SHARE_BUILTIN_PHOTOS, SHARE_BUILTIN_STICKERS, SHARE_IMAGE_DECORATIONS, SHARE_DECORATION_GROUPS, SHARE_DECORATIONS, SHARE_PALETTES, SHARE_DEFAULTS, normalizeShare, shareSnapshot, shareStorageKey, readShareLibrary, shareBackgroundDefaults, shareBackgroundValues, safeSharePolicies } from './share-settings.js';
 import { sharePeople } from './share-privacy.js';
@@ -34,7 +34,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     sync(); schedule();
   }
   let people = sharePeople(context, messages), page = 0, model, timer, job = 0, closed = false, busy = false, outputURL, draggingCanvasItem = null;
-  let restoreViewport = () => {};
+  let restoreViewport = () => {}, releaseModal = () => {};
   let canvasFrame = 0, pendingDragPoint = null, stickerPreviewDirty = false, stickerBarSignature = '';
   const privateKey = reader.chatKey ? `${shareStorageKey}:people:${reader.chatKey}` : '';
   let keepPeople = false, suppressed = [];
@@ -777,7 +777,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     applyDragPoint();
     if (backgroundPending || stickerPreviewDirty) persist();
     cancelAnimationFrame(canvasFrame); canvasFrame = 0; pendingDragPoint = null; draggingCanvasItem = null;
-    closed=true;restoreViewport();controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
+    closed=true;restoreViewport();releaseModal();controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
     for(const item of thumbnailModels.values()){item.canvas.width=item.canvas.height=1;}
     thumbnailModels.clear();
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const pending of faces.values())pending.then(resource=>resource.dispose()).catch(()=>{});faces.clear();
@@ -839,7 +839,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   listen(canvas, 'lostpointercapture', stopDrag);
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
   for(const node of [source,chapter,dialogueSpan])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;if(node===source){revealPaste();if(source.value==='dialogue'&&settings.layout!=='dialogue')chooseLayout('dialogue');}schedule();});
-  document.body.append(dialog);restoreViewport=fitReaderOverlay(dialog,signal);dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
+  document.body.append(dialog);restoreViewport=fitReaderOverlay(dialog,signal);releaseModal=bindReaderModal(dialog,()=>dialog.close(),signal,{escape:false});dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
   revealPaste();
   Promise.all([
     Promise.all([

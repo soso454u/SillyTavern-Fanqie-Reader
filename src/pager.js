@@ -5,6 +5,7 @@
 
 import { playPageTurnSound } from './sound.js';
 import { resolveTapZone } from './ergonomics.js';
+import { perfStart, perfEnd } from './perf.js';
 
 /* 在原生消息流上分页，按可见正文边界裁切。 */
 export class ViewportPager {
@@ -134,6 +135,7 @@ export class ViewportPager {
     const height = this.chat.clientHeight, width = this.chat.clientWidth;
     if (this.tail.nextElementSibling) { this.chat.append(this.tail); this.dirty = true; }
     if (!this.dirty && this.height === height && this.width === width && this.childCount === this.chat.childElementCount) return;
+    const perfAt = perfStart();
     const previous = this.height && (this.height !== height || this.width !== width) ? this.messages?.find(message => message.bottom > this.chat.scrollTop + 2) : null;
     const ratio = previous ? Math.max(0, (this.chat.scrollTop - previous.top) / Math.max(1, previous.bottom - previous.top)) : 0;
     this.height = height; this.width = width; this.childCount = this.chat.childElementCount; this.dirty = false;
@@ -149,6 +151,7 @@ export class ViewportPager {
       const current = this.messages.find(message => message.node === previous.node);
       if (current) { this.chat.scrollTop = current.top + ratio * (current.bottom - current.top); this.expectedTop = this.chat.scrollTop; this.starts = [this.chat.scrollTop]; this.index = 0; }
     }
+    perfEnd('pager.metrics', perfAt, this.messages.length);
   }
   current(fraction = 0) {
     this.metrics();
@@ -158,6 +161,10 @@ export class ViewportPager {
     return this.messages[low];
   }
   boundary() {
+    const perfAt = perfStart();
+    try { return this.measureBoundary(); } finally { perfEnd('pager.boundary', perfAt); }
+  }
+  measureBoundary() {
     const chat = this.chat;
     this.metrics();
     const rect = chat.getBoundingClientRect(), top = chat.scrollTop, viewTop = rect.top + chat.clientTop;
@@ -192,12 +199,14 @@ export class ViewportPager {
     const top = this.chat.scrollTop, height = this.chat.clientHeight;
     if (!this.dirty && this.boundaryCache?.top === top && this.boundaryCache.height === height) return;
     // 命中缓存时不重复解除裁切及探测文本；尺寸／正文变化明确失效。
+    const perfAt = perfStart();
     if (this.chat.style.getPropertyValue('--fq-page-clip') !== '0px') this.chat.style.setProperty('--fq-page-clip', '0px');
     this.end = this.boundary();
     const actualTop = this.chat.scrollTop, clip = `${Math.max(0, actualTop + height - this.end)}px`;
     if (this.chat.style.getPropertyValue('--fq-page-clip') !== clip) this.chat.style.setProperty('--fq-page-clip', clip);
     this.expectedTop = actualTop;
     this.boundaryCache = { top: actualTop, height };
+    perfEnd('pager.layout', perfAt);
   }
   turn(direction) {
     if (!this.active()) return;

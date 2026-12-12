@@ -71,17 +71,41 @@ export function classifyChapterMood(text = '', tag = '') {
 }
 
 /**
+ * 每条消息的情绪识别缓存：正文与卷标/标题不变时直接复用，仅对新增或变化的消息重新识别。
+ * 结果只取决于输入文本，聊天切换时清空即可隔离，不会串用。
+ */
+export function createMoodCache() {
+    let entries = [], misses = 0;
+    return {
+        classify(id, text, label) {
+            const entry = entries[id];
+            if (entry && entry.text === text && entry.label === label) return entry.mood;
+            misses++;
+            const mood = classifyChapterMood(text, label);
+            entries[id] = { text, label, mood };
+            return mood;
+        },
+        trim(length) { if (entries.length > length) entries.length = length; },
+        clear() { entries = []; },
+        get size() { return entries.reduce(count => count + 1, 0); },
+        get misses() { return misses; },
+    };
+}
+
+/**
  * 为整本聊天生成情绪色带数据
  * @param {Array<{ mes?: string, is_system?: boolean }>} chat
  * @param {Record<string | number, { title?: string, tag?: string }>} [titles={}]
+ * @param {ReturnType<typeof createMoodCache>} [cache]
  */
-export function analyzeBookMoodRibbon(chat = [], titles = {}) {
+export function analyzeBookMoodRibbon(chat = [], titles = {}, cache = null) {
     const segments = [];
     for (let id = 0; id < chat.length; id++) {
         const item = chat[id];
         if (!item || item.is_system) continue;
         const meta = titles?.[id] || titles?.[String(id)] || {};
-        const mood = classifyChapterMood(item.mes || '', meta.tag || meta.title || '');
+        const text = item.mes || '', label = meta.tag || meta.title || '';
+        const mood = cache ? cache.classify(id, text, label) : classifyChapterMood(text, label);
         segments.push({
             id,
             title: (meta.title || '').trim() || `第 ${id + 1} 章`,
@@ -90,29 +114,42 @@ export function analyzeBookMoodRibbon(chat = [], titles = {}) {
             color: MOOD_PALETTE[mood].color,
         });
     }
+    cache?.trim(chat.length);
     return segments;
 }
 
 // 仅在目录打开时渲染；长聊天分组，限制节点数，避免手机窗口被撑宽。
-export function mountMoodRibbon(hostEl, { chat = [], titles = {}, currentId = -1, onJump = null } = {}) {
-    hostEl.replaceChildren();
-    const segments = analyzeBookMoodRibbon(chat, titles);
-    if (!segments.length) return;
+// 分组结果与当前章节都未变化时保留已有节点，只更新跳转回调。
+export function mountMoodRibbon(hostEl, { chat = [], titles = {}, currentId = -1, onJump = null, cache = null } = {}) {
+    hostEl.fqMoodJump = onJump;
+    const segments = analyzeBookMoodRibbon(chat, titles, cache);
+    if (!segments.length) { hostEl.replaceChildren(); hostEl.fqMoodSignature = ''; return; }
+    const step = Math.max(1, Math.ceil(segments.length / 120));
+    const cells = [];
+    for (let i = 0; i < segments.length; i += step) {
+        const group = segments.slice(i, i + step);
+        cells.push({ seg: group[0], count: group.length, current: group.some(item => item.id === currentId) });
+    }
+    const signature = cells.map(({ seg, count, current }) => `${seg.id}\u0001${seg.mood}\u0001${seg.title}\u0001${count}\u0001${current ? 1 : 0}`).join('\u0002');
+    if (signature === hostEl.fqMoodSignature && hostEl.firstElementChild) return;
+    hostEl.fqMoodSignature = signature;
     const bar = document.createElement('div');
     bar.className = 'fq-mood-ribbon';
     bar.setAttribute('role', 'navigation');
     bar.setAttribute('aria-label', '剧情情绪色带，按关键词粗略分类');
-    const step = Math.max(1, Math.ceil(segments.length / 120));
-    for (let i = 0; i < segments.length; i += step) {
-        const group = segments.slice(i, i + step), seg = group[0];
+    for (const { seg, count, current } of cells) {
         const cell = document.createElement('button');
         cell.type = 'button'; cell.className = 'fq-mood-seg';
+        cell.dataset.moodId = String(seg.id);
         cell.style.setProperty('--fq-mood-color', seg.color);
-        cell.title = `${seg.title} · ${seg.moodLabel}${group.length > 1 ? `（含后续 ${group.length - 1} 章）` : ''}`;
+        cell.title = `${seg.title} · ${seg.moodLabel}${count > 1 ? `（含后续 ${count - 1} 章）` : ''}`;
         cell.setAttribute('aria-label', cell.title);
-        if (group.some(item => item.id === currentId)) cell.setAttribute('aria-current', 'true');
-        cell.addEventListener('click', () => onJump?.(seg.id));
+        if (current) cell.setAttribute('aria-current', 'true');
         bar.append(cell);
     }
-    hostEl.append(bar);
+    bar.addEventListener('click', event => {
+        const id = event.target.closest?.('[data-mood-id]')?.dataset.moodId;
+        if (id != null) hostEl.fqMoodJump?.(Number(id));
+    });
+    hostEl.replaceChildren(bar);
 }

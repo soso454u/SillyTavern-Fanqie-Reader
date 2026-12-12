@@ -7,6 +7,7 @@ import { collectLoreEntries, annotateLoreTerms, clearLoreAnnotations, openLoreEd
 import { getReplacementRules, applyTextReplacements, restoreReplacedText, restoreReplacementSelection, openReplacerDialog } from './text-replacer.js';
 import { mountVolumeFrontispieces, clearVolumeFrontispieces } from './volume-frontispiece.js';
 import { upsertShelfBook, openBookshelfDialog } from './bookshelf.js';
+import { chatDataStore } from './assets.js';
 
 export class ReaderEditorial {
   constructor(reader, signal) {
@@ -118,7 +119,14 @@ export class ReaderEditorial {
     finally { this.openingBook = false; }
   }
   openShelf() {
-    return openBookshelfDialog({ signal: this.session.signal, onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
+    const loadStats = async keys => {
+      const rows = await chatDataStore('getMany', keys.filter(key => key.length <= 512));
+      const map = new Map(rows.map(row => [row.key, { bookmarks: row.record?.bookmarks?.length ?? 0, marks: row.annotations?.length ?? 0 }]));
+      const r = this.reader;
+      if (r.chatKey && keys.includes(r.chatKey)) map.set(r.chatKey, { bookmarks: r.record().bookmarks?.length ?? 0, marks: r.annotations?.marks().length ?? 0 });
+      return map;
+    };
+    return openBookshelfDialog({ signal: this.session.signal, loadStats, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
   }
   async openLore() {
     if (!this.reader.chatKey) return this.reader.notice('请先打开聊天。');

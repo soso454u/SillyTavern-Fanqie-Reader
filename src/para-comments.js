@@ -4,7 +4,7 @@
  */
 
 import { originalReadingText } from './text-replacer.js';
-import { fitReaderOverlay } from './ui.js';
+import { fitReaderOverlay, bindReaderModal } from './ui.js';
 
 /**
  * Fanqie Reader v2.2 补丁模块：番茄灵魂「段评 + 章节热评」（支持私人手写 + AI 自动生成）
@@ -581,9 +581,9 @@ export function openParagraphDrawer({ bookKey, mesId, paraIndex, paraExcerpt = '
     const backdrop = document.createElement('div');
     backdrop.id = 'fq-para-drawer-backdrop';
     backdrop.className = 'fq-drawer-backdrop';
-    let restoreViewport = () => {};
+    let restoreViewport = () => {}, releaseModal = () => {};
     const previousFocus = document.activeElement;
-    const close = () => { restoreViewport(); signal?.removeEventListener('abort', close); backdrop.remove(); if (closeParagraphDrawer === close) closeParagraphDrawer = null; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
+    const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); backdrop.remove(); if (closeParagraphDrawer === close) closeParagraphDrawer = null; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
     closeParagraphDrawer = close;
 
     const drawer = document.createElement('div');
@@ -665,6 +665,7 @@ export function openParagraphDrawer({ bookKey, mesId, paraIndex, paraExcerpt = '
     backdrop.appendChild(drawer);
     document.body.appendChild(backdrop);
     restoreViewport = fitReaderOverlay(backdrop, signal);
+    releaseModal = bindReaderModal(backdrop, close, signal, { escape: false });
     renderBody();
     signal?.addEventListener('abort', close, { once: true });
     backdrop.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });

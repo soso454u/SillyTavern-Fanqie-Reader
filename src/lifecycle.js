@@ -8,6 +8,7 @@ import { importLatestSeleneTheme } from './theme.js';
 import { KEY } from './config.js';
 import { element } from './ui.js';
 import { BUILD_VERSION, RELEASE_VERSION, MANAGER_STYLES } from './styles.js';
+import { installPerfConsole } from './perf.js';
 
 const lifecycleSlot = Symbol.for(`fanqie-reader:${new URL('.', import.meta.url).href}`);
 // 依赖入口只用于同一生命周期的宿主接入；发布文件会合并为单个 ES Module。
@@ -16,6 +17,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
   let activation = null;
   let epoch = 0;
   let pendingReady = null;
+  let removePerfConsole = null;
 
   function cancelReady() {
     if (!pendingReady) return;
@@ -195,6 +197,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     const previous = globalThis[lifecycleSlot];
     if (previous && previous !== api) previous.onHotUnload();
     globalThis[lifecycleSlot] = api;
+    removePerfConsole ??= installPerfConsole();
     if (activation) return activation;
     if (current) return Promise.resolve();
     const token = ++epoch;
@@ -208,6 +211,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
     const instance = current;
     current = null; activation = null;
     if (globalThis[lifecycleSlot] === api) delete globalThis[lifecycleSlot];
+    removePerfConsole?.(); removePerfConsole = null;
     if (!instance) return;
     instance.controller.abort();
     try { instance.reader.disable(); } finally { instance.manager.remove(); }
