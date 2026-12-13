@@ -6,6 +6,7 @@
 import { mountChapterCommentsUI, exportCommentData } from './para-comments.js';
 import { addNotebookEntry, openNotebookDialog } from './notebook.js';
 import { applyDialogueTint, clearDialogueTint } from './dialogue-tint.js';
+import { perfStart, perfEnd } from './perf.js';
 import { ReaderEditorial } from './editorial.js';
 import { originalReadingText } from './text-replacer.js';
 import { FocusSpotlightController } from './reading-modes.js';
@@ -37,6 +38,7 @@ export class ReaderEnhancements {
   }
   openNotebook() { openNotebookDialog({ signal: this.session?.signal ?? this.signal, onToast: text => this.reader.notice(text) }); }
   reset() {
+    cancelAnimationFrame(this.frame); this.frame = 0; this.changedMessages = null;
     this.session?.abort(); this.session = new AbortController(); this.editorial?.reset();
     if (this.tintEnabled) clearDialogueTint(this.reader.chat);
     this.commentsEnabled = this.tintEnabled = false;
@@ -50,7 +52,7 @@ export class ReaderEnhancements {
     this.chatKey = this.reader.chatKey;
   }
   schedule(messages = null) {
-    if (this.signal.aborted) return;
+    if (this.signal.aborted || this.reader.firstLayoutPending) return;
     // 帧内合并局部变化。结构、设置或聊天切换的全量同步优先。
     if (this.frame) {
       if (!messages) this.changedMessages = null;
@@ -61,7 +63,9 @@ export class ReaderEnhancements {
     this.frame = requestAnimationFrame(() => {
       const changed = this.changedMessages;
       this.frame = 0; this.changedMessages = null;
-      this.sync(changed);
+      if (this.reader.firstLayoutPending) return;
+      const started = perfStart();
+      try { this.sync(changed); } finally { perfEnd('chat.enhancements', started); }
     });
   }
   sync(changedMessages = null) {
@@ -132,7 +136,6 @@ export class ReaderEnhancements {
     this.schedule();
   }
   dispose() {
-    cancelAnimationFrame(this.frame); this.frame = 0;
     this.reset(); this.session?.abort();
   }
 }

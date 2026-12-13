@@ -420,7 +420,7 @@ export class ReaderAnnotations {
 
   changed(records) {
     this.reader.commentHook?.maskStreaming(records);
-    this.syncMarkIndex();
+    if (!this.reader.firstLayoutPending) this.syncMarkIndex();
     let structureChanged = false, bodyChanged = false, markDirty = false;
     const changedMessages = new Set();
     const owned = node => nodeElement(node)?.closest('.fq-para-bubble,.fq-chapter-reviews');
@@ -484,20 +484,23 @@ export class ReaderAnnotations {
 
   reset() {
     const started = perfStart();
+    cancelAnimationFrame(this.renderFrame); this.renderFrame = 0;
     this.observer.disconnect();
     for (const message of this.cache.keys()) if (this.reader.chat.contains(message)) this.clearFallback(message);
     if (this.reader.state.dialogueHighlight) this.clearDialogue();
     this.cache.clear(); this.pending.clear(); this.markIndex.clear();
     this.markRows = null; this.deferredRender = false; this.selection = null; this.toolbar.hidden = true; this.closeNotePopover();
     this.observe();
-    if (this.reader.state.dialogueHighlight) {
-      for (const msg of this.reader.getMessages()) this.pending.add(msg);
-    }
-    this.render();
+    this.refreshAllDialogue = this.reader.state.dialogueHighlight;
     perfEnd('chat.annotationsReset', started);
   }
 
   render(id) {
+    if (this.reader.firstLayoutPending) return;
+    if (this.refreshAllDialogue) {
+      this.refreshAllDialogue = false;
+      if (this.reader.state.dialogueHighlight) for (const msg of this.reader.getMessages()) this.pending.add(msg);
+    }
     this.syncMarkIndex();
     if (!this.pending.size && !this.markIndex.size && !this.reader.state.dialogueHighlight) return;
     if (Number.isSafeInteger(Number(id)) && id != null) {
@@ -507,7 +510,7 @@ export class ReaderAnnotations {
     }
     if (!this.pending.size || this.renderFrame || this.signal.aborted) return;
     this.renderFrame = requestAnimationFrame(() => {
-      if (this.signal.aborted) return;
+      if (this.signal.aborted || this.reader.firstLayoutPending) { this.renderFrame = 0; return; }
       const started = perfStart();
       this.changed(this.observer.takeRecords()); this.observer.disconnect(); this.renderFrame = 0;
       try {

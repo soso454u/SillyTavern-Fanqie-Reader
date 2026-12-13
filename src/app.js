@@ -521,14 +521,16 @@ export class Reader {
       this.flush(); this.flushChatData(this.chatKey).catch(() => {});
       this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null;
       this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
+      this.firstLayoutPending = true;
       this.enhancements?.reset();
       this.tocRevision = (this.tocRevision ?? 0) + 1; this.tocCache = null; this.searchIndex.clear(); this.moodCache.clear();
       this.annotations.reset(); this.restorePosition();
       const loading = this.chatDataLoading = this.loadChatData();
       loading.then(() => { if (this.active && this.chatDataLoading === loading) this.startReadingTracker(); });
       this.firstLayoutAt = started;
-      this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
       this.enhancements?.editorial.chatReady?.();
+      this.enhancements?.editorial.pendingDisplay?.();
+      this.queueLayout(true); this.queueToc();
       perfEnd('chat.changed', started);
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
@@ -786,9 +788,9 @@ export class Reader {
     for (const node of next) if (!this.observedMessages.has(node)) { this.messageResizeObserver.observe(node); this.observedMessages.add(node); }
   }
   queueRender() {
-    if (this.layoutFrame || !this.active) return;
+    if (this.layoutFrame || !this.active || this.enhancements?.editorial.pendingDisplay) return;
     this.layoutFrame = requestAnimationFrame(() => {
-      this.layoutFrame = 0; if (!this.active) return;
+      this.layoutFrame = 0; if (!this.active || this.enhancements?.editorial.pendingDisplay) return;
       const perfAt = perfStart();
       const layout = this.layoutPending, scroll = this.scrollPending;
       this.layoutPending = this.scrollPending = false;
@@ -811,6 +813,11 @@ export class Reader {
       if (background) for (const [name, value] of Object.entries(background)) this.setLayerStyle(this.readingBg, `--fq-bg-${name}`, `${value}px`);
       if (layout || this.state.attachment === 'scroll') this.updateBackgroundScroll();
       if (scroll) this.afterScroll();
+      if (layout && this.firstLayoutPending) {
+        this.firstLayoutPending = false;
+        this.annotations.render();
+        this.enhancements?.schedule();
+      }
       if (layout && this.firstLayoutAt) {
         perfEnd('chat.firstLayout', this.firstLayoutAt);
         this.firstLayoutAt = 0;
@@ -1999,7 +2006,7 @@ export class Reader {
     this.originalStyles.clear();
     for (const url of [this.bgURL, this.thumbURL]) if (url) URL.revokeObjectURL(url);
     this.bgURL = this.thumbURL = null; this.bgSignature = null;
-    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.observedList = this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = null; this.observedMessages?.clear(); this.tocCache = null; this.tocMetaKeys = null; this.searchIndex.clear(); this.moodCache.clear(); this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
+    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.observedList = this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = null; this.observedMessages?.clear(); this.tocCache = null; this.tocMetaKeys = null; this.searchIndex.clear(); this.moodCache.clear(); this.firstLayoutPending = this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
     closeAssetDatabase();
   }
 }

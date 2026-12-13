@@ -20,7 +20,7 @@ export class ReaderEditorial {
     this.session?.abort(); this.session = new AbortController();
     this.syncDecorations({});
     this.cache = new WeakMap(); this.paused = new WeakSet(); this.entries = []; this.loreState = null; this.loreToken = (this.loreToken || 0) + 1;
-    this.chatKey = this.reader.chatKey; this.shelfSignature = null;
+    this.chatKey = this.reader.chatKey; this.shelfSignature = this.shelfWords = null;
   }
   prepareMessage(message) {
     const root = message?.querySelector(':scope > .mes_block > .mes_text'); if (!root) return;
@@ -88,7 +88,10 @@ export class ReaderEditorial {
     if (!chatFile || !c.chat?.length || r.chatKey !== r.getChatKey(c)) return;
     const signature = JSON.stringify([r.chatKey, record.id, Math.floor((record.ratio || 0)*10), c.chat.length]);
     if (!force && this.shelfSignature === signature) return;
-    upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId ?? null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: c.chat.reduce((sum,m) => sum + String(m?.mes || '').length, 0) }, force);
+    if (force || this.shelfWords?.chat !== c.chat || this.shelfWords.length !== c.chat.length || this.shelfWords.revision !== r.tocRevision) {
+      this.shelfWords = { chat: c.chat, length: c.chat.length, revision: r.tocRevision, count: c.chat.reduce((sum,m) => sum + String(m?.mes || '').length, 0) };
+    }
+    upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId ?? null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: this.shelfWords.count }, force);
     this.shelfSignature = signature;
   }
   syncLibrary(enabled) {
@@ -302,7 +305,16 @@ export class ReaderEditorial {
     const started = perfStart();
     const signal = dialog === this.home ? dialog.signal : this.signal;
     this.openingBook = true;
-    let target = book.bookKey;
+    let target = book.bookKey, displayed = false;
+    const display = () => {
+      if (displayed || signal.aborted || this.signal.aborted || r.chatKey !== target || r.getChatKey() !== target) return;
+      displayed = true;
+      this.pendingDisplay = null;
+      if (!dialog.signal.aborted) dialog.close();
+      if (started) requestAnimationFrame(() => {
+        if (!this.signal.aborted && r.chatKey === target) perfEnd('shelf.displayFrame', started);
+      });
+    };
     try {
       const c = r.host.context();
       if (target !== startKey || target !== r.getChatKey(c)) {
@@ -347,22 +359,27 @@ export class ReaderEditorial {
         if (startKey) r.capturePosition();
         r.pendingPosition = null;
         r.flush();
+        // 原生已打印目标正文时即可显示，不等后续插件监听器和角色保存完成。
+        if (!resume) {
+          r.firstLayoutPending = true;
+          this.pendingDisplay = () => { if (owns(r.host.context())) display(); };
+        }
         const switchAt = perfStart();
         try {
           if (select) {
             const at = perfStart();
             try {
               if (await select() === false) throw new Error('酒馆暂时无法切换，请稍后重试。');
-              if (!await this.waitForChat(owns, signal)) return;
+              if (displayed || !await this.waitForChat(owns, signal)) return;
             } finally { perfEnd('shelf.select', at); }
           }
-          if (signal.aborted || this.signal.aborted) return;
+          if (displayed || signal.aborted || this.signal.aborted) return;
           if (!owns(r.host.context()) || (select && busy())) throw new Error('聊天状态已改变，请稍后重试。');
           if (r.getChatKey() !== target) {
             const at = perfStart();
             try { await open(); } finally { perfEnd('shelf.openFile', at); }
           }
-          if (!await this.waitForChat(ctx => owns(ctx) && r.chatKey === target, signal)) return;
+          if (!displayed && !await this.waitForChat(ctx => owns(ctx) && r.chatKey === target, signal)) return;
         } finally { perfEnd('shelf.switch', switchAt); }
       } else if (!resume) {
         // 同一聊天不会触发酒馆的 printMessages，直接复用它的滚动设置。
@@ -377,22 +394,29 @@ export class ReaderEditorial {
       if (resume) await r.chatDataLoading;
       if (this.signal.aborted || signal.aborted) return;
       if (r.chatKey !== target || r.getChatKey() !== target) throw new Error('当前聊天与书架记录不一致，已停止跳转。');
-      if (!dialog.signal.aborted) dialog.close();
-      if (started) requestAnimationFrame(() => {
-        if (!this.signal.aborted && r.chatKey === target) perfEnd('shelf.displayFrame', started);
-      });
-      if (!resume) return;
+      display();
+      if (!resume) {
+        if (r.firstLayoutPending) r.queueLayout(true);
+        return;
+      }
       const progress = r.state.records[target] ?? r.state.records[book.bookKey];
       const id = progress?.id ?? book.currentId;
       if (id == null) return;
       cancelAnimationFrame(r.restoreFrame);
       await r.jump(id, progress?.ratio ?? book.ratio ?? 0);
     } catch (error) {
-      if (this.signal.aborted || signal.aborted) return;
+      if (this.signal.aborted || (!displayed && signal.aborted)) return;
       if (!dialog.signal.aborted && dialog.report) dialog.report(error.message);
       else r.notice(error.message || '书架续读失败');
     }
-    finally { this.openingBook = false; if (this.library && !r.getChatKey() && !this.home) this.syncLibraryPage(); }
+    finally {
+      this.openingBook = false;
+      if (this.pendingDisplay) {
+        this.pendingDisplay = null;
+        if (r.active && !this.signal.aborted) r.queueLayout(true);
+      }
+      if (this.library && !r.getChatKey() && !this.home) this.syncLibraryPage();
+    }
   }
   openShelf(tab = '书架') {
     if (!this.library) return this.openSavedShelf();
