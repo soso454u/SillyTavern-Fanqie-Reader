@@ -1787,19 +1787,6 @@ html[data-fq-active] body[data-fq-fusion][data-fq-mode="light"]:not([data-fq-cha
 }
 body[data-fq-active][data-fq-fusion][data-fq-chapter="hide"] #chat .mesIDDisplay { display: none !important; }
 
-/* 融合顶栏：只替换自身实心图标为细线书本，沿用宿主 icon 尺寸和 currentColor。
-   不改其它顶部图标，也不替换第三方主题的按钮背景、边框及布局。 */
-body[data-fq-fusion] #fq-reader-drawer .drawer-icon::before {
-  content: "";
-  display: inline-block;
-  width: .95em;
-  height: .95em;
-  vertical-align: -.04em;
-  background-color: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C9.3 4.2 6 3.7 2.5 4.5v14.7c3.5-.8 6.8-.3 9.5 2 2.7-2.3 6-2.8 9.5-2V4.5c-3.5-.8-6.8-.3-9.5 2Z M12 6.5v14.7 M5.5 8.5c1.2-.1 2.4.2 3.5.8 M5.5 12.1c1.2-.1 2.4.2 3.5.8 M15 9.3c1.1-.6 2.3-.9 3.5-.8 M15 12.9c1.1-.6 2.3-.9 3.5-.8'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C9.3 4.2 6 3.7 2.5 4.5v14.7c3.5-.8 6.8-.3 9.5 2 2.7-2.3 6-2.8 9.5-2V4.5c-3.5-.8-6.8-.3-9.5 2Z M12 6.5v14.7 M5.5 8.5c1.2-.1 2.4.2 3.5.8 M5.5 12.1c1.2-.1 2.4.2 3.5.8 M15 9.3c1.1-.6 2.3-.9 3.5-.8 M15 12.9c1.1-.6 2.3-.9 3.5-.8'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-
 /* ==================== v2.0 新增样式 ==================== */
 
 /* 多色荧光笔与批注角标 */
