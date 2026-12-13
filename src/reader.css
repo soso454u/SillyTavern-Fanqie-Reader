@@ -10,9 +10,13 @@ body[data-fq-enabled] {
   color: var(--fq-canvas-ink);
 }
 body[data-fq-enabled] :is(.drawer-content, .popup:not(.transparent_dialogue_popup), #options, #extensionsMenu, #form_sheld, #top-settings-holder) { --fq-ink: var(--fq-ui-ink); --fq-accent: var(--fq-ui-accent); }
-body[data-fq-enabled] #fq-reader-drawer .drawer-icon { border: 0; margin: 0; box-shadow: none; }
-body[data-fq-enabled] #fq-reader-drawer .drawer-icon:focus:not(:focus-visible) { outline: none; }
-body[data-fq-enabled] #fq-reader-drawer .drawer-icon:focus-visible { outline: 1px solid var(--fq-accent); outline-offset: 2px; }
+/* 顶栏入口是原生按钮，保留酒馆外观和融合模式也需要去掉浏览器按钮框。 */
+#fq-reader-drawer > .drawer-toggle > button.drawer-icon {
+  appearance: none; -webkit-appearance: none; margin: 0; padding: 0;
+  border: 0 !important; background-color: transparent !important; box-shadow: none !important;
+}
+#fq-reader-drawer > .drawer-toggle > button.drawer-icon:focus:not(:focus-visible) { outline: none; }
+#fq-reader-drawer > .drawer-toggle > button.drawer-icon:focus-visible { outline: 1px solid var(--fq-accent, currentColor); outline-offset: 2px; }
 body[data-fq-enabled] #chat {
   position: relative;
   bottom: auto;
