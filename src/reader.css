@@ -53,12 +53,12 @@ body[data-fq-enabled] #chat .mes_text > blockquote:not([class], [id], [style], [
 body[data-fq-enabled] #chat .edit_textarea { font-family: var(--fq-reading-font); }
 body[data-fq-enabled] #chat > .mes { max-width: var(--fq-text-width, 100%); width: 100%; margin-inline: auto; }
 
-body[data-fq-reading] .fq-background { pointer-events: none !important; user-select: none; overflow: hidden; contain: strict; transform: translateZ(0); backface-visibility: hidden; }
-body[data-fq-reading] .fq-background::before, body[data-fq-reading] .fq-background::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
-body[data-fq-reading] .fq-background::before { background-image: var(--fq-bg-image, none); background-position: center var(--fq-bg-y, 50%); background-size: var(--fq-bg-size, cover); background-repeat: var(--fq-bg-repeat, no-repeat); opacity: var(--fq-bg-opacity, .18); }
-body[data-fq-reading] .fq-background::after { background: var(--fq-paper-surface, var(--fq-paper)); opacity: var(--fq-mask, .55); }
-body[data-fq-reading] #fq-reading-background { position: absolute; left: var(--fq-bg-left, 0px); top: var(--fq-bg-top, 0px); width: var(--fq-bg-width, 100%); height: var(--fq-bg-height, 100%); z-index: 0; background: var(--fq-paper-surface, var(--fq-paper)); }
-body[data-fq-reading] #fq-global-background { position: fixed; inset: 0; z-index: 0; background: var(--fq-paper-surface, var(--fq-paper)); }
+body[data-fq-active] .fq-background { pointer-events: none !important; user-select: none; overflow: hidden; contain: strict; transform: translateZ(0); backface-visibility: hidden; }
+body[data-fq-active] .fq-background::before, body[data-fq-active] .fq-background::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+body[data-fq-active] .fq-background::before { background-image: var(--fq-bg-image, none); background-position: center var(--fq-bg-y, 50%); background-size: var(--fq-bg-size, cover); background-repeat: var(--fq-bg-repeat, no-repeat); opacity: var(--fq-bg-opacity, .18); }
+body[data-fq-active] .fq-background::after { background: var(--fq-paper-surface, var(--fq-paper)); opacity: var(--fq-mask, .55); }
+body[data-fq-active] #fq-reading-background { position: absolute; left: var(--fq-bg-left, 0px); top: var(--fq-bg-top, 0px); width: var(--fq-bg-width, 100%); height: var(--fq-bg-height, 100%); z-index: 0; background: var(--fq-paper-surface, var(--fq-paper)); }
+body[data-fq-active] #fq-global-background { position: fixed; inset: 0; z-index: 0; background: var(--fq-paper-surface, var(--fq-paper)); }
 body[data-fq-enabled][data-fq-bg-scope="global"] #sheld,
 body[data-fq-enabled][data-fq-background="native"] #sheld { background: transparent; }
 body[data-fq-enabled][data-fq-background="native"] #chat { background: color-mix(in srgb, var(--fq-paper) calc(var(--fq-mask) * 100%), transparent) !important; }
@@ -388,8 +388,8 @@ body[data-fq-enabled][data-fq-mode="immersive"] #send_form #qr--bar { max-height
 body[data-fq-enabled][data-fq-mode="immersive"] #send_form:focus-within #qr--bar { max-height: var(--fq-qr-open-height, 112px); margin-bottom: 4px; }
 body[data-fq-enabled][data-fq-mode="immersive"] #send_form #nonQRFormItems { grid-template-columns: auto minmax(0, 1fr) auto !important; grid-template-rows: auto; }
 body[data-fq-reading] #fq-composer-head select { padding-block: 2px; }
-body[data-fq-reading] #fq-reading-background::after { opacity: calc(var(--fq-mask, .55) * var(--fq-paper-opacity, 1)); }
-body[data-fq-reading][data-fq-background="none"] .fq-background::after { display: none; }
+body[data-fq-active] #fq-reading-background::after { opacity: calc(var(--fq-mask, .55) * var(--fq-paper-opacity, 1)); }
+body[data-fq-active][data-fq-background="none"] .fq-background::after { display: none; }
 body[data-fq-active] #fq-reader-panel [data-action="custom-colors"] { display: block; margin-top: 7px; color: var(--fq-ui-accent); font-size: 11px; }
 body[data-fq-active] #fq-reader-panel [data-group="自己的配色"] .fq-color-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-block: 8px; }
 body[data-fq-active] #fq-reader-panel [data-group="自己的配色"] .fq-color-grid .fq-field { flex-direction: column; align-items: center; gap: 5px; padding: 10px 4px 8px; }
@@ -1495,12 +1495,11 @@ html[data-fq-enabled] body[data-fq-enabled] #send_textarea::placeholder {
   text-shadow: none !important;
 }
 
-/* 原生外观模式：仅提供插件自己的面板与用户选择的普通正文排版，不改宿主颜色、背景或消息布局。 */
+/* 原生布局保留宿主配色和消息布局，背景由用户选择。 */
 :root[data-fq-active]:not([data-fq-enabled]) {
   --fq-font: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --fq-radius: 10px;
 }
-body[data-fq-active]:not([data-fq-reading]) :is(#fq-reading-background, #fq-global-background) { display: none !important; }
 html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion]) #chat .mes_text > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote):not([class], [id], [style], [role], [onclick]):not(:has(iframe, table, pre, div, style, img, video, audio, canvas, form, details, button:not(.fq-para-bubble), input, select, textarea, svg, [role="button"], [role="tab"], [role="dialog"], [onclick], [data-action])) {
   font-family: var(--fq-reading-font) !important;
   font-size: var(--fq-reading-size) !important;
@@ -1762,17 +1761,17 @@ html[data-fq-active] body[data-fq-fusion][data-fq-mode="immersive"] #form_sheld 
 }
 html[data-fq-active] body[data-fq-fusion][data-fq-mode="immersive"]:is([data-fq-composing], [data-fq-input-pinned]) #form_sheld,
 html[data-fq-active] body[data-fq-fusion][data-fq-mode="immersive"] #form_sheld:is(.isExecutingCommandsFromChatInput, .script_paused) { display: block !important; }
-/* 原生背景为融合默认。主动选择其他背景时才替换对应画布，不清除主题的卡片装饰。 */
-body[data-fq-fusion]:not([data-fq-background="native"])[data-fq-bg-scope="global"] :is(#bg1, #bg_custom) { visibility: hidden !important; }
-html[data-fq-active] body[data-fq-fusion]:not([data-fq-background="native"]) :is(#sheld, #chat) {
+/* 仅自选背景时让出画布，保留主题卡片的装饰。 */
+body:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-background]:not([data-fq-background="native"])[data-fq-bg-scope="global"] :is(#bg1, #bg_custom) { visibility: hidden !important; }
+html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-background]:not([data-fq-background="native"]) :is(#sheld, #chat) {
   background: transparent !important;
 }
-html[data-fq-active] body[data-fq-fusion]:not([data-fq-background="native"]) #chat {
+html[data-fq-active] body:is([data-fq-mode="native"], [data-fq-fusion])[data-fq-background]:not([data-fq-background="native"]) #chat {
   position: relative !important;
   z-index: 1;
 }
 html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"] #chat { flex: 1 1 0%; }
-body[data-fq-reading] .fq-background[hidden] { display: none !important; }
+body[data-fq-active] .fq-background[hidden] { display: none !important; }
 /* 融合轻阅读以原生楼层号作章首：不覆盖主题卡片的装饰伪元素。 */
 html[data-fq-active] body[data-fq-fusion][data-fq-mode="light"]:not([data-fq-chapter="hide"]) #chat > .mes > .mesAvatarWrapper {
   display: contents !important;

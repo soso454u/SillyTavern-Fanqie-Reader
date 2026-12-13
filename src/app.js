@@ -655,6 +655,8 @@ export class Reader {
   }
   apply(changed, layoutChanged = true) {
     const anchor = layoutChanged && document.body.hasAttribute('data-fq-mode') ? this.layoutAnchor() : null;
+    // 旧配置可能在原生布局下仍记着 full 或 library。切换阅读布局时继续保留酒馆外观。
+    if (this.state.mode === 'native') this.state.appearancePolicy = 'fusion';
     if (this.syncLibraryMode() && changed) changed = 'mode';
     const s = this.state, reading = s.mode !== 'native', appearance = reading && s.appearancePolicy !== 'fusion';
     if (typographySliders.has(changed)) {
@@ -721,14 +723,6 @@ export class Reader {
   }
   async applyBackground() {
     const s = this.state, background = effectiveBackground(s);
-    if (s.mode === 'native') {
-      this.readingBg.hidden = this.globalBg.hidden = true;
-      // 取消尚未完成的背景解码；重新进入书籍模式时按保存配置加载。
-      this.bgToken++; this.bgSignature = null; this.bgImage = 'none';
-      if (this.bgURL) { URL.revokeObjectURL(this.bgURL); this.bgURL = null; }
-      for (const node of [this.readingBg, this.globalBg]) this.setLayerStyle(node, '--fq-bg-image', 'none');
-      return;
-    }
     this.attribute(document.body, 'data-fq-background', background);
     this.attribute(document.body, 'data-fq-bg-scope', s.bgScope);
     this.readingBg.hidden = s.bgScope !== 'reading' || background === 'native';
@@ -1663,7 +1657,7 @@ export class Reader {
   // 预览与撤销跨模式时需还原两套背景，用户保存的方案仍只记录当前生效的一套。
   presetBaseline() {
     const { background, customImage, fusionBackground, fusionCustomImage } = this.state;
-    return { ...presetSnapshot(this.state), background, customImage, fusionBackground, fusionCustomImage };
+    return { ...presetSnapshot(this.state), appearancePolicy: this.state.appearancePolicy, background, customImage, fusionBackground, fusionCustomImage };
   }
   applyPresetSettings(baseline, settings = {}) {
     const s = { ...this.state, ...baseline }, previousMode = s.mode;

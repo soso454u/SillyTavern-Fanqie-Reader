@@ -96,9 +96,9 @@ const ranges = {
   eyeCareWarmth: [0, 0.4], eyeCareDim: [0, 0.45], autoScrollSpeed: [1, 10],
 };
 const choices = { commentApiMode: ['st-quiet', 'main-hook', 'openai'], commentVibe: Object.keys(COMMENT_VIBES), tapZoneMode: ['edge', 'onehand-right', 'onehand-left', 'swipe-only'], appearancePolicy: ['full', 'fusion', 'library'], libraryReturnMode: ['standard', 'illustrated', 'light'], immersiveInput: ['toggle', 'pinned'], ambientEffect: ['off', 'rain', 'storm', 'snow', 'meteor', 'petal', 'bamboo', 'heart'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
-// 融合与独立外观分别保存背景选择。
+// 保留酒馆外观沿用旧融合模式的背景键，和全覆盖、书架分开保存。
 export function backgroundKey(state) {
-  return state.appearancePolicy === 'fusion' && state.mode !== 'native' ? 'fusionBackground' : 'background';
+  return state.appearancePolicy === 'fusion' || state.mode === 'native' ? 'fusionBackground' : 'background';
 }
 export function effectiveBackground(state) { return state[backgroundKey(state)]; }
 export function imageKey(state) { return backgroundKey(state) === 'fusionBackground' ? 'fusionCustomImage' : 'customImage'; }
@@ -196,7 +196,7 @@ export function normalize(input = {}, includeLibrary = true) {
     if (Array.isArray(input.themes)) value.themes = input.themes.slice(0, 20).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0, 40), settings: normalize(t.settings, false) }));
     if (Array.isArray(input.presets)) {
       const presets = new Map();
-      for (const p of input.presets) if (typeof p?.id === 'string' && /^[\w-]{1,40}$/.test(p.id) && typeof p.name === 'string' && p.name.trim() && !presets.has(p.id) && presets.size < 12) presets.set(p.id, { id: p.id, name: p.name.trim().slice(0, 40), settings: presetSnapshot(normalize(p.settings, false)) });
+      for (const p of input.presets) if (typeof p?.id === 'string' && /^[\w-]{1,40}$/.test(p.id) && typeof p.name === 'string' && p.name.trim() && !presets.has(p.id) && presets.size < 12) presets.set(p.id, { id: p.id, name: p.name.trim().slice(0, 40), settings: presetFields(normalize(p.settings, false)) });
       value.presets = [...presets.values()];
     }
     if (input.records && typeof input.records === 'object') {
@@ -277,11 +277,14 @@ export function themeSnapshot(state) {
   delete copy.records; delete copy.themes; delete copy.annotations; delete copy.enabled; delete copy.toolbar; delete copy.presets;
   return copy;
 }
-// 背景与图片按当前接管方式取实际生效值，应用时再写回对应字段。
-export function presetSnapshot(state) {
+// 已保存的方案只有一套背景，重新加载时直接读取，避免从默认配置再次选取。
+function presetFields(state) {
   const copy = {};
-  for (const key of PRESET_KEYS) copy[key] = structuredClone(key === 'background' ? effectiveBackground(state) : key === 'customImage' ? effectiveImage(state) : state[key]);
+  for (const key of PRESET_KEYS) copy[key] = structuredClone(state[key]);
   return copy;
+}
+export function presetSnapshot(state) {
+  return { ...presetFields(state), background: effectiveBackground(state), customImage: effectiveImage(state) };
 }
 export function mergePreset(state, settings = {}) {
   const next = { ...state };

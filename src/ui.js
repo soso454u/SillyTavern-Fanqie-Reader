@@ -37,7 +37,7 @@ const schema = {
     ['ambientEffect', '全屏氛围动效', options('off:关闭|rain:小雨|storm:暴雨|snow:小雪|meteor:流星|petal:花瓣|bamboo:竹叶|heart:小心心')],
   ],
   reading: [
-    ['mode', '阅读模式', options('native:保留酒馆外观|standard:标准模式|illustrated:插画阅读|light:轻阅读模式|immersive:沉浸模式')],
+    ['mode', '阅读模式', options('native:原生布局|standard:标准模式|illustrated:插画阅读|light:轻阅读模式|immersive:沉浸模式')],
     ['method', '阅读方式', options('scroll:上下滑动|pages:左右翻页')],
     ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
     ['twoPage', '宽屏双页摊开', 'check'], ['pageSound', '翻页轻音效', 'check'],
@@ -133,7 +133,7 @@ function formatSetting(key, value, unit = '', full = false) {
 }
 const fontNames = Object.fromEntries(schema.typography.find(field => field[0] === 'font')[2]);
 const toolbarLabels = Object.fromEntries(TOOLBAR_ITEMS);
-const modeNotes = { native: '字体 · 排版 · 分享', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
+const modeNotes = { native: '保留聊天布局', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
 const readerStyleNotes = { fanqie: '暖纸 · 连续书页', jjwxc: '晋江绿 · 清爽章节' };
 const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'modelIcon', 'prompt'];
 export function buildPanel(signal, onAction, onSetting) {
@@ -234,7 +234,7 @@ export function buildPanel(signal, onAction, onSetting) {
     if (key === 'custom') frame.append(element('img', { id: 'fq-custom-thumb', alt: '', hidden: '' }));
     gallery.append(element('button', { type: 'button', 'data-background': key, 'aria-pressed': 'false' }, [frame, element('span', { class: 'fq-bg-name', text: key === 'native' ? '原生背景' : title })]));
   }
-  panes.reading.querySelector('[data-group="画面与纸色"]').before(group('书页背景', [note('全覆盖与融合模式分别记忆背景；保留酒馆外观时使用酒馆背景。'), gallery, goto('personal', '我的图库', '我的图库 ›')]));
+  panes.reading.querySelector('[data-group="画面与纸色"]').before(group('书页背景', [note('保留酒馆外观时默认跟随酒馆背景，也可自行更换。全覆盖和书架共用另一套背景。'), gallery, goto('personal', '我的图库', '我的图库 ›')]));
   panes.personal.querySelector('[data-group="我的主题"]').before(group('我的图库', [
     element('div', { id: 'fq-image-grid', class: 'fq-image-grid', role: 'group', 'aria-label': '已上传背景' }, [element('p', { class: 'fq-note', text: '正在读取图库…' })]),
     element('select', { id: 'fq-image-library', 'data-setting': 'customImage', 'aria-label': '选择之前上传的背景' }), note('支持 JPG、PNG、WebP。上传会保留旧图，可随时切换。'),

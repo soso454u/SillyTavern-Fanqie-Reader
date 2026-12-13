@@ -29,6 +29,17 @@ test('阅读方案仅保存外观键，过滤无效名称并限制数量', () =>
   assert.equal(Object.hasOwn(state.presets[0].settings, 'toolbar'), false);
 });
 
+test('原生布局与旧融合模式共用背景，方案重新加载保留图片且不覆盖全覆盖背景', () => {
+  const state = normalize({ mode: 'native', appearancePolicy: 'full', background: 'paper', fusionBackground: 'custom', fusionCustomImage: 'img-b' });
+  const saved = presetSnapshot(state);
+  assert.equal(saved.background, 'custom');
+  const [preset] = normalize({ presets: [{ id: 'native', name: '原生', settings: saved }] }).presets;
+  assert.equal(preset.settings.customImage, 'img-b');
+  const next = mergePreset({ ...state, mode: 'standard', fusionBackground: 'native' }, preset.settings);
+  assert.equal(next.fusionBackground, 'custom');
+  assert.equal(next.background, 'paper');
+});
+
 test('方案快照取当前背景策略，应用方案写回对应字段且不修改原状态', () => {
   const state = normalize({ appearancePolicy: 'fusion', mode: 'immersive', fusionBackground: 'paper', fusionCustomImage: 'img-b', background: 'none', customImage: 'img-a', size: 18 });
   const snapshot = presetSnapshot(state);
