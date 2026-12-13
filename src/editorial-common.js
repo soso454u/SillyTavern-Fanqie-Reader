@@ -5,7 +5,7 @@
 
 import { element, fitReaderOverlay, bindReaderModal } from './ui.js';
 
-export const EDITORIAL_KEYS = { shelf: 'fq_v23_bookshelf_v1', lore: 'fq_v23_custom_lore_v1', replacer: 'fq_v23_text_replacer_v1', epigraphs: 'fq_v23_volume_epigraphs_v1' };
+export const EDITORIAL_KEYS = { shelf: 'fq_v23_bookshelf_v1', shelfTags: 'fq_shelf_tags_v1', lore: 'fq_v23_custom_lore_v1', replacer: 'fq_v23_text_replacer_v1', epigraphs: 'fq_v23_volume_epigraphs_v1' };
 export function readEditorialStore(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? structuredClone(fallback); }
   catch { return structuredClone(fallback); }

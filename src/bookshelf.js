@@ -146,6 +146,49 @@ function nativeTools(images = {}) {
     return [{ drawer, label: label || drawer.id || '酒馆工具', icon: glyph ? `fa-solid ${glyph}` : 'fa-solid fa-toolbox', image: images[key] || '' }];
   });
 }
+// 按头像文件名关联本机标签，角色排序变化不影响归属。
+function readShelfTags() {
+  const data = readEditorialStore(EDITORIAL_KEYS.shelfTags, {});
+  return new Map(Object.entries(data).filter(([, tags]) => Array.isArray(tags))
+    .map(([avatar, tags]) => [avatar, [...new Set(tags.filter(tag => typeof tag === 'string' && tag.trim()))]]));
+}
+function editShelfTags(signal, avatars, onSaved) {
+  const tags = readShelfTags();
+  const editor = openEditorialDialog({ id: 'fq-shelf-tag-editor', title: `整理 ${avatars.length} 位角色的标签`, signal });
+  const input = element('input', { type: 'text', placeholder: '古风，日常，待阅读', autocomplete: 'off' });
+  const choices = element('div', { class: 'fq-tag-choices' });
+  const changes = new Map();
+  for (const name of new Set([...tags.values()].flat())) {
+    const count = avatars.filter(key => tags.get(key)?.includes(name)).length;
+    const initial = count === avatars.length ? 'true' : count ? 'mixed' : 'false';
+    const chip = editorialButton(name, () => {
+      const current = chip.getAttribute('aria-pressed');
+      const next = current === 'true' ? 'false' : current === 'false' && initial === 'mixed' ? 'mixed' : 'true';
+      chip.setAttribute('aria-pressed', next);
+      if (next === initial) changes.delete(name); else changes.set(name, next === 'true');
+    });
+    chip.setAttribute('aria-pressed', initial);
+    choices.append(chip);
+  }
+  const error = element('div', { role: 'alert' });
+  const save = editorialButton('保存标签', () => {
+    const added = input.value.split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+    if (added.some(name => name.length > 24)) { error.textContent = '每个标签最多 24 个字符。'; return; }
+    const next = new Map(tags);
+    for (const avatar of avatars) {
+      const values = new Set(tags.get(avatar));
+      for (const [name, include] of changes) { if (include) values.add(name); else values.delete(name); }
+      for (const name of added) values.add(name);
+      if (values.size) next.set(avatar, [...values]); else next.delete(avatar);
+    }
+    try { saveEditorialStore(EDITORIAL_KEYS.shelfTags, Object.fromEntries(next)); }
+    catch (e) { error.textContent = e.message; return; }
+    editor.close(); onSaved(next);
+  });
+  save.classList.add('fq-primary');
+  if (choices.childElementCount) editor.body.append(choices, element('small', { text: '✓ 全部已添加　− 部分已添加　取消选中可移除' }));
+  editor.body.append(editorialField('新标签（多个用逗号分隔）', input), error, save);
+}
 export function openLibraryHome(editorial, initialTab = '书架') {
   const r = editorial.reader;
   const homepage = editorial.isLibraryHomepage();
@@ -167,10 +210,21 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   const crumb = element('div', { class: 'fq-lib-crumb', hidden: '' });
   const status = element('div', { class: 'fq-library-status', role: 'status' });
   const grid = element('div', { class: 'fq-library-grid' });
+  const tagFilters = element('div', { class: 'fq-tag-choices', role: 'group', 'aria-label': '角色标签筛选' });
+  const organize = button('整理', () => { organizing = !organizing; picked.clear(); updateSelection(); });
+  const pickAll = button('全选', () => {
+    if (picked.size === matches.length) picked.clear();
+    else for (const item of matches) picked.add(item.character.avatar);
+    updateSelection();
+  });
+  const editTags = button('设置标签', () => editShelfTags(dialog.signal, [...picked], next => {
+    tags = next; organizing = false; picked.clear(); renderTagFilters(); render();
+  }));
+  const tagTools = element('div', { class: 'fq-tag-tools' }, [status, pickAll, editTags, organize]);
   const more = editorialButton('加载更多', () => appendBatch());
   more.classList.add('fq-library-more');
   more.hidden = true;
-  const shelfView = element('div', { class: 'fq-lib-shelf' }, [element('label', { class: 'fq-lib-search' }, [search]), hero, views, crumb, status, grid, more]);
+  const shelfView = element('div', { class: 'fq-lib-shelf' }, [element('label', { class: 'fq-lib-search' }, [search]), hero, views, crumb, tagFilters, tagTools, grid, more]);
   const mineStatus = element('div', { class: 'fq-library-status', role: 'status' });
   const mineView = element('div', { class: 'fq-lib-mine', hidden: '' });
   dialog.body.append(shelfView, mineView);
@@ -192,19 +246,21 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     }
     return [...rows.values()].sort((a, b) => b.lastReadAt - a.lastReadAt);
   };
-  const openBook = (book, node) => async () => {
+  const openBook = async (book, node) => {
     node.disabled = true;
     try { await editorial.openBook(book, dialog); } finally { node.disabled = false; }
   };
   const progressText = book => [book.currentId != null ? `读至第 ${book.currentId} 层` : '', book.totalChapters ? `共 ${book.totalChapters} 层` : ''].filter(Boolean).join(' / ');
   const renderHero = () => {
-    const latest = !selected && view === '角色' && !search.value.trim() ? history()[0] : null;
-    hero.replaceChildren();
+    if (selected || view !== '角色' || search.value.trim()) { hero.hidden = true; return; }
+    hero.hidden = false;
+    if (hero.childElementCount) return;
+    const latest = history()[0];
     if (!latest) return;
     const { name, when } = chatLabel(latest.chatFile || latest.title);
     const who = latest.characterName || name || when;
     const percent = latest.totalChapters ? shelfPercent(latest) : null;
-    const open = button('', () => openBook(latest, open)());
+    const open = button('', () => openBook(latest, open));
     open.className = 'fq-lib-hero';
     open.setAttribute('aria-label', `继续阅读：${who}`);
     open.append(bookCover(latest.customCoverUrl || latest.coverUrl, who), element('span', { class: 'fq-lib-hero-text' }, [
@@ -216,27 +272,79 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     hero.append(open);
   };
   let matches = [], saved, cursor = 0;
+  let tags = readShelfTags(), organizing = false, untagged = false;
+  const picked = new Set(), filters = new Set();
+  function renderTagFilters() {
+    const names = new Set([...tags.values()].flat());
+    for (const name of filters) if (!names.has(name)) filters.delete(name);
+    tagFilters.replaceChildren();
+    if (!names.size) { untagged = false; return; }
+    const filter = (label, pressed, action) => {
+      const chip = button(label, () => {
+        action(); picked.clear(); renderTagFilters(); render();
+      });
+      chip.setAttribute('aria-pressed', String(pressed));
+      tagFilters.append(chip);
+    };
+    filter('全部', !filters.size && !untagged, () => { filters.clear(); untagged = false; });
+    filter('无标签', untagged, () => { filters.clear(); untagged = !untagged; });
+    for (const name of names) filter('#' + name, filters.has(name), () => {
+      untagged = false;
+      if (filters.has(name)) filters.delete(name); else filters.add(name);
+    });
+  }
+  function updateSelection(syncGrid = true) {
+    organize.hidden = !!selected || view !== '角色';
+    organize.textContent = organizing ? '完成' : '整理';
+    pickAll.hidden = editTags.hidden = !organizing;
+    pickAll.textContent = picked.size && picked.size === matches.length ? '取消全选' : '全选';
+    editTags.disabled = !picked.size;
+    editTags.textContent = picked.size ? `设置标签 (${picked.size})` : '设置标签';
+    tagTools.classList.toggle('fq-organizing', organizing);
+    if (!syncGrid) return;
+    for (const node of grid.querySelectorAll('[data-avatar-key]')) {
+      if (organizing) node.setAttribute('aria-pressed', String(picked.has(node.dataset.avatarKey)));
+      else node.removeAttribute('aria-pressed');
+    }
+  }
+  function selectCharacter(item, node) {
+    if (!organizing) return loadView('角色', item.character);
+    const key = item.character.avatar;
+    if (picked.has(key)) picked.delete(key); else picked.add(key);
+    node.setAttribute('aria-pressed', String(picked.has(key)));
+    updateSelection(false);
+  }
   const render = () => {
     const term = search.value.trim().toLowerCase();
+    const byTag = !selected && view === '角色' && (untagged || filters.size);
     matches = !term && !favoritesOnly ? items : items.filter(x => (!x.character || !favoritesOnly || String(x.character.fav ?? x.character.data?.extensions?.fav) === 'true') && `${x.title} ${x.characterName || ''}`.toLowerCase().includes(term));
+    if (byTag) matches = matches.filter(item => {
+      const labels = tags.get(item.character.avatar) || [];
+      if (untagged) return !labels.length;
+      for (const name of filters) if (!labels.includes(name)) return false;
+      return true;
+    });
     grid.replaceChildren();
     renderHero();
     dialog.report(matches.length ? `${matches.length} ${matches[0].character ? '位角色' : '本'}` :
-      term || (favoritesOnly && !selected && view === '角色') ? '没有匹配项' : selected ? '未读到聊天记录，可在酒馆打开角色后重试。' :
+      term || byTag || (favoritesOnly && !selected && view === '角色') ? '没有匹配项' : selected ? '未读到聊天记录，可在酒馆打开角色后重试。' :
       view === '收藏' ? '还没有收藏。进入角色，点聊天下方的 ☆ 即可收藏。' : view === '最近' ? '暂无本机阅读记录' : '暂无角色，请先在酒馆添加角色。');
     saved = matches[0]?.bookKey ? new Map(listShelfBooks().map(x => [x.bookKey, x])) : null;
     cursor = 0;
     appendBatch();
+    updateSelection(false);
   };
   function appendBatch() {
     const batch = document.createDocumentFragment();
     const end = Math.min(cursor + 24, matches.length);
     for (; cursor < end; cursor++) {
       const item = matches[cursor];
-      const open = button('', () => item.character ? loadView('角色', item.character) : openBook(item, open)());
+      const open = button('', () => item.character ? selectCharacter(item, open) : openBook(item, open));
       open.className = 'fq-library-open';
       open.title = item.title;
       if (item.character) {
+        open.dataset.avatarKey = item.character.avatar;
+        if (organizing) open.setAttribute('aria-pressed', String(picked.has(item.character.avatar)));
         open.append(bookCover(portrait(item.character.avatar), item.title), element('strong', { class: 'fq-book-title', text: item.title }));
         batch.append(element('article', {}, [open]));
         continue;
@@ -272,6 +380,9 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   async function loadView(next, char = null) {
     const token = ++revision;
     view = next; selected = char; items = [];
+    organizing = false; picked.clear();
+    tagFilters.hidden = !!char || view !== '角色';
+    updateSelection(false);
     for (const node of views.querySelectorAll('[data-view]')) node.setAttribute('aria-pressed', String(node.dataset.view === view));
     more.hidden = true; grid.replaceChildren(); hero.replaceChildren(); dialog.body.scrollTop = 0;
     search.value = '';
@@ -340,7 +451,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     );
   }
   async function resume() {
-    if (!homepage) return dialog.close();
+    if (!homepage) return editorial.openBook({ bookKey: r.chatKey }, dialog);
     const latest = history()[0];
     if (!latest) {
       showTab('书架');
@@ -363,7 +474,8 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     dialog.body.scrollTop = 0;
     if (name === '我的') renderMine();
   }
-  search.addEventListener('input', render);
+  renderTagFilters();
+  search.addEventListener('input', () => { picked.clear(); render(); });
   for (const name of SHELF_VIEWS) {
     const node = button(name, () => loadView(name));
     node.className = 'fq-lib-view';
@@ -371,7 +483,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     views.append(node);
   }
   favoriteFilter.addEventListener('click', () => {
-    favoritesOnly = !favoritesOnly;
+    picked.clear(); favoritesOnly = !favoritesOnly;
     favoriteFilter.setAttribute('aria-pressed', String(favoritesOnly));
     render();
   });

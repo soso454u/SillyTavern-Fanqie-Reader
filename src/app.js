@@ -285,10 +285,14 @@ export class Reader {
     this.messageTools = element('div', { id: 'fq-message-tools', hidden: '', 'aria-label': '消息与阅读操作', role: 'toolbar' });
     this.composerHead.lastElementChild.prepend(this.messageTools);
     document.getElementById('form_sheld')?.prepend(this.composerHead);
-    // 输入框常驻时，点进输入框即进入编辑状态，以便显示章节与消息工具。
-    document.getElementById('send_textarea')?.addEventListener('focus', () => {
+    // 书架切换聊天时酒馆会自动 click / focus，只有实际点按才展开工具；键入由 observeDraft 处理。
+    const openPinnedInput = event => {
+      if (this.state.appearancePolicy === 'library' ? event.type !== 'click' || !event.isTrusted : event.type !== 'focus') return;
       if (document.body.hasAttribute('data-fq-input-pinned') && !document.body.hasAttribute('data-fq-composing') && !this.isGenerating) this.compose(true, false);
-    }, { signal });
+    };
+    const sendInput = document.getElementById('send_textarea');
+    sendInput?.addEventListener('focus', openPinnedInput, { signal });
+    sendInput?.addEventListener('click', openPinnedInput, { signal });
     this.observeDraft(signal);
     const onReaderAction = e => {
       const action = e.target.closest('[data-reader-action]')?.dataset.readerAction;
@@ -357,7 +361,8 @@ export class Reader {
     installReadingInteractions(this, signal);
     const viewport = window.visualViewport;
     if (viewport) {
-      const isInputActive = () => document.body.matches('[data-fq-composing],[data-fq-editing]') || !!document.activeElement?.matches?.('input,textarea,[contenteditable="true"]');
+      const isInputActive = () => document.body.matches('[data-fq-composing],[data-fq-editing]') ||
+        (this.state.appearancePolicy !== 'library' || document.activeElement !== sendInput) && !!document.activeElement?.matches?.('input,textarea,[contenteditable="true"]');
       const applyViewport = () => {
         if (!this.active) return;
         const width = Math.round(viewport.width), height = Math.round(viewport.height);
@@ -420,7 +425,7 @@ export class Reader {
           this.pendingPosition = shared.anchor; this.pendingPositionKey = this.chatKey;
           if (this.capturePosition(shared.anchor)) this.persist();
         }
-        if (this.state.mode === 'immersive' && !this.pager.active()) this.updateControls(shared);
+        if (this.state.mode === 'immersive' && !this.pager.active()) this.updateControls(shared, true);
         this.markCurrent(shared?.anchor);
       }, 280);
     };
@@ -491,12 +496,14 @@ export class Reader {
     this.commentHook = new ReaderCommentHook(this, signal);
     this.onNative('APP_READY', () => this.enhancements?.editorial.home?.refreshCharacters());
     this.onNative('CHAT_CHANGED', () => {
-      this.enhancements?.reset();
-      this.layoutTextAnchor = null;
+      cancelAnimationFrame(this.restoreFrame);
+      if (this.state.appearancePolicy === 'library' && document.body.hasAttribute('data-fq-composing')) this.compose(false);
+      this.layoutTextAnchor = this.composerMessages = null;
       this.closeFloorMenu(); this.syncUserLabel();
       this.enhancements?.editorial.syncLibraryPage();
       this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.(); if (this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
+      this.enhancements?.reset();
       this.tocRevision = (this.tocRevision ?? 0) + 1; this.tocCache = null; this.searchIndex.clear(); this.moodCache.clear(); this.annotations.reset(); this.restorePosition(); this.chatDataLoading = this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
@@ -756,12 +763,12 @@ export class Reader {
       if (paged) { if (scroll) this.pager.onScroll(); else if (layout) this.pager.layout(); }
       const needAnchor = scroll && this.state.remember && now - (this.lastAnchorAt ?? -Infinity) >= 180;
       const needControls = layout || paged && scroll || scroll && this.state.mode === 'immersive' && now - (this.lastControlAt ?? -Infinity) >= 120;
-      const shared = needAnchor || needControls && this.state.mode === 'immersive' ? this.resolveReadingPosition(paged) : null;
+      const shared = needAnchor || needControls && this.state.mode === 'immersive' ? this.resolveReadingPosition(paged, needAnchor, needControls) : null;
       if (needAnchor && shared?.anchor) {
         this.lastAnchorAt = now; this.pendingPosition = shared.anchor; this.pendingPositionKey = this.chatKey;
       }
       if (needControls) {
-        this.lastControlAt = now; this.updateControls(shared);
+        this.lastControlAt = now; this.updateControls(shared, !layout);
       }
       if (background) for (const [name, value] of Object.entries(background)) this.setLayerStyle(this.readingBg, `--fq-bg-${name}`, `${value}px`);
       if (layout || this.state.attachment === 'scroll') this.updateBackgroundScroll();
@@ -836,9 +843,12 @@ export class Reader {
       clearTimeout(this.keyboardResetTimer);
       this.closeDirectory();
       this.showReaderTools(false);
-      const messages = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')];
+      const messages = this.getMessages();
       const current = String(currentChapter ?? messages.at(-1)?.getAttribute('mesid') ?? '');
-      this.messageSelect.replaceChildren(...messages.map(message => element('option', { value: message.getAttribute('mesid'), text: `第${message.getAttribute('mesid')}章` })));
+      if (this.composerMessages !== messages) {
+        this.messageSelect.replaceChildren(...messages.map(message => element('option', { value: message.getAttribute('mesid'), text: `第${message.getAttribute('mesid')}章` })));
+        this.composerMessages = messages;
+      }
       this.messageSelect.value = current;
       if (!this.messageSelect.value && messages.length) this.messageSelect.selectedIndex = messages.length - 1;
       this.refreshMessageActions();
@@ -967,7 +977,11 @@ export class Reader {
     this.enhancements?.schedule();
     if (!this.active) return;
     if (value && this.autoScroll.active && !this.autoScroll.paused) this.setAutoScrollPaused(true);
-    if (value && this.state.mode === 'immersive') this.followGeneration = document.body.hasAttribute('data-fq-composing') || (this.anchor(.5)?.id ?? -1) >= (this.host.context().chat?.length ?? 0) - 2;
+    if (value) {
+      const nativeScroll = this.state.appearancePolicy === 'library' && this.state.method === 'scroll';
+      this.followGeneration = !nativeScroll && this.state.mode === 'immersive' &&
+        (document.body.hasAttribute('data-fq-composing') || (this.anchor(.5)?.id ?? -1) >= (this.host.context().chat?.length ?? 0) - 2);
+    }
     this.isGenerating = value;
     if (value && this.state.mode !== 'standard') { this.compose(false); this.showReaderTools(false); }
     this.attribute(document.body, 'data-fq-generating', value ? '' : null);
@@ -988,7 +1002,7 @@ export class Reader {
       });
     }
   }
-  resolveReadingPosition(turning = this.pager?.active()) {
+  resolveReadingPosition(turning = this.pager?.active(), needTop = true, needMiddle = true) {
     if (turning) {
       const topEntry = this.pager.current(0);
       const anchor = topEntry ? {
@@ -997,11 +1011,11 @@ export class Reader {
       } : null;
       return { topEntry, midEntry: topEntry, anchor };
     }
-    const anchor = this.anchor(0);
-    const midAnchor = this.state.mode === 'immersive' ? this.anchor(.5) : null;
+    const midAnchor = needMiddle && this.state.mode === 'immersive' ? this.anchor(.5) : null;
+    const anchor = needTop || !midAnchor ? this.anchor(0) : null;
     return { topEntry: null, midEntry: null, anchor, midAnchor };
   }
-  updateControls(shared) {
+  updateControls(shared, scrolling = false) {
     if (!this.controls) return;
     const immersive = this.state.mode === 'immersive', pages = immersive && this.state.method === 'pages';
     if (!immersive) {
@@ -1011,6 +1025,9 @@ export class Reader {
     this.controlNodes ??= new Map([...this.controls.querySelectorAll('[data-reader-action]')].map(node => [node.dataset.readerAction, node]));
     const turning = pages && this.pager.active();
     const resolved = shared ?? (this.isGenerating || this.pager.editing ? null : this.resolveReadingPosition(turning));
+    // 上下滑动只更新进度，不重复读取角色、重算整套按钮。
+    const progressOnly = scrolling && !pages && !this.isGenerating && !this.pager.editing;
+    if (progressOnly && (resolved?.midAnchor ?? resolved?.anchor)?.id === this.visibleChapterId) return;
     let label;
     if (this.isGenerating) label = '生成中';
     else if (this.pager.editing) label = '编辑中';
@@ -1025,6 +1042,11 @@ export class Reader {
     const current = this.isGenerating || this.pager.editing
       ? (shared?.anchor ?? this.anchor(.5))?.id
       : turning ? resolved?.topEntry?.node.getAttribute('mesid') : (resolved?.midAnchor ?? resolved?.anchor)?.id;
+    const jjwxc = this.state.readerStyle === 'jjwxc';
+    setValue(this.footerPage, 'textContent', jjwxc && current != null ? `第 ${current} 章` : label); setValue(this.pageLabel, 'textContent', label);
+    setValue(this.pageLabel, 'title', turning ? '当前已加载内容的估算页码' : label);
+    if (current != null) this.visibleChapterId = current;
+    if (progressOnly) return;
     const prevDisabled = !turning || this.chat.scrollTop <= 2, nextDisabled = !turning || this.pager.end >= (this.pager.contentEnd ?? this.chat.scrollHeight) - 2;
     setValue(this.controls, 'hidden', false); setValue(this.readerTop, 'hidden', false);
     const library = this.state.appearancePolicy === 'library';
@@ -1043,14 +1065,10 @@ export class Reader {
     setValue(this.controlNodes.get('prev'), 'disabled', prevDisabled); setValue(this.controlNodes.get('next'), 'disabled', nextDisabled);
     const reveal = this.controlNodes.get('reveal'), revealLabel = document.body.hasAttribute('data-fq-revealed') ? '继续沉浸' : '唤出顶栏';
     setValue(reveal, 'textContent', revealLabel); setValue(reveal, 'ariaLabel', revealLabel); setValue(reveal, 'title', revealLabel);
-    const jjwxc = this.state.readerStyle === 'jjwxc';
     setValue(this.pagerBar, 'hidden', !!this.isGenerating); setValue(this.footerPage, 'hidden', !jjwxc);
-    setValue(this.footerPage, 'textContent', jjwxc && current != null ? `第 ${current} 章` : label); setValue(this.pageLabel, 'textContent', label);
-    setValue(this.pageLabel, 'title', turning ? '当前已加载内容的估算页码' : label);
     const penLabel = this.isGenerating ? '停止生成' : '打开输入面板';
     setValue(this.penButton, 'ariaLabel', penLabel); setValue(this.penButton, 'title', penLabel);
     if (this.penButton.classList.contains('fq-is-generating') !== !!this.isGenerating) this.penButton.classList.toggle('fq-is-generating', !!this.isGenerating);
-    if (current != null) this.visibleChapterId = current;
   }
   toggleReadingOptions(open = this.readingOptions.hidden) {
     if (this.readingOptions.hidden === !open) return;
@@ -1140,6 +1158,8 @@ export class Reader {
     this.writeRecord({ ...record, ...anchor }); this.saveDirty = true; return true;
   }
   restorePosition() {
+    // 书架打开聊天沿用酒馆滚动；「继续阅读」由书架单独定位一次。
+    if (this.state.appearancePolicy === 'library' && this.state.mode === 'immersive') return;
     if (!this.state.remember || !this.chatKey || !Object.hasOwn(this.state.records, this.chatKey)) return;
     const record = this.record();
     this.restoreFrame = requestAnimationFrame(() => {
@@ -1890,7 +1910,7 @@ export class Reader {
     for (const timer of [this.saveTimer, this.searchTimer, this.positionTimer, this.viewportSettleTimer, this.keyboardResetTimer]) clearTimeout(timer);
     for (const entry of this.chatDataTimers?.values() ?? []) clearTimeout(entry.timer);
     this.chatDataTimers?.clear();
-    this.layoutTextAnchor = null;
+    this.layoutTextAnchor = this.composerMessages = null;
     this.lastViewport = null; this.syncViewport = null; this.lastScrollAt = this.lastAnchorAt = this.lastControlAt = -Infinity;
     for (const frame of [this.applyFrame, this.layoutFrame, this.scrollFrame, this.restoreFrame, this.draftFrame, this.generationFrame, this.tocFrame, this.viewportFrame]) cancelAnimationFrame(frame);
     if (this.draftHook) {

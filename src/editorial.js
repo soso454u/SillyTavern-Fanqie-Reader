@@ -17,7 +17,7 @@ export class ReaderEditorial {
   }
   reset() {
     this.session?.abort(); this.session = new AbortController();
-    restoreReplacedText(this.reader.chat); clearLoreAnnotations(this.reader.chat); clearVolumeFrontispieces(this.reader.chat);
+    this.syncDecorations({});
     this.cache = new WeakMap(); this.paused = new WeakSet(); this.entries = []; this.loreState = null; this.loreToken = (this.loreToken || 0) + 1;
     this.chatKey = this.reader.chatKey; this.shelfSignature = null;
   }
@@ -39,13 +39,21 @@ export class ReaderEditorial {
     if (this.signal.aborted || this.session.signal.aborted || key !== reader.chatKey || token !== this.loreToken) return;
     this.entries = entries; this.loreState = 'ready'; this.cache = new WeakMap(); reader.enhancements.schedule();
   }
+  // 只在对应功能关闭或切换聊天时清理曾经挂载的节点。
+  syncDecorations(state) {
+    const root = this.reader.chat;
+    if (this.replacing && !state.enableTextReplacer) restoreReplacedText(root);
+    if (this.annotating && !state.enableLorePopover) clearLoreAnnotations(root);
+    if (this.volumes && !state.enableVolumeFrontispiece) clearVolumeFrontispieces(root);
+    this.replacing = state.enableTextReplacer;
+    this.annotating = state.enableLorePopover;
+    this.volumes = state.enableVolumeFrontispiece;
+  }
   sync() {
     const reader = this.reader, s = reader.state;
     if (!reader.active || this.signal.aborted) return;
     if (this.chatKey !== reader.chatKey) this.reset();
-    if (!s.enableTextReplacer) restoreReplacedText(reader.chat);
-    if (!s.enableLorePopover) clearLoreAnnotations(reader.chat);
-    if (!s.enableVolumeFrontispiece) clearVolumeFrontispieces(reader.chat);
+    this.syncDecorations(s);
     if (reader.isGenerating) return;
     try { this.syncShelf(); } catch (error) { reader.notice(error.message); }
     if (s.enableLorePopover && !this.loreState) this.reloadLore().catch(error => { this.loreState = 'failed'; reader.notice(error.message || '词条读取失败，可手动补充。'); });
@@ -97,6 +105,15 @@ export class ReaderEditorial {
     // 书架模式不显示酒馆顶栏；工具从「我的」打开为整页，抽屉全部关闭后回到来源页。
     this.library = { events: new AbortController(), expanded: false };
     document.body.setAttribute('data-fq-library', '');
+    // 关闭成功后、酒馆异步加载欢迎页之前就显示书架，不拦截关闭按钮或保存流程。
+    const { eventSource, eventTypes, event_types } = this.reader.host.context();
+    const changed = (eventTypes ?? event_types)?.CHAT_CHANGED;
+    const off = eventSource?.removeListener ?? eventSource?.off;
+    if (changed && eventSource?.makeFirst && off) {
+      const showShelf = () => { if (!this.reader.getChatKey()) this.syncLibraryPage(); };
+      eventSource.makeFirst(changed, showShelf);
+      this.library.events.signal.addEventListener('abort', () => off.call(eventSource, changed, showShelf), { once: true });
+    }
     const back = element('button', { type: 'button', class: 'fq-tool-back' }, [element('span', { class: 'fq-tool-back-label', text: '返回' })]);
     this.toolPage = element('div', { id: 'fq-tool-page', 'aria-hidden': 'true' }, [element('header', {}, [back, element('strong', { class: 'fq-tool-title' }), element('span', { class: 'fq-tool-spacer', 'aria-hidden': 'true' })])]);
     back.addEventListener('click', () => this.leaveTool().catch(error => this.reader.notice(error.message)), { signal: this.library.events.signal });
@@ -197,15 +214,22 @@ export class ReaderEditorial {
     return !!r.chat.querySelector('.welcomePanel') || !r.host.context().chat?.some(message => message?.is_user);
   }
   syncLibraryPage() {
-    if (!this.library) return;
+    // 选角色可能先载入它的默认存档，等目标聊天就绪再露出正文。
+    if (!this.library || this.openingBook) return;
     if (!this.isLibraryHomepage()) this.home?.close();
-    else if (!this.openingBook && !this.home?.page) {
+    else if (!this.home?.page) {
       this.home?.close();
       this.openShelf();
     }
-  }  async openBook(book, dialog) {
+  }
+  async openBook(book, dialog) {
+    const resume = !this.library;
     const r = this.reader, startKey = r.chatKey;
-    if (this.openingBook || r.isGenerating || r.editingMessage || r.chat.querySelector('.edit_textarea')) throw new Error('请先结束正文生成或编辑，再切换书架。');
+    if (this.openingBook) return;
+    if (r.isGenerating || r.editingMessage || r.chat.querySelector('.edit_textarea')) {
+      if (!resume && book.bookKey === startKey) return dialog.close();
+      throw new Error('请先结束正文生成或编辑，再切换书架。');
+    }
     this.openingBook = true;
     try {
       const c = r.host.context();
@@ -217,7 +241,7 @@ export class ReaderEditorial {
           let groups;
           if (String(c.groupId) !== String(group.id)) { groups = await import('/scripts/group-chats.js'); if (typeof groups.openGroupById !== 'function') throw new Error('当前酒馆缺少群组切换接口。'); }
           if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
-          if (!dialog.page) dialog.close();
+          if (dialog !== this.home) dialog.close();
           r.capturePosition(); r.flush();
           if (groups) { await groups.openGroupById(group.id); if (String(r.host.context().groupId) !== String(group.id)) throw new Error('酒馆未完成群组切换，请稍后重试。'); }
           await r.host.context().openGroupChat(group.id, book.chatFile);
@@ -231,15 +255,26 @@ export class ReaderEditorial {
           if (!rows.some(x => String(x.file_name || '').replace(/\.jsonl$/, '') === book.chatFile.replace(/\.jsonl$/, ''))) throw new Error('这个聊天存档已不存在或改名，请手动在酒馆确认。');
           if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
           if (r.host.context().characters?.[id]?.avatar !== book.avatar) throw new Error('角色列表已变动，请重新打开书架。');
-          if (!dialog.page) dialog.close();
+          if (dialog !== this.home) dialog.close();
           r.capturePosition(); r.flush();
-          await select(id, { switchMenu: false });
+          if (c.groupId || String(c.characterId) !== String(id)) await select(id, { switchMenu: false });
           if (r.host.context().characters?.[r.host.context().characterId]?.avatar !== book.avatar || r.host.context().groupId) throw new Error('酒馆未完成角色切换，请稍后重试。');
           if (r.host.context().chatId !== book.chatFile) await open(book.chatFile);
         }
-        await r.chatDataLoading;
+        if (resume) await r.chatDataLoading;
         if (r.chatKey !== book.bookKey || this.signal.aborted) throw new Error('当前聊天与书架记录不一致，已停止跳转。');
-      } else dialog.close();
+      } else if (!resume) {
+        // 同一聊天不会触发酒馆的 printMessages，直接复用它的滚动设置。
+        const scroll = c.scrollChatToBottom ?? r.host.core?.scrollChatToBottom;
+        if (typeof scroll === 'function') {
+          // 翻页用的末尾占位不属于聊天内容。
+          const tail = r.pager.active() && r.pager.tail.isConnected ? r.pager.tail : null;
+          if (tail) tail.style.display = 'none';
+          try { scroll(); } finally { tail?.style.removeProperty('display'); }
+        }
+      }
+      if (!dialog.signal.aborted) dialog.close();
+      if (!resume) return;
       const progress = r.state.records[book.bookKey];
       const id = progress?.id ?? book.currentId;
       if (id == null) return;
@@ -255,7 +290,8 @@ export class ReaderEditorial {
     if (!this.library) return this.openSavedShelf();
     if (this.home) { this.home.navigate?.(tab); return this.home; }
     if (!this.toolsOpen()) this.expandTools(false);
-    this.home = openLibraryHome(this, tab);    if (this.home.page) this.syncHomeTools();
+    this.home = openLibraryHome(this, tab);
+    if (this.home.page) this.syncHomeTools();
     else this.reader.nativeUI.sync();
     this.home.signal.addEventListener('abort', () => {
       this.home = null;

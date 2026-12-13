@@ -56,11 +56,11 @@ export class ReaderEnhancements {
     const reader = this.reader, state = reader.state;
     if (this.signal.aborted || !reader.active) return;
     if (this.chatKey !== reader.chatKey || !this.session) this.reset();
-    this.editorial.sync();
     if (!state.enableParaComments && !state.dialogueTint && !state.focusSpotlight) {
       if (this.mounts.size || this.commentsEnabled || this.tintEnabled || this.spotlight._enabled) this.reset();
       this.commentsEnabled = this.tintEnabled = false; this.editorial.sync(); return;
     }
+    this.editorial.sync();
     const enabled = state.enableParaComments && !!reader.chatKey;
     const tint = state.dialogueTint && !reader.isGenerating;
     if (!enabled) {
