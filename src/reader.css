@@ -1000,6 +1000,8 @@ body[data-fq-reading] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 #fq-share-dialog :is(input,select,button,textarea):focus-visible { outline: 2px solid color-mix(in srgb,var(--fq-ui-accent) 35%,transparent); outline-offset: 2px; }
 
 @media (max-width: 760px) {
+  #fq-share-dialog::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  #fq-share-dialog button { touch-action: manipulation; transition: none; }
   #fq-share-dialog[open] {
     position: fixed;
     inset: var(--fq-overlay-top, 0px) auto auto var(--fq-overlay-left, 0px);
@@ -1024,7 +1026,7 @@ body[data-fq-reading] #fq-composer-head .fq-icon-button { width: 28px; height: 2
   #fq-share-dialog .fq-share-heading .fq-share-source select { font-size: 16px; min-height: 32px; }
   #fq-share-dialog .fq-share-workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(80px, 38%) minmax(0, 1fr);
+    grid-template-rows: minmax(80px, 47%) minmax(0, 1fr);
   }
   #fq-share-dialog .fq-share-stage { grid-row: 1; border-bottom: 1px solid color-mix(in srgb, var(--fq-line) 70%, transparent); }
   #fq-share-dialog .fq-share-settings { grid-row: 2; border-right: 0; padding: 8px 12px 0; }

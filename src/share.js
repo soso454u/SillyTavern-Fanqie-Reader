@@ -101,7 +101,13 @@ export function wrapShareTokens(ctx, tokens, width, s, family, size = s.size, in
   ctx.font = `${size}px ${family}`;
   const effectiveIndent = s.align === 'center' ? 0 : indent;
   const lines = []; let row = [], used = effectiveIndent * size, first = true;
-  const widthOf = token => token.mask ? size * s.maskWidth : Math.max(0, ctx.measureText(token.value).width + (s.letter || 0));
+  // 本次换行使用同一字号和字体，重复字符只测一次。
+  const widths = new Map();
+  const widthOf = token => {
+    if (token.mask) return size * s.maskWidth;
+    if (!widths.has(token.value)) widths.set(token.value, Math.max(0, ctx.measureText(token.value).width + (s.letter || 0)));
+    return widths.get(token.value);
+  };
   const flush = (paragraph = false) => {
     const trimmed = row.length ? Math.max(0, used - (row.at(-1).mask ? 0 : (s.letter || 0))) : used;
     lines.push({ tokens: row, width: trimmed, indent: first ? effectiveIndent * size : 0, paragraph, advance: size * s.leading + (paragraph ? size * s.paragraph : 0) });
@@ -2082,7 +2088,7 @@ export function drawShareLine(ctx,line,x,y,s,family,size=s.size,align=s.align,wi
   for(const token of line.tokens){
     const mark=s.lineStyle==='none'?null:s.lineStyle==='original'?token.mark:token.mark?s.lineStyle:null;
     if(mark==='highlight')shareUnderline(ctx,xx,y+size+5,token.width+justify,mark,s.lineColor,size);
-    if(token.mask)drawShareMask(ctx,token,xx,y,size,s);else{ctx.font=`${size}px ${family}`;ctx.fillStyle=ink;ctx.fillText(token.value,xx,y);}
+    if(token.mask)drawShareMask(ctx,token,xx,y,size,s);else ctx.fillText(token.value,xx,y);
     if(mark&&mark!=='highlight')shareUnderline(ctx,xx,y+size+6,token.width+justify,mark,s.lineColor,size);
     xx+=token.width+justify;
   }

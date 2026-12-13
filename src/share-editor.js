@@ -141,7 +141,9 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     listen(input,kind==='range'||kind==='text'||kind==='color'?'input':'change',()=>{
       settings[key]=kind==='checkbox'?input.checked:kind==='range'||kind==='number'||key==='quality'?Number(input.value):input.value;
       if (resetLayoutDefault) backgroundPending = true;
-      settings=normalizeShare(settings);if(output){output.value=String(settings[key]);input.style.setProperty('--fq-range-fill',`${(settings[key]-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);}schedule();
+      settings=normalizeShare(settings);if(output){output.value=String(settings[key]);input.style.setProperty('--fq-range-fill',`${(settings[key]-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);}
+      if (key==='font' || key==='showCredit') sync();
+      schedule(['range','text','color'].includes(kind) ? 120 : 0);
     });return input;
   }
   function advanced(parent, label) { const inner=make('div',{class:'fq-share-advanced-body'});parent.append(make('details',{class:'fq-share-disclosure'},[make('summary',{},[make('span',{text:label})]),inner]));return inner; }
@@ -149,7 +151,50 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   function segments(parent,key,label,choices,figures=false){const row=make('div',{class:'fq-share-segment-field'},[make('span',{text:label})]);const list=make('div',{class:`fq-share-segments${figures?' fq-share-ratios':''}`,role:'radiogroup','aria-label':label});for(const [value,text,ratio] of choices){const choice=btn('',()=>{settings[key]=typeof SHARE_DEFAULTS[key]==='number'?Number(value):value;sync();schedule();},{role:'radio','aria-checked':String(String(settings[key])===String(value)),'data-segment-key':key,'data-segment-value':String(value)});if(figures)choice.append(make('i',{style:`--fq-ratio:${ratio}`,'aria-hidden':'true'}));choice.append(make('span',{text}));list.append(choice);}row.append(list);parent.append(row);return row;}
 
   // 版式：分类筛选 + 模板缩略图网格 + 画幅与清晰度
-  const thumbnailModels=new Map();
+  // 先出主预览。仅为可见及即将滚入的卡片排版，每帧启动一个，旧 WebView 分帧兜底。
+  const thumbnails = new Set();
+  let thumbnailFrame = 0;
+  const thumbnailObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (isIntersecting) thumbnails.add(target);
+      else thumbnails.delete(target);
+    }
+    queueThumbnail();
+  }, {root: editor, rootMargin: '120px 0px'}) : null;
+  function queueThumbnail() {
+    if (closed || thumbnailFrame || !thumbnails.size) return;
+    thumbnailFrame = requestAnimationFrame(() => {
+      thumbnailFrame = 0;
+      const card = thumbnails.values().next().value;
+      if (!card || closed) return;
+      thumbnails.delete(card);
+      thumbnailObserver?.unobserve(card);
+      renderThumbnail(card).catch(() => {
+        if (!closed) card.querySelector('.fq-share-thumb-wrap').textContent = '暂无预览';
+      });
+      queueThumbnail();
+    });
+  }
+  async function layoutStickers(key) {
+    const names = key === 'chiikawa' ? {top:'chiikawa-coffee',mid:'chiikawa-trio',bottom:'chiikawa-lying',cupid:'chiikawa-cupid'}
+      : key === 'christmas' ? {hero:'christmas-chiikawa'} : null;
+    if (!names) return null;
+    return Object.fromEntries(await Promise.all(Object.entries(names).map(async ([slot, id]) =>
+      [slot, await loadImage(`sticker:${id}`).catch(() => null)])));
+  }
+  async function renderThumbnail(card) {
+    const key = card.dataset.shareLayoutCard;
+    const [art, scene, stickers] = await Promise.all([
+      loadImage(SHARE_ART_ASSETS[key]).catch(() => null),
+      loadImage(SHARE_SCENE_ASSETS[key]).catch(() => null),
+      layoutStickers(key),
+    ]);
+    if (closed) return;
+    const thumb = card.querySelector('canvas');
+    const style = normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',...SHARE_LAYOUT_PRESETS[key]});
+    const sampleModel = prepareShare(thumb.getContext('2d'),style,sample,[],SHARE_FONTS.song);
+    renderShareImage(thumb,sampleModel,0,{art,scene,stickers},.18);
+  }
   let activeGroup='all';
   const categoryBar=make('div',{class:'fq-share-layout-cats',role:'tablist','aria-label':'书签风格分类'});
   const layoutGrid = make('div',{class:'fq-share-layout-grid'});
@@ -165,13 +210,12 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   panels.layout.append(categoryBar,layoutGrid);
   const sample = {text:'风从山谷来，穿过书页的留白。\n\n我们把平凡的一天写成故事，等岁月慢慢回信。',title:'山谷来信',chapter:'07',marks:[{start:0,end:7,style:'wavy'}],name:'',role:'char',time:''};
   for(const [key,label] of Object.entries(SHARE_LAYOUTS)) {
-    const thumbnail=make('canvas',{'aria-hidden':'true'});
-    const sampleSettings=normalizeShare({...SHARE_DEFAULTS,layout:key,ratio:'portrait',...(SHARE_LAYOUT_PRESETS[key]||{})});
-    const smallModel=prepareShare(thumbnail.getContext('2d'),sampleSettings,sample,[],SHARE_FONTS.song);
-    renderShareImage(thumbnail,smallModel,0,{},.18);thumbnailModels.set(key,{canvas:thumbnail,model:smallModel});
+    const thumbnail=make('canvas',{'aria-hidden':'true',width:'1',height:'1'});
     const card=btn('',()=>chooseLayout(key),{'aria-label':label,'aria-pressed':String(settings.layout===key),'data-share-layout-card':key});
     card.append(make('span',{class:'fq-share-thumb-wrap'},[thumbnail]),make('span',{class:'fq-share-thumb-name',text:label}));
     layoutGrid.append(card);
+    if (thumbnailObserver) thumbnailObserver.observe(card);
+    else thumbnails.add(card);
   }
   const formatGroup=group(panels.layout,'');
   segments(formatGroup,'ratio','画幅',[['landscape','横图 3:2','3 / 2'],['square','方图 1:1','1'],['portrait','书卡 3:4','3 / 4'],['poster','海报 9:16','9 / 16'],['pages','书页 5:8','5 / 8'],['tall','长签 1:2','1 / 2'],['long','长图','1 / 2.3'],['compact','多字长卷','1 / 2.6']],true);
@@ -242,8 +286,9 @@ export function openShareEditor(annotations, useSelection = false, { selection =
         const set = getDecorSet();
         if (set.has(key)) set.delete(key); else set.add(key);
         settings.decorations = [...set].join(',');
-        settings = normalizeShare(settings);
-        sync(); schedule();
+        b.setAttribute('aria-pressed', String(set.has(key)));
+        syncCanvasGestures(set);
+        schedule();
       }, { 'data-share-decor': key, 'aria-pressed': String(getDecorSet().has(key)) });
       grid.append(b);
       decorButtons.push(b);
@@ -367,7 +412,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   const noteGroup = group(panels.content, '书摘批注与摘录微调');
   const commentInput = make('textarea', { class: 'fq-share-textarea', rows: '2', maxlength: '400', placeholder: '写下一句此刻的读后感、吐槽或书评…', 'aria-label': '书摘批注' });
   commentInput.value = settings.comment || '';
-  listen(commentInput, 'input', () => { settings.comment = commentInput.value; settings = normalizeShare(settings); schedule(); });
+  listen(commentInput, 'input', () => { settings.comment = commentInput.value; settings = normalizeShare(settings); schedule(120); });
   const includeComments = field(noteGroup, 'includeParaComments', '附带当前章节段评（最多 3 条）', 'checkbox');
   noteGroup.append(note('开启后附带所选章节的热门段评，每条最多 80 字；粘贴摘录不附带聊天段评。评论会经过现有隐私处理，不保存到公共模板。'));
   noteGroup.append(make('label', { class: 'fq-share-field fq-share-stacked' }, [make('span', { text: '书摘批注 / 随感' }), commentInput]));
@@ -382,7 +427,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       excerptBody.closest('details').open = true;
     }
   };
-  listen(draftBody, 'input', () => { draftDirty = draftBody.value !== lastBaseText; schedule(); });
+  listen(draftBody, 'input', () => { draftDirty = draftBody.value !== lastBaseText; schedule(120); });
   const resetDraft = btn('恢复原文', () => { draftDirty = false; draftBody.value = lastBaseText; schedule(); });
   excerptBody.append(draftBody, make('div', { class: 'fq-share-actions' }, [resetDraft]));
   const signatureGroup=group(panels.content,'落款');
@@ -431,6 +476,11 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       templates.push(...incoming);persist();renderTemplates();status.textContent=`已导入 ${incoming.length} 个模板。`;
     }catch(error){status.textContent=error.message;}finally{importFile.value='';}
   });
+  function syncCanvasGestures(decorSet) {
+    const hasDraggable = settings.stickerLayers.length > 0 || decorSet.size > 0;
+    canvas.style.cursor = draggingCanvasItem ? 'grabbing' : hasDraggable ? 'grab' : '';
+    canvas.style.touchAction = hasDraggable ? 'pinch-zoom' : '';
+  }
   function sync() {
     for(const [key,input] of controls){if(input.type==='checkbox')input.checked=settings[key];else input.value=String(settings[key]);const output=input.parentElement.querySelector('output');if(output){output.value=String(settings[key]);input.style.setProperty('--fq-range-fill',`${(settings[key]-Number(input.min))/(Number(input.max)-Number(input.min))*100}%`);}}
     for(const node of layoutGrid.children)node.setAttribute('aria-pressed',String(node.dataset.shareLayoutCard===settings.layout));
@@ -475,9 +525,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
         }
       }
     }
-    const hasDraggable = layers.length > 0 || getDecorSet().size > 0;
-    canvas.style.cursor = draggingCanvasItem ? 'grabbing' : hasDraggable ? 'grab' : '';
-    canvas.style.touchAction = hasDraggable ? 'pinch-zoom' : '';
+    syncCanvasGestures(decorSet);
     fontSelect.disabled=settings.font!=='uploaded';fontSelect.closest('label').hidden=settings.font!=='uploaded';
     controls.get('signature').closest('label').hidden=!settings.showCredit;
     for(const button of dialog.querySelectorAll('[data-segment-key]'))button.setAttribute('aria-checked',String(String(settings[button.dataset.segmentKey])===button.dataset.segmentValue));
@@ -494,8 +542,12 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     }
   }
   function bulk(mode){for(const p of people)p.mode=mode;renderPeople();schedule();}
+  listen(peopleArea.parentElement, 'toggle', () => {
+    if (peopleArea.parentElement.open && !peopleList.childElementCount) renderPeople();
+  });
   function renderPeople(){
     peopleList.replaceChildren();peopleCount.textContent=String(people.length);
+    if (!peopleArea.parentElement.open) return;
     people.forEach((p,index)=>{
       const identity=make('span',{class:'fq-share-person-name',text:p.original||'未命名人物'});
       const strategy=make('small',{class:'fq-share-person-strategy',text:({original:'原名',hidden:'隐藏',anonymous:'匿名',custom:'化名'})[p.mode]});
@@ -504,7 +556,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       const personField=(key,label,type='text',options)=>{
         const input=options?make('select',{},options.map(([value,text])=>make('option',{value,text}))):make('input',{type,maxlength:key==='aliases'?1500:100});input.value=p[key];input.setAttribute('aria-label',`${index+1} · ${label}`);
         block.append(make('label',{class:`fq-share-field${type==='text'?' fq-share-stacked':''}`},[make('span',{text:label}),input]));
-        listen(input,options?'change':'input',()=>{p[key]=input.value;if(key==='original')identity.textContent=p.original||'未命名人物';if(key==='mode')strategy.textContent=({original:'原名',hidden:'隐藏',anonymous:'匿名',custom:'化名'})[p.mode];schedule();});
+        listen(input,options?'change':'input',()=>{p[key]=input.value;if(key==='original')identity.textContent=p.original||'未命名人物';if(key==='mode')strategy.textContent=({original:'原名',hidden:'隐藏',anonymous:'匿名',custom:'化名'})[p.mode];schedule(options ? 0 : 120);});
       };
       personField('original','原始姓名');personField('aliases','别名 / 称呼（逗号分隔）');
       personField('mode','姓名策略','select',[['original','原始姓名'],['hidden','隐藏头部姓名'],['anonymous','匿名遮挡'],['custom','自定义化名']]);
@@ -564,7 +616,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     })();
     images.set(key,promise);try{const image=await promise;if(images.size>8){const oldest=images.keys().next().value;if(oldest!==key)images.delete(oldest);}return image;}catch(error){images.delete(key);throw error;}
   }
-  async function familyFor(s){
+  async function familyFor(s,text){
     for(const [id,pending] of faces)if(s.font!=='uploaded'||id!==s.fontAsset){faces.delete(id);pending.then(resource=>resource.dispose()).catch(()=>{});}
     if(s.font==='reading')return getComputedStyle(reader.chat).getPropertyValue('--fq-reading-font').trim()||'serif';
     if(s.font!=='uploaded')return SHARE_FONTS[s.font]||SHARE_FONTS.song;
@@ -579,7 +631,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       pending.then(resource=>{if(closed||faces.get(s.fontAsset)!==pending)resource.dispose();},()=>{if(faces.get(s.fontAsset)===pending)faces.delete(s.fontAsset);});
     }
     const resource=await faces.get(s.fontAsset);
-    await document.fonts.load(`18px ${JSON.stringify(resource.family)}`,content().text);
+    await document.fonts.load(`18px ${JSON.stringify(resource.family)}`,text);
     return JSON.stringify(resource.family);
   }
   function content(){
@@ -598,14 +650,16 @@ export function openShareEditor(annotations, useSelection = false, { selection =
       }).filter(Boolean).join('\n\n');
     } else baseText=root?.innerText??'';
     lastBaseText=baseText;
-    if(!draftDirty&&document.activeElement!==draftBody)draftBody.value=baseText;
+    if(!draftDirty&&document.activeElement!==draftBody&&draftBody.value!==baseText)draftBody.value=baseText;
     const text=draftDirty?draftBody.value:baseText;
     const marks=[];
-    if(!draftDirty&&source.value!=='dialogue'){
+    const chapterMarks = draftDirty || source.value==='dialogue' || source.value==='paste'
+      ? [] : annotations.marks().filter(m=>String(m.id)===chapter.value);
+    if(chapterMarks.length){
       // 将 DOM textContent 的笔记坐标映射到 innerText 的段落换行，不使用 indexOf 匹配重复句。
       const raw=root?.textContent??'', positions=[];let cursor=0;
       for(let i=0;i<baseText.length;i++){const char=baseText[i];if(raw[cursor]===char){positions[cursor++]=i;}else if(!/\s/.test(char)){const at=raw.indexOf(char,cursor);if(at>=cursor){while(cursor<=at)positions[cursor++]=i;}}}
-      for(const mark of annotations.marks().filter(m=>String(m.id)===chapter.value)){
+      for(const mark of chapterMarks){
         let start=mark.start,end=mark.end;
         if(source.value==='selection'&&selected){start=Math.max(0,start-selected.start);end=Math.min(baseText.length,end-selected.start);}
         else {if(raw.slice(start,end)!==mark.quote){start=raw.indexOf(mark.quote);end=start+mark.quote.length;}if(start<0)continue;const a=positions[start],b=positions[end-1];if(a===undefined||b===undefined)continue;start=a;end=b+1;}
@@ -632,23 +686,22 @@ export function openShareEditor(annotations, useSelection = false, { selection =
         status.textContent = '请粘贴摘录文字，再生成分享图。';
         return;
       }
-      const family=await familyFor(snapshot);if(closed||token!==job)return;
-      await document.fonts.ready;if(closed||token!==job)return;
+      const family=await familyFor(snapshot,data.text);if(closed||token!==job)return;
+      if (snapshot.font === 'reading') await document.fonts.ready;
+      if(closed||token!==job)return;
       const result=prepareShare(canvas.getContext('2d'),snapshot,data,people,family);
-      const [backgroundImage,photo1Img,photo2Img]=await Promise.all([
+      const sceneKey = SHARE_SCENE_ASSETS[snapshot.layout];
+      const needsScene = ['landscape','polaroid','director','filmstrip','lookbook'].includes(snapshot.layout) || snapshot.background==='none';
+      const [backgroundImage,photo1Img,photo2Img,avatar,scene,art,stickers]=await Promise.all([
         loadImage(snapshot.background),
-        snapshot.photo1&&!['auto','none'].includes(snapshot.photo1)?loadImage(snapshot.photo1):Promise.resolve(null),
-        snapshot.photo2&&!['auto','none'].includes(snapshot.photo2)?loadImage(snapshot.photo2):Promise.resolve(null),
+        loadImage(snapshot.photo1==='auto'?null:snapshot.photo1),
+        loadImage(snapshot.photo2==='auto'?null:snapshot.photo2),
+        result.hasAvatar ? loadImage(`avatar:${data.avatar}`) : null,
+        needsScene ? loadImage(sceneKey) : null,
+        loadImage(SHARE_ART_ASSETS[snapshot.layout]),
+        layoutStickers(snapshot.layout),
       ]);
       if(closed||token!==job)return;
-      let avatar=null,scene=null,art=null;
-      if(result.hasAvatar)avatar=await loadImage(`avatar:${data.avatar}`);
-      const sceneKey = SHARE_SCENE_ASSETS[snapshot.layout];
-      if(sceneKey && (['landscape','polaroid','director','filmstrip','lookbook'].includes(snapshot.layout) || !backgroundImage)) scene = await loadImage(sceneKey);
-      if(SHARE_ART_ASSETS[snapshot.layout])art=await loadImage(SHARE_ART_ASSETS[snapshot.layout]);
-      let stickers=null;
-      if(snapshot.layout==='chiikawa'){const [topImg,midImg,bottomImg,cupidImg]=await Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid'].map(k=>loadImage(`sticker:${k}`).catch(()=>null)));stickers={top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg};}
-      else if(snapshot.layout==='christmas'){stickers={hero:await loadImage('sticker:christmas-chiikawa').catch(()=>null)};}
       const decorationImages = new Map();
       const decorationKeys = snapshot.decorations.split(',').filter(key => Object.hasOwn(SHARE_IMAGE_DECORATIONS, key));
       await Promise.all(decorationKeys.map(async key => {
@@ -671,7 +724,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     const exportScale=safeShareScale(model.height,model.s.quality);
     renderShareImage(canvas,model,page,resources,Math.min(1,Math.max(.5,preview.clientWidth*(window.devicePixelRatio||1)/800)));
     if (!syncControls) return;
-    sync();
+    saveAll.hidden = model.pages.length <= 1;
     dialog.dataset.shareLayout=settings.ratio;
     counter.textContent=`${page+1} / ${model.pages.length}`;
     dims.textContent=`${Math.round(800*exportScale)} × ${Math.round(model.height*exportScale)}`;
@@ -716,7 +769,13 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     dialog.querySelector('.fq-share-privacy-review')?.remove();
     queueCanvasPreview();
   }
-  function schedule(){if(draggingCanvasItem)stopDrag({pointerId:draggingCanvasItem.pointerId});cancelAnimationFrame(canvasFrame);canvasFrame=0;clearTimeout(timer);job++;busy=true;setExportDisabled(true);dialog.querySelector('.fq-share-privacy-review')?.remove();lastOutput.hidden=true;timer=setTimeout(prepare,180);}
+  function schedule(delay = 0) {
+    if (draggingCanvasItem) stopDrag({pointerId: draggingCanvasItem.pointerId});
+    cancelAnimationFrame(canvasFrame); canvasFrame = 0;
+    clearTimeout(timer); job++; busy = true; setExportDisabled(true);
+    dialog.querySelector('.fq-share-privacy-review')?.remove(); lastOutput.hidden = true;
+    timer = setTimeout(prepare, delay);
+  }
   function changePage(delta){if(!model||busy)return;page=Math.max(0,Math.min(model.pages.length-1,page+delta));draw();preview.scrollTop=0;}
   async function renderPageBlob(target, targetPage){
     const output=make('canvas');
@@ -738,14 +797,18 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     }
     await run();
   }
+  // TT 下载桥接直接读取 download。同一次批量导出共用随机码，不含人物或章节名。
+  function pngPrefix() {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    return 'Selene-故事摘记-' + Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
+  }
   async function writePNG(){
     if(busy||!model)return;const target=model,targetPage=page;setExportDisabled(true);
     try{
       const blob=await renderPageBlob(target,targetPage);if(closed)return;
       if(outputURL){urls.delete(outputURL);URL.revokeObjectURL(outputURL);}outputURL=URL.createObjectURL(blob);urls.add(outputURL);
       lastOutput.href=outputURL;lastOutput.hidden=false;
-      // 文件名固定不使用故事、人物或自定义标题，避免在下载列表泄露姓名。
-      const link=make('a',{href:outputURL,download:`Selene-故事摘记-${targetPage+1}.png`});document.body.append(link);link.click();link.remove();status.textContent='PNG 已生成，手机端可点「打开 PNG」长按保存。';
+      const link=make('a',{href:outputURL,download:`${pngPrefix()}-${targetPage+1}.png`});document.body.append(link);link.click();link.remove();status.textContent='PNG 已生成，手机端可点「打开 PNG」长按保存。';
     }catch(error){if(!closed)status.textContent=error.message;}finally{if(!closed)setExportDisabled(busy||!model);}
   }
   async function copyImagePNG(){
@@ -761,11 +824,12 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   async function saveAllPNG(){
     if(busy||!model||model.pages.length<=1)return;const target=model;setExportDisabled(true);
     try{
+      const prefix=pngPrefix();
       for(let i=0;i<target.pages.length;i++){
         if(closed)return;
         status.textContent=`正在保存第 ${i+1} / ${target.pages.length} 张…`;
         const blob=await renderPageBlob(target,i);if(closed)return;
-        downloadBlob(blob,`Selene-故事摘记-${i+1}of${target.pages.length}.png`);
+        downloadBlob(blob,`${prefix}-${i+1}of${target.pages.length}.png`);
         if(i+1<target.pages.length)await new Promise(resolve=>setTimeout(resolve,120));
       }
       if(!closed)status.textContent=`已完成全部 ${target.pages.length} 张 PNG 导出。`;
@@ -778,8 +842,8 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     if (backgroundPending || stickerPreviewDirty) persist();
     cancelAnimationFrame(canvasFrame); canvasFrame = 0; pendingDragPoint = null; draggingCanvasItem = null;
     closed=true;restoreViewport();releaseModal();controller.abort();clearTimeout(timer);job++;dialog.remove();canvas.width=canvas.height=1;
-    for(const item of thumbnailModels.values()){item.canvas.width=item.canvas.height=1;}
-    thumbnailModels.clear();
+    thumbnailObserver?.disconnect(); cancelAnimationFrame(thumbnailFrame); thumbnails.clear();
+    for(const thumb of layoutGrid.querySelectorAll('canvas')) thumb.width=thumb.height=1;
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();images.clear();for(const pending of faces.values())pending.then(resource=>resource.dispose()).catch(()=>{});faces.clear();
     reader.abort?.signal.removeEventListener('abort',cleanup);annotations.signal.removeEventListener('abort',cleanup);if(annotations.closeShare===cleanup)annotations.closeShare=null;annotations.dialog=null;
   };
@@ -838,24 +902,13 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   listen(canvas, 'pointercancel', stopDrag);
   listen(canvas, 'lostpointercapture', stopDrag);
   annotations.closeShare=cleanup;annotations.signal.addEventListener('abort',cleanup,{once:true});listen(dialog,'close',cleanup);
-  for(const node of [source,chapter,dialogueSpan])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;if(node===source){revealPaste();if(source.value==='dialogue'&&settings.layout!=='dialogue')chooseLayout('dialogue');}schedule();});
+  for(const node of [source,chapter,dialogueSpan])listen(node,'change',()=>{draftDirty=false;draftBody.value='';page=0;if(node===source){includeComments.disabled=source.value==='paste';revealPaste();if(source.value==='dialogue'&&settings.layout!=='dialogue')chooseLayout('dialogue');}schedule();});
   document.body.append(dialog);restoreViewport=fitReaderOverlay(dialog,signal);releaseModal=bindReaderModal(dialog,()=>dialog.close(),signal,{escape:false});dialog.showModal();dialog.focus({preventScroll:true});renderPeople();renderTemplates();sync();
   revealPaste();
+  schedule();
+  queueThumbnail();
   Promise.all([
-    Promise.all([
-      Promise.all([...new Set(Object.values(SHARE_ART_ASSETS))].map(async key => [key, await loadImage(key)])),
-      Promise.all([...new Set(Object.values(SHARE_SCENE_ASSETS))].map(async key => [key, await loadImage(key)])),
-    ]).then(([artPairs, scenePairs]) => {
-      if (closed) return;
-      const artMap = Object.fromEntries(artPairs), sceneMap = Object.fromEntries(scenePairs);
-      for (const [layoutKey, item] of thumbnailModels) {
-        const art = SHARE_ART_ASSETS[layoutKey] ? artMap[SHARE_ART_ASSETS[layoutKey]] : null;
-        const scene = SHARE_SCENE_ASSETS[layoutKey] ? sceneMap[SHARE_SCENE_ASSETS[layoutKey]] : null;
-        if (art || scene) renderShareImage(item.canvas, item.model, 0, { ...(art ? { art } : {}), ...(scene ? { scene } : {}) }, .18);
-      }
-    }),
-    Promise.all(['chiikawa-coffee','chiikawa-trio','chiikawa-lying','chiikawa-cupid','christmas-chiikawa'].map(k=>loadImage(`sticker:${k}`).catch(()=>null))).then(([topImg,midImg,bottomImg,cupidImg,xmasHero])=>{if(closed)return;const ch=thumbnailModels.get('chiikawa');if(ch)renderShareImage(ch.canvas,ch.model,0,{stickers:{top:topImg,mid:midImg,bottom:bottomImg,cupid:cupidImg}},.18);const xm=thumbnailModels.get('christmas');if(xm)renderShareImage(xm.canvas,xm.model,0,{stickers:{hero:xmasHero}},.18);}),
     loadLibraryImages(),
     fontStore('list').then(rows=>{if(closed)return;for(const row of rows)fontSelect.append(make('option',{value:row.id,text:row.name}));fontSelect.value=settings.fontAsset;}),
-  ]).then(()=>{if(!closed)schedule();}).catch(error=>{if(!closed){status.textContent=error.message;schedule();}});
+  ]).catch(error=>{if(!closed)status.textContent=error.message;});
 }
