@@ -50,7 +50,7 @@ export class ReaderEditorial {
     this.annotating = state.enableLorePopover;
     this.volumes = state.enableVolumeFrontispiece;
   }
-  sync() {
+  sync(changedMessages = null) {
     const reader = this.reader, s = reader.state;
     if (!reader.active || this.signal.aborted) return;
     if (this.chatKey !== reader.chatKey) this.reset();
@@ -63,7 +63,7 @@ export class ReaderEditorial {
     const marked = new Set(reader.annotations?.marks()?.map(x => x.id) || []), titles = reader.record().titles;
     const settings = JSON.stringify([s.enableLorePopover, this.loreState, s.enableTextReplacer, rules, s.enableVolumeFrontispiece, titles]);
     let changed = false;
-    for (const message of reader.getMessages()) {
+    for (const message of changedMessages ?? reader.getMessages()) {
       const id = Number(message.getAttribute('mesid')), root = message.querySelector(':scope > .mes_block > .mes_text');
       if (!root) continue;
       if (message.querySelector('.edit_textarea')) { this.prepareMessage(message); clearLoreAnnotations(message); this.cache.delete(root); continue; }

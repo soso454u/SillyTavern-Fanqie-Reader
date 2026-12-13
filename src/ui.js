@@ -381,6 +381,21 @@ export function setCommentModels(panel, models = []) {
   picker.value = models.includes(panel.querySelector('#fq-commentApiModel').value) ? panel.querySelector('#fq-commentApiModel').value : '';
   panel.querySelector('#fq-comment-model-picker').hidden = !models.length;
 }
+// 连续拖动排版滑块时，主面板和阅读浮层只需同步同一项。
+export function syncTypographySlider(panel, sheet, state, key) {
+  const field = panel.querySelector(`[data-field="${key}"]`);
+  const input = field.querySelector('[data-setting]'), output = field.querySelector('output');
+  const value = state[key];
+  if (input.value !== String(value)) input.value = value;
+  output.value = formatSetting(key, value, output.dataset.unit, true);
+  field.querySelector('[data-reset]').disabled = value === DEFAULTS[key];
+  const slider = sheet.querySelector(`[data-sheet-setting="${key}"]`);
+  const label = sheet.querySelector(`[data-sheet-output="${key}"]`);
+  if (slider && slider.value !== String(value)) slider.value = value;
+  if (label) label.value = value;
+  panel.fqRunSearch?.();
+}
+
 export function syncPanel(panel, state) {
   for (const input of panel.querySelectorAll('[data-setting]')) {
     const [key, sub] = input.dataset.setting.split('.'), value = sub ? state[key][sub] : key === 'customImage' ? effectiveImage(state) : state[key];

@@ -12,7 +12,7 @@ export class ViewportPager {
   constructor(chat, getState, announce, signal, getMessages, onMenu = null) {
     this.chat = chat; this.getState = getState; this.announce = announce; this.onMenu = onMenu;
     this.getMessages = getMessages ?? (() => [...chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')]);
-    this.signal = signal; this.starts = [chat.scrollTop]; this.expectedTop = chat.scrollTop; this.index = 0; this.end = 0;
+    this.signal = signal; this.starts = []; this.expectedTop = null; this.index = 0; this.end = 0;
     this.generation = this.editing = this.fallback = false; this.invalidate();
     this.tail = document.createElement('div'); this.tail.className = 'fq-page-tail'; this.tail.setAttribute('aria-hidden', 'true'); chat.append(this.tail);
     const interactive = 'input,textarea,select,button,a,details,dialog,form,canvas,audio,svg,object,embed,[contenteditable="true"],iframe,img,video,pre,table,summary,[role="button"],[role="tab"],[role="slider"],[role="switch"],[role="menuitem"],[tabindex]:not([tabindex="-1"]),[onclick],.mes_button,.mes_edit_buttons';
@@ -128,9 +128,8 @@ export class ViewportPager {
   invalidateMessage() { this.invalidate(); }
   reset() {
     clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.clearTurnAnimation();
-    // 连续滚动不使用翻页历史，切换聊天时避免为读取 scrollTop 强制排版。
-    const top = this.getState().method === 'pages' ? this.chat.scrollTop : 0;
-    this.starts = [top]; this.index = 0; this.end = 0; this.expectedTop = top; this.fallback = false;
+    // 重置只清历史。等翻页器真正测量新页面时再记录起点，避免在聊天切换中强制排版。
+    this.starts = []; this.index = 0; this.end = 0; this.expectedTop = null; this.fallback = false;
     this.invalidate(false); this.chat.style.removeProperty('--fq-page-clip'); this.syncPause();
   }
   syncPause() { this.chat.toggleAttribute('data-fq-page-fallback', this.generation || this.editing || this.fallback); this.syncGestures(); }
@@ -147,7 +146,9 @@ export class ViewportPager {
     this.height = height; this.width = width; this.childCount = this.chat.childElementCount; this.dirty = false;
     const pageHeight = `${height}px`;
     if (this.chat.style.getPropertyValue('--fq-page-height') !== pageHeight) this.chat.style.setProperty('--fq-page-height', pageHeight);
-    const origin = this.chat.getBoundingClientRect().top + this.chat.clientTop - this.chat.scrollTop;
+    const top = this.chat.scrollTop;
+    if (!this.starts.length) { this.starts.push(top); this.expectedTop = top; }
+    const origin = this.chat.getBoundingClientRect().top + this.chat.clientTop - top;
     this.messages = this.getMessages().map(node => {
       const rect = node.getBoundingClientRect();
       return { node, top: rect.top - origin, bottom: rect.bottom - origin };

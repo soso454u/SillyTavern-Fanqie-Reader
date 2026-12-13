@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { mountChapterCommentsUI } from './para-comments.js';
+import { mountChapterCommentsUI, exportCommentData } from './para-comments.js';
 import { addNotebookEntry, openNotebookDialog } from './notebook.js';
 import { applyDialogueTint, clearDialogueTint } from './dialogue-tint.js';
 import { ReaderEditorial } from './editorial.js';
@@ -49,19 +49,30 @@ export class ReaderEnhancements {
     document.getElementById('fq-notebook-backdrop')?.remove();
     this.chatKey = this.reader.chatKey;
   }
-  schedule() {
-    if (this.frame || this.signal.aborted) return;
-    this.frame = requestAnimationFrame(() => { this.frame = 0; this.sync(); });
+  schedule(messages = null) {
+    if (this.signal.aborted) return;
+    // 帧内合并局部变化。结构、设置或聊天切换的全量同步优先。
+    if (this.frame) {
+      if (!messages) this.changedMessages = null;
+      else if (this.changedMessages) for (const message of messages) this.changedMessages.add(message);
+      return;
+    }
+    this.changedMessages = messages;
+    this.frame = requestAnimationFrame(() => {
+      const changed = this.changedMessages;
+      this.frame = 0; this.changedMessages = null;
+      this.sync(changed);
+    });
   }
-  sync() {
+  sync(changedMessages = null) {
     const reader = this.reader, state = reader.state;
     if (this.signal.aborted || !reader.active) return;
-    if (this.chatKey !== reader.chatKey || !this.session) this.reset();
+    if (this.chatKey !== reader.chatKey || !this.session) { this.reset(); changedMessages = null; }
     if (!state.enableParaComments && !state.dialogueTint && !state.focusSpotlight) {
       if (this.mounts.size || this.commentsEnabled || this.tintEnabled || this.spotlight._enabled) this.reset();
-      this.commentsEnabled = this.tintEnabled = false; this.editorial.sync(); return;
+      this.commentsEnabled = this.tintEnabled = false; this.editorial.sync(changedMessages); return;
     }
-    this.editorial.sync();
+    this.editorial.sync(changedMessages);
     const enabled = state.enableParaComments && !!reader.chatKey;
     const tint = state.dialogueTint && !reader.isGenerating;
     if (!enabled) {
@@ -71,19 +82,25 @@ export class ReaderEnhancements {
     this.spotlight.setEnabled(state.focusSpotlight && !reader.isGenerating && !reader.editingMessage && !reader.pager?.active());
     if (!tint && this.tintEnabled) clearDialogueTint(reader.chat);
     this.tintEnabled = tint;
-    if (reader.isGenerating) return;
+    if (reader.isGenerating || (!enabled && !tint)) return;
     const context = reader.host.context();
-    const speakers = [...new Set([context.name1, context.name2, ...(context.chat ?? []).slice(-200).map(m => m?.name)].filter(Boolean))];
-    const nodes = reader.getMessages(), present = new Set(nodes);
-    for (const [message, ctx] of this.mounts) if (!present.has(message)) { ctx.cleanup?.(); this.mounts.delete(message); }
-    let changed = false;
+    const speakers = tint ? [...new Set([context.name1, context.name2, ...(context.chat ?? []).slice(-200).map(m => m?.name)].filter(Boolean))] : [];
+    if (tint && (speakers.length !== this.speakers?.length || speakers.some((name, i) => name !== this.speakers[i]))) changedMessages = null;
+    this.speakers = speakers;
+    const nodes = changedMessages ?? reader.getMessages();
+    if (!changedMessages && this.mounts.size) {
+      const present = new Set(nodes);
+      for (const [message, ctx] of this.mounts) if (!present.has(message)) { ctx.cleanup?.(); this.mounts.delete(message); }
+    }
+    let changed = false, chapters;
     for (const message of nodes) {
+      const editing = !!message.querySelector('.edit_textarea');
+      if (tint && !editing) applyDialogueTint(message, { speakers });
+      if (!enabled) continue;
       const text = message.querySelector(':scope > .mes_block > .mes_text');
       const id = message.getAttribute('mesid');
       const old = this.mounts.get(message);
-      const editing = !!message.querySelector('.edit_textarea');
-      if (tint && !editing) applyDialogueTint(message, { speakers: speakers });
-      if (!enabled || !text || editing || message.getAttribute('is_system') === 'true') {
+      if (!text || editing || message.getAttribute('is_system') === 'true') {
         if (old) { old.cleanup?.(); this.mounts.delete(message); changed = true; }
         continue;
       }
@@ -101,7 +118,9 @@ export class ReaderEnhancements {
         onToast: text => reader.notice(text), onLayout: () => reader.queueLayout(true),
         onSave: comment => this.saveSelection({ id: Number(id), quote: comment.text }, 'comment', `书友：${comment.author}`),
       };
-      this.mounts.set(message, ctx); mountChapterCommentsUI(text, ctx); changed = true;
+      // 只在当前同步批次共用快照。之后单层刷新仍读取最新段评。
+      chapters ??= exportCommentData();
+      this.mounts.set(message, ctx); mountChapterCommentsUI(text, ctx, chapters); changed = true;
     }
     if (changed) reader.queueLayout(true);
   }

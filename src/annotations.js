@@ -423,9 +423,8 @@ export class ReaderAnnotations {
     this.syncMarkIndex();
     let structureChanged = false, bodyChanged = false, markDirty = false;
     const changedMessages = new Set();
+    const owned = node => nodeElement(node)?.closest('.fq-para-bubble,.fq-chapter-reviews');
     for (const record of records) {
-      const owned = node => nodeElement(node)?.closest('.fq-para-bubble,.fq-chapter-reviews');
-      if (owned(record.target) || record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].length && [...record.addedNodes, ...record.removedNodes].every(owned)) continue;
       if (record.target === this.reader.chat) {
         for (const node of record.removedNodes) if (node.nodeType === Node.ELEMENT_NODE && node.matches('.mes')) {
           this.cache.delete(node); this.pending.delete(node); this.dialogueApplied.delete(node);
@@ -438,6 +437,9 @@ export class ReaderAnnotations {
         }
         continue;
       }
+      if (owned(record.target)) continue;
+      const mutations = record.type === 'childList' ? [...record.addedNodes, ...record.removedNodes] : [];
+      if (mutations.length && mutations.every(owned)) continue;
       const target = nodeElement(record.target), message = target?.closest('#chat > .mes[mesid]');
       if (!message) continue;
       if (record.type === 'attributes') {
@@ -446,7 +448,7 @@ export class ReaderAnnotations {
         continue;
       }
       const textChanged = target.closest('.mes_text,.edit_textarea') ||
-        [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE && (node.matches('.mes_text,.edit_textarea') || node.querySelector('.mes_text,.edit_textarea')));
+        mutations.some(node => node.nodeType === Node.ELEMENT_NODE && (node.matches('.mes_text,.edit_textarea') || node.querySelector('.mes_text,.edit_textarea')));
       if (!textChanged) continue;
       bodyChanged = true;
       changedMessages.add(message);
@@ -458,7 +460,8 @@ export class ReaderAnnotations {
     }
     if (structureChanged) this.reader.messageNodes = null;
     if (structureChanged || bodyChanged) {
-      this.reader.enhancements?.schedule();
+      // 流式正文在生成结束时统一同步，局部改字只更新对应楼层。
+      if (!this.reader.isGenerating) this.reader.enhancements?.schedule(structureChanged ? null : changedMessages);
       this.reader.tocRevision = (this.reader.tocRevision ?? 0) + 1;
       if (structureChanged || !this.reader.isGenerating) {
         if (!structureChanged) for (const msg of changedMessages) this.reader.pager?.invalidateMessage(msg);

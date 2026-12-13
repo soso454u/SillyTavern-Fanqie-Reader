@@ -5,7 +5,7 @@
 
 import { DEFAULTS, MARK_STYLES, READING_FONTS, TOOLBAR_ITEMS, BUILTIN_PRESETS, normalize, normalizeMarks, normalizeRecord, mergeRecords, mergeMarks, resolveColors, themeSnapshot, presetSnapshot, mergePreset, backgroundKey, effectiveBackground, imageKey, effectiveImage } from './config.js';
 import { assetURL, imageStore, fontStore, prepareImage, chatDataStore, closeAssetDatabase } from './assets.js';
-import { buildPanel, syncPanel, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal } from './ui.js';
+import { buildPanel, syncPanel, syncTypographySlider, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal } from './ui.js';
 import { openCommandPalette } from './command-palette.js';
 import { openDataManager, readBackupFile, formatBytes, BACKUP_PARTS } from './data-manager.js';
 import { ViewportPager } from './pager.js';
@@ -33,6 +33,7 @@ import { perfStart, perfEnd } from './perf.js';
 
 const setValue = (node, key, value) => { if (node[key] !== value) node[key] = value; };
 const fonts = READING_FONTS;
+const typographySliders = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'width']);
 const typographyKeys = new Set(['size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'globalFont', 'customFont', 'fontSource', 'fontAsset', 'fontURL', 'userStyle', 'immersiveInput', 'hideNonGreetingSwipes', 'separator', 'readerStyle', 'mode', 'appearancePolicy', 'method', 'avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon', 'dropCap', 'twoPage']);
 export class Reader {
   constructor(host) {
@@ -569,9 +570,11 @@ export class Reader {
   setting(key, value) {
     if (!this.active) return;
     // 预览方案期间改动任一设置，视为保留当前预览。
-    if (this.presetPreview) { this.presetPreview = null; this.panel.fqPresetPreview = null; this.saveDirty = true; }
+    const endingPreview = !!this.presetPreview;
+    if (endingPreview) { this.presetPreview = null; this.panel.fqPresetPreview = null; this.saveDirty = true; }
     if (['commentApiMode', 'commentApiBaseUrl'].includes(key)) { this.commentModelsController?.abort(); setCommentModels(this.panel); }
     this.pendingSettings ??= new Set(); this.pendingSettings.add(key);
+    if (endingPreview) this.pendingSettings.add('presetPreview');
     const [name, sub] = (key === 'background' ? backgroundKey(this.state) : key === 'customImage' ? imageKey(this.state) : key).split('.');
     if (name === 'colors' && sub && value === '__FQ_PALETTE_RESET__') {
       const base = resolveColors({ ...this.state, customColors: false }, this.media.matches);
@@ -595,7 +598,9 @@ export class Reader {
       this.applyFrame = 0; if (!this.active) return;
       const keys = this.pendingSettings; this.pendingSettings = null;
       const layoutChanged = [...(keys ?? [])].some(k => typographyKeys.has(k));
+      const started = perfStart();
       this.apply(keys?.size === 1 ? [...keys][0] : undefined, layoutChanged);
+      perfEnd('settings.apply', started);
     });
     this.persist();
   }
@@ -631,10 +636,26 @@ export class Reader {
     this.persist();
     return true;
   }
+  applyTypography(s, appearance) {
+    const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? this.customization.readingFamily() : s.font === 'system' && !appearance && !s.globalFont ? 'var(--mainFontFamily, system-ui)' : fonts[s.font] };
+    for (const [name, value] of Object.entries(vars)) this.style(this.chat, `--fq-${name}`, String(value));
+    for (const node of [this.controls, this.readerTop]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(12px, 2vw, 24px)');
+    for (const [key, value] of [['gutter', s.gutter], ['width', s.width], ['gap', s.floorGap]]) {
+      this.attribute(document.body, `data-fq-native-${key}`, !appearance && value > 0 ? '' : null);
+    }
+  }
   apply(changed, layoutChanged = true) {
     const anchor = layoutChanged && document.body.hasAttribute('data-fq-mode') ? this.layoutAnchor() : null;
     if (this.syncLibraryMode() && changed) changed = 'mode';
     const s = this.state, reading = s.mode !== 'native', appearance = reading && s.appearancePolicy !== 'fusion';
+    if (typographySliders.has(changed)) {
+      this.applyTypography(s, appearance);
+      syncTypographySlider(this.panel, this.readingSheet, s, changed);
+      this.updatePreview();
+      if (anchor) this.restoreLayoutAnchor(anchor);
+      else this.queueLayout(true);
+      return;
+    }
     for (const node of [document.documentElement, document.body]) {
       this.attribute(node, 'data-fq-enabled', appearance ? '' : null);
       this.attribute(node, 'data-fq-reading', reading ? '' : null);
@@ -645,9 +666,7 @@ export class Reader {
     this.themeIsolation.sync(appearance);
     this.host.syncAppearance?.();
     this.applyColors();
-    const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? this.customization.readingFamily() : s.font === 'system' && !appearance && !s.globalFont ? 'var(--mainFontFamily, system-ui)' : fonts[s.font] };
-    for (const [name, value] of Object.entries(vars)) this.style(this.chat, `--fq-${name}`, String(value));
-    for (const node of [this.controls, this.readerTop]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(12px, 2vw, 24px)');
+    this.applyTypography(s, appearance);
     const body = document.body;
     for (const key of ['mode', 'method', 'separator']) this.attribute(body, `data-fq-${key}`, s[key]);
     this.attribute(body, 'data-fq-user-style', s.userStyle);
@@ -665,9 +684,6 @@ export class Reader {
       this.eyeCareOverlay.style.setProperty('--fq-eyecare-dim', String(dim));
     }
     this.ambient?.sync(reading ? s.ambientEffect : 'off');
-    for (const [key, value] of [['gutter', s.gutter], ['width', s.width], ['gap', s.floorGap]]) {
-      this.attribute(body, `data-fq-native-${key}`, !appearance && value > 0 ? '' : null);
-    }
     for (const key of ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'prompt', 'modelIcon']) {
       let value = s[key];
       if (value === 'auto' && appearance && s.readerStyle === 'jjwxc' && ['standard', 'light', 'immersive'].includes(s.mode)) value = key === 'chapter' ? 'show' : 'hide';
@@ -752,13 +768,17 @@ export class Reader {
   syncMessageObserver() {
     if (!this.messageResizeObserver) return;
     if (!this.active || !this.pager?.active()) {
+      this.observedList = null;
       if (this.observedMessages?.size) {
         this.messageResizeObserver.disconnect();
         this.observedMessages.clear();
       }
       return;
     }
-    const next = new Set(this.getMessages());
+    const messages = this.getMessages();
+    if (this.observedList === messages) return;
+    this.observedList = messages;
+    const next = new Set(messages);
     for (const node of this.observedMessages) if (!next.has(node)) { this.messageResizeObserver.unobserve(node); this.observedMessages.delete(node); }
     for (const node of next) if (!this.observedMessages.has(node)) { this.messageResizeObserver.observe(node); this.observedMessages.add(node); }
   }
@@ -834,7 +854,7 @@ export class Reader {
   observeDraft(signal) {
     const input = document.getElementById('send_textarea'); if (!input) return;
     const reveal = () => {
-      if (this.draftFrame || this.state.mode !== 'immersive') return;
+      if (this.draftFrame || this.state.mode !== 'immersive' || document.body.hasAttribute('data-fq-composing')) return;
       this.draftFrame = requestAnimationFrame(() => {
         this.draftFrame = 0;
         if (this.active && this.state.mode === 'immersive' && !this.isGenerating && input.value.trim() && !document.body.hasAttribute('data-fq-composing')) this.compose(true, false);
@@ -852,8 +872,8 @@ export class Reader {
     }
   }
   compose(value, focus = true) {
-    const currentChapter = this.pager?.active() ? this.pager.current()?.node.getAttribute('mesid') : this.anchor(.5)?.id;
     value = value && this.state.mode === 'immersive';
+    const currentChapter = value && (this.pager?.active() ? this.pager.current()?.node.getAttribute('mesid') : this.anchor(.5)?.id);
     // 先释放输入框焦点再隐藏 #form_sheld，避免 iOS WebKit 在隐藏已聚焦输入框时卡住键盘视口高度。
     const hadFocus = !value && !!document.getElementById('form_sheld')?.contains(document.activeElement);
     if (hadFocus) document.activeElement.blur();
@@ -890,7 +910,8 @@ export class Reader {
   }
   refreshMessageActions() {
     const id = this.messageSelect.value;
-    const message = /^\d+$/.test(id) ? this.chat.querySelector(`:scope > .mes[mesid="${id}"]`) : null;
+    this.getMessages();
+    const message = /^\d+$/.test(id) ? this.messageIndex.get(Number(id)) : null;
     const permitted = this.state.actions !== 'hide' && !this.isGenerating;
     const available = node => this.nativeActionAvailable(node, message);
     this.nativeEditTarget = permitted ? message?.querySelector('.mes_edit') : null;
@@ -1017,7 +1038,7 @@ export class Reader {
       this.followGeneration = false;
       this.generationFrame = requestAnimationFrame(() => {
         if (!this.active || this.state.mode !== 'immersive') return;
-        const last = [...this.chat.querySelectorAll(':scope > .mes[mesid]')].at(-1);
+        const last = this.getMessages().at(-1);
         if (last) this.restoreAnchor({ id: Number(last.getAttribute('mesid')), ratio: 0 });
         this.pager.reset(); this.queueLayout(true);
       });
@@ -1064,11 +1085,14 @@ export class Reader {
       ? (shared?.anchor ?? this.anchor(.5))?.id
       : turning ? resolved?.topEntry?.node.getAttribute('mesid') : (resolved?.midAnchor ?? resolved?.anchor)?.id;
     const jjwxc = this.state.readerStyle === 'jjwxc';
+    if (!progressOnly) {
+      const prevDisabled = !turning || this.chat.scrollTop <= 2, nextDisabled = !turning || this.pager.end >= (this.pager.contentEnd ?? this.chat.scrollHeight) - 2;
+      setValue(this.controlNodes.get('prev'), 'disabled', prevDisabled); setValue(this.controlNodes.get('next'), 'disabled', nextDisabled);
+    }
     setValue(this.footerPage, 'textContent', jjwxc && current != null ? `第 ${current} 章` : label); setValue(this.pageLabel, 'textContent', label);
     setValue(this.pageLabel, 'title', turning ? '当前已加载内容的估算页码' : label);
     if (current != null) this.visibleChapterId = current;
-    if (progressOnly) return;
-    const prevDisabled = !turning || this.chat.scrollTop <= 2, nextDisabled = !turning || this.pager.end >= (this.pager.contentEnd ?? this.chat.scrollHeight) - 2;
+    if (scrolling) return;
     setValue(this.controls, 'hidden', false); setValue(this.readerTop, 'hidden', false);
     const library = this.state.appearancePolicy === 'library';
     const visible = { prev: turning, next: turning, resume: pages && this.pager.fallback && !this.isGenerating,
@@ -1083,7 +1107,6 @@ export class Reader {
     // 菜单为空时保留「阅读设置」，避免沉浸模式失去入口。
     if (!shown) setValue(this.controlNodes.get('settings'), 'hidden', false);
     for (const action of ['prev', 'next']) setValue(this.controlNodes.get(action), 'hidden', !visible[action]);
-    setValue(this.controlNodes.get('prev'), 'disabled', prevDisabled); setValue(this.controlNodes.get('next'), 'disabled', nextDisabled);
     const reveal = this.controlNodes.get('reveal'), revealLabel = document.body.hasAttribute('data-fq-revealed') ? '继续沉浸' : '唤出顶栏';
     setValue(reveal, 'textContent', revealLabel); setValue(reveal, 'ariaLabel', revealLabel); setValue(reveal, 'title', revealLabel);
     setValue(this.pagerBar, 'hidden', !!this.isGenerating); setValue(this.footerPage, 'hidden', !jjwxc);
@@ -1970,7 +1993,7 @@ export class Reader {
     this.originalStyles.clear();
     for (const url of [this.bgURL, this.thumbURL]) if (url) URL.revokeObjectURL(url);
     this.bgURL = this.thumbURL = null; this.bgSignature = null;
-    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = null; this.observedMessages?.clear(); this.tocCache = null; this.tocMetaKeys = null; this.searchIndex.clear(); this.moodCache.clear(); this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
+    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.observedList = this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = null; this.observedMessages?.clear(); this.tocCache = null; this.tocMetaKeys = null; this.searchIndex.clear(); this.moodCache.clear(); this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
     closeAssetDatabase();
   }
 }

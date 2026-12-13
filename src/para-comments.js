@@ -86,9 +86,8 @@ function makeId(prefix = 'c') {
  * @param {number | string} mesId
  * @returns {{ paragraphs: Record<string, Array<object>>, chapterReviews: Array<object>, updatedAt: number }}
  */
-export function getChapterComments(bookKey, mesId) {
-    const store = loadStore();
-    const entry = store.chapters?.[makeChapterKey(bookKey, mesId)];
+export function getChapterComments(bookKey, mesId, chapters = exportCommentData()) {
+    const entry = chapters[makeChapterKey(bookKey, mesId)];
     if (!entry) {
         return { paragraphs: {}, chapterReviews: [], updatedAt: 0 };
     }
@@ -380,7 +379,7 @@ export function storeGeneratedChapterComments({ bookKey, mesId, paragraphs, gene
  * @param {() => object} ctx.getApiConfig
  * @param {(msg: string) => void} [ctx.onToast]
  */
-export function mountChapterCommentsUI(mesTextEl, ctx) {
+export function mountChapterCommentsUI(mesTextEl, ctx, chapters) {
     if (!mesTextEl) return;
     const { bookKey, mesId, getApiConfig, onToast = () => {}, signal, isCurrent = () => true, onSave } = ctx;
     if (signal?.aborted || !isCurrent()) return;
@@ -396,7 +395,7 @@ export function mountChapterCommentsUI(mesTextEl, ctx) {
     ctx.cleanup = () => { badges.forEach(b => b.remove()); mountedSection?.remove(); };
     const refresh = () => { if (!signal?.aborted && isCurrent()) { mountChapterCommentsUI(mesTextEl, ctx); ctx.onLayout?.(); } };
 
-    const data = getChapterComments(bookKey, mesId);
+    const data = getChapterComments(bookKey, mesId, chapters);
 
     // 1. 段尾评论气泡
     pEls.forEach((pEl, idx) => {
