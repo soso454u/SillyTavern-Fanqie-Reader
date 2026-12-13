@@ -27,6 +27,22 @@ export async function readShelfHistory(host, id) {
   try { return await (host.core?.getPastCharacterChats ?? host.context().getPastCharacterChats)(id); }
   finally { perfEnd('shelf.history', start); }
 }
+export async function readShelfRecent(host, signal) {
+  const start = perfStart();
+  try {
+    const context = host.context();
+    const headers = context.getRequestHeaders ?? host.core?.getRequestHeaders;
+    if (!headers) throw new Error('当前酒馆缺少最近聊天读取接口。');
+    const response = await fetch('/api/chats/recent', {
+      method: 'POST', headers: headers(), signal, cache: 'no-cache',
+      body: JSON.stringify({ max: 15, pinned: [] }),
+    });
+    if (!response.ok) throw new Error('读取酒馆最近聊天失败，请稍后重试。');
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error('酒馆返回的最近聊天格式无效。');
+    return rows;
+  } finally { perfEnd('shelf.recent', start); }
+}
 
 // 适配 v2.3 补丁；角色用头像文件名标识，避免排序后 characterId 指向其他人。
 function allShelfBooks() {
@@ -51,6 +67,15 @@ export function setShelfBookCover(key, value) {
 export function removeShelfBook(key) { editShelfBook(key, x => ({ ...x, removed: true })); }
 export function restoreShelfBook(key) { editShelfBook(key, x => ({ ...x, removed: false })); }
 function shelfPercent(book) { return Math.max(0, Math.min(100, Math.round(((book.currentId || 0) + (book.ratio || 0)) / Math.max(1, book.totalChapters) * 100))); }
+function shelfTimestamp(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const text = String(value ?? '').trim();
+  if (!text) return 0;
+  const numeric = Number(text);
+  if (Number.isFinite(numeric)) return numeric;
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 function shelfTime(at) {
   if (!Number.isFinite(at) || at <= 0) return '';
   const date = new Date(at), now = new Date(), day = 86400000;
@@ -385,7 +410,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     renderHero();
     dialog.report(matches.length ? `${matches.length} ${matches[0].character ? '位角色' : '本'}` :
       term || byTag || (favoritesOnly && !selected && view === '角色') ? '没有匹配项' : selected ? '未读到聊天记录，可在酒馆打开角色后重试。' :
-      view === '收藏' ? '还没有收藏。进入角色，点聊天下方的 ☆ 即可收藏。' : view === '最近' ? '暂无本机阅读记录' : '暂无角色，请先在酒馆添加角色。');
+      view === '收藏' ? '还没有收藏。进入角色，点聊天下方的 ☆ 即可收藏。' : view === '最近' ? '暂无酒馆最近聊天' : '暂无角色，请先在酒馆添加角色。');
     saved = matches[0]?.bookKey ? new Map(listShelfBooks().map(x => [x.bookKey, x])) : null;
     cursor = 0;
     appendBatch();
@@ -477,7 +502,33 @@ export function openLibraryHome(editorial, initialTab = '书架') {
       items = characters().map(character => ({ character, title: character.name || '未命名角色' }));
     } else if (view === '收藏') {
       items = listShelfBooks().filter(book => book.favorite);
-    } else items = history();
+    } else {
+      dialog.report('正在读取酒馆最近聊天…');
+      let rows;
+      try { rows = await readShelfRecent(r.host, dialog.signal); }
+      catch (error) {
+        if (!dialog.signal.aborted && token === revision) dialog.report(error.message || '读取最近聊天失败');
+        return;
+      }
+      if (dialog.signal.aborted || token !== revision) return;
+      const context = r.host.context(), archive = new Map(), books = [];
+      for (const row of rows) {
+        const file = shelfFileId(row);
+        if (!file || !row?.file_name) continue;
+        const group = shelfHasGroup(row.group) ? context.groups?.find(x => String(x.id) === String(row.group)) : null;
+        const character = group ? null : context.characters?.find(x => x?.avatar === row.avatar);
+        if (!group && !character) continue;
+        const book = group ? {
+          avatar: '', groupId: group.id, characterName: group.name || row.char_name || '未命名群组', chatFile: file, title: file,
+          bookKey: `group:${group.id}:${file}`, coverUrl: '',
+        } : makeBook(character, file);
+        const record = r.state.records[book.bookKey];
+        archive.set(book.bookKey, row.file_name);
+        books.push({ ...book, totalChapters: row.chat_items, currentId: record?.id, ratio: record?.ratio, lastReadAt: shelfTimestamp(row.last_mes) });
+      }
+      dialog.archive = archive;
+      items = books;
+    }
     render();
     perfEnd('shelf.list', started, items.length);
   }

@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULTS, DEFAULT_TOOLBAR, PRESET_KEYS, normalize, presetSnapshot, mergePreset } from '../src/config.js';
 import { readBackupFile, summarizeBackup, formatBytes } from '../src/data-manager.js';
+import { readShelfRecent } from '../src/bookshelf.js';
 
 test('沉浸工具栏只保留已知项目并去重，顺序即显示顺序', () => {
   assert.deepEqual(normalize({ toolbar: ['share', 'bad', 'settings', 'share', 'palette'] }).toolbar, ['share', 'settings', 'palette']);
@@ -92,4 +93,24 @@ test('跨模式预览和还原不改变两套背景及预览期间的阅读记�
   assert.equal(reader.state.background, 'paper');
   assert.equal(reader.state.fusionBackground, 'native');
   assert.equal(reader.state.records.a.id, 9);
+});
+
+test('书架最近读取酒馆原生最近聊天接口', async () => {
+  const originalFetch = globalThis.fetch, calls = [];
+  const rows = [{ file_name: '角色 - 2026-12-13@14h42m54s.jsonl', avatar: '角色.png', chat_items: 117 }];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, json: async () => rows };
+  };
+  try {
+    const signal = new AbortController().signal;
+    const host = { context: () => ({ getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) }) };
+    assert.deepEqual(await readShelfRecent(host, signal), rows);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, '/api/chats/recent');
+    assert.equal(calls[0].options.method, 'POST');
+    assert.equal(calls[0].options.cache, 'no-cache');
+    assert.equal(calls[0].options.signal, signal);
+    assert.deepEqual(JSON.parse(calls[0].options.body), { max: 15, pinned: [] });
+  } finally { globalThis.fetch = originalFetch; }
 });
