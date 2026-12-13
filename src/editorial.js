@@ -81,69 +81,113 @@ export class ReaderEditorial {
     this.shelfSignature = signature;
   }
   syncLibrary(enabled) {
-    if (!!this.libraryBar === enabled) return;
+    if (!!this.library === enabled) return;
     if (!enabled) {
       this.home?.close();
       clearTimeout(this.toolsTimer);
       this.drawerWatch.disconnect();
-      this.libraryEvents.abort();
-      this.libraryBar.remove();
-      this.libraryBar = null;
+      this.library.events.abort();
+      this.toolPage?.remove(); this.toolPage = null;
+      this.library = null;
+      this.toolOrigin = null;
+      document.body.removeAttribute('data-fq-library');
+      document.body.removeAttribute('data-fq-native-tools');
       return;
     }
-    const home = element('button', { type: 'button', text: '书架' });
-    const tools = element('button', { type: 'button', text: '酒馆工具' });
-    this.libraryBar = element('div', { id: 'fq-library-bar' }, [home, tools]);
-    home.addEventListener('click', () => this.openShelf());
-    tools.addEventListener('click', () => this.expandTools(true));
+    // 书架模式不显示酒馆顶栏；工具从「我的」打开为整页，抽屉全部关闭后回到来源页。
+    this.library = { events: new AbortController(), expanded: false };
+    document.body.setAttribute('data-fq-library', '');
+    const back = element('button', { type: 'button', class: 'fq-tool-back' }, [element('span', { class: 'fq-tool-back-label', text: '返回' })]);
+    this.toolPage = element('div', { id: 'fq-tool-page', 'aria-hidden': 'true' }, [element('header', {}, [back, element('strong', { class: 'fq-tool-title' }), element('span', { class: 'fq-tool-spacer', 'aria-hidden': 'true' })])]);
+    back.addEventListener('click', () => this.leaveTool().catch(error => this.reader.notice(error.message)), { signal: this.library.events.signal });
+    document.body.append(this.toolPage);
     const navbar = document.getElementById('top-settings-holder');
-    navbar.prepend(this.libraryBar);
-    // 只监听原生面板自身的开关，避免观察角色列表或聊天正文的变化。
-    this.libraryEvents = new AbortController();
     const touch = () => this.resetToolsTimer();
+    // 只监听原生面板自身的开关，避免观察角色列表或聊天正文的变化。
     this.drawerWatch = new MutationObserver(touch);
     for (const panel of navbar.querySelectorAll(':scope > .drawer > .drawer-content')) {
       this.drawerWatch.observe(panel, { attributes: true, attributeFilter: ['class'] });
     }
     for (const event of ['pointerdown', 'keydown', 'focusin']) {
-      navbar.addEventListener(event, touch, { signal: this.libraryEvents.signal, passive: true });
+      navbar.addEventListener(event, touch, { signal: this.library.events.signal, passive: true });
     }
     this.resetToolsTimer();
     this.syncLibraryPage();
   }
+  // 固定在侧边的抽屉不算打开的工具页。
+  openTools() { return [...document.querySelectorAll('#top-settings-holder > .drawer > .drawer-content.openDrawer:not(.pinnedOpen)')]; }
+  toolsOpen() { return this.openTools().length > 0; }
+  syncToolPage() {
+    const page = this.toolPage; if (!page) return;
+    const drawer = this.openTools()[0]?.parentElement;
+    const icon = drawer?.querySelector(':scope > .drawer-toggle .drawer-icon');
+    const title = drawer?.id === 'fq-reader-drawer' ? '阅读设置' : (icon?.getAttribute('title') || drawer?.querySelector(':scope > .drawer-toggle')?.getAttribute('title') || '').trim();
+    if (drawer) page.querySelector('.fq-tool-title').textContent = title || '酒馆工具';
+    page.querySelector('.fq-tool-back-label').textContent = this.toolOrigin || '返回';
+    page.setAttribute('aria-hidden', String(!this.library?.expanded));
+  }
+  async leaveTool() {
+    clearTimeout(this.toolsTimer);
+    for (const panel of this.openTools()) {
+      const toggle = panel.parentElement.querySelector(':scope > .drawer-toggle');
+      if (toggle && panel.classList.contains('openDrawer')) await this.reader.host.toggleDrawer(toggle);
+    }
+    if (this.library && !this.toolsOpen()) this.closeTools();
+  }
   syncHomeTools() {
     if (!this.home?.page) return;
-    this.home.overlay.classList.toggle('fq-tools-visible', this.libraryBar.classList.contains('expanded'));
+    this.home.overlay.classList.toggle('fq-tools-visible', !!this.library?.expanded);
     this.reader.nativeUI.sync();
+  }
+  setToolsExpanded(expanded) {
+    const library = this.library;
+    if (!library || library.expanded === expanded) return;
+    library.expanded = expanded;
+    document.body.toggleAttribute('data-fq-native-tools', expanded);
+    this.syncToolPage();
   }
   resetToolsTimer() {
     clearTimeout(this.toolsTimer);
-    const bar = this.libraryBar;
-    if (!bar) return;
-    if (bar.parentElement.querySelector(':scope > .drawer > .drawer-content.openDrawer')) {
-      bar.classList.add('expanded');
-    } else if (bar.classList.contains('expanded')) {
-      this.toolsTimer = setTimeout(() => {
-        bar.classList.remove('expanded');
-        this.syncHomeTools();
-      }, 8000);
-    }
+    if (!this.library) return;
+    if (this.toolsOpen()) this.setToolsExpanded(true);
+    // 切换抽屉时会短暂全部关闭，稍等再收起，避免顶栏闪动。
+    else if (this.library.expanded) this.toolsTimer = setTimeout(() => { if (this.library && !this.toolsOpen()) this.closeTools(); }, 700);
+    this.syncToolPage();
     this.syncHomeTools();
   }
-  expandTools(expanded) {
-    if (!this.libraryBar) return;
-    this.libraryBar.classList.toggle('expanded', expanded);
-    this.resetToolsTimer();
-    if (expanded && this.reader.state.mode === 'immersive') this.reader.reveal(true);
+  closeTools() {
+    this.setToolsExpanded(false);
+    this.syncHomeTools();
+    const origin = this.toolOrigin;
+    this.toolOrigin = null;
+    if (origin && !this.home && this.library) this.openShelf(origin);
   }
-  async openCharacters() {
-    const toggle = document.getElementById('rightNavDrawerIcon')?.closest('.drawer-toggle');
-    const panel = document.getElementById('right-nav-panel');
-    if (!toggle || !panel) throw new Error('当前酒馆未找到角色管理入口。');
+  expandTools(expanded) {
+    if (!this.library) return;
+    this.setToolsExpanded(expanded);
+    this.resetToolsTimer();
+  }
+  async openNativeTool(drawer, origin = '我的') {
+    const toggle = drawer?.querySelector(':scope > .drawer-toggle'), panel = drawer?.querySelector(':scope > .drawer-content');
+    if (!toggle || !panel) throw new Error('未找到这个酒馆工具的入口。');
+    this.toolOrigin = this.library ? origin : null;
     if (!this.home?.page) this.home?.close();
     this.expandTools(true);
     if (!panel.classList.contains('openDrawer')) await this.reader.host.toggleDrawer(toggle);
-    if (!this.libraryBar || !panel.classList.contains('openDrawer')) return;
+    this.resetToolsTimer();
+    return panel;
+  }
+  openReadingSettings() {
+    this.toolOrigin = this.library ? '我的' : null;
+    if (!this.home?.page) this.home?.close();
+    this.expandTools(true);
+    return this.reader.openReadingPanel(false);
+  }
+  async openCharacters() {
+    const holder = document.getElementById('rightNavDrawerIcon')?.closest('.drawer');
+    if (!holder || !document.getElementById('right-nav-panel')) throw new Error('当前酒馆未找到角色管理入口。');
+    const panel = await this.openNativeTool(holder);
+    if (!panel.classList.contains('openDrawer')) return;
     if (this.reader.host.core?.menu_type !== 'characters') document.getElementById('rm_button_characters')?.click();
   }
   isLibraryHomepage() {
@@ -153,14 +197,13 @@ export class ReaderEditorial {
     return !!r.chat.querySelector('.welcomePanel') || !r.host.context().chat?.some(message => message?.is_user);
   }
   syncLibraryPage() {
-    if (!this.libraryBar) return;
+    if (!this.library) return;
     if (!this.isLibraryHomepage()) this.home?.close();
     else if (!this.openingBook && !this.home?.page) {
       this.home?.close();
       this.openShelf();
     }
-  }
-  async openBook(book, dialog) {
+  }  async openBook(book, dialog) {
     const r = this.reader, startKey = r.chatKey;
     if (this.openingBook || r.isGenerating || r.editingMessage || r.chat.querySelector('.edit_textarea')) throw new Error('请先结束正文生成或编辑，再切换书架。');
     this.openingBook = true;
@@ -206,14 +249,13 @@ export class ReaderEditorial {
       if (!dialog.signal.aborted && dialog.report) dialog.report(error.message);
       else r.notice(error.message || '书架续读失败');
     }
-    finally { this.openingBook = false; if (this.libraryBar && !r.getChatKey() && !this.home) this.syncLibraryPage(); }
+    finally { this.openingBook = false; if (this.library && !r.getChatKey() && !this.home) this.syncLibraryPage(); }
   }
-  openShelf() {
-    if (!this.libraryBar) return this.openSavedShelf();
-    if (this.home) return this.home;
-    this.expandTools(false);
-    this.home = openLibraryHome(this);
-    if (this.home.page) this.syncHomeTools();
+  openShelf(tab = '书架') {
+    if (!this.library) return this.openSavedShelf();
+    if (this.home) { this.home.navigate?.(tab); return this.home; }
+    if (!this.toolsOpen()) this.expandTools(false);
+    this.home = openLibraryHome(this, tab);    if (this.home.page) this.syncHomeTools();
     else this.reader.nativeUI.sync();
     this.home.signal.addEventListener('abort', () => {
       this.home = null;

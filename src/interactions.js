@@ -15,7 +15,7 @@ export function installReadingInteractions(reader, signal) {
     for (let el = target; el && el !== chat; el = el.parentElement) if (el.tagName?.includes('-')) return false;
     return true;
   };
-  const fastBusy = () => reader.isGenerating || !!reader.editingMessage || document.body.matches('[data-fq-composing],[data-fq-tools]') || !reader.directorySheet.hidden || reader.panel.classList.contains('openDrawer');
+  const fastBusy = () => reader.isGenerating || !!reader.editingMessage || document.body.matches('[data-fq-composing],[data-fq-tools]') || !reader.directorySheet.hidden || !reader.floorMenu.hidden || reader.panel.classList.contains('openDrawer');
   const busy = () => fastBusy() || !!document.querySelector('.popup:not([hidden]):not([style*="display: none"]),#fq-share-dialog:not([hidden])');
   let down, previous, singleTimer, lastScroll = -Infinity, ignoreUntil = 0, lastTouch = -Infinity;
   const cancelSingle = () => clearTimeout(singleTimer);
@@ -26,9 +26,11 @@ export function installReadingInteractions(reader, signal) {
   const fastQuiet = () => !fastBusy() && performance.now() >= ignoreUntil && performance.now() - lastScroll >= 400;
   const edit = target => {
     if (reader.state.focusSpotlight && !reader.pager.active()) return;
-    const enabled = reader.state.textEdit === 'all' || reader.state.textEdit === 'immersive' && reader.state.mode === 'immersive';
+    const immersive = reader.state.mode === 'immersive', menu = reader.state.textEdit === 'menu' && immersive;
+    const enabled = menu || reader.state.textEdit === 'all' || reader.state.textEdit === 'immersive' && immersive;
     if (!enabled || !quiet() || window.getSelection()?.isCollapsed === false) return;
     const message = target.closest('#chat > .mes'), button = message?.querySelector('.mes_edit');
+    if (menu) { reader.openFloorMenu(message); return; }
     if (button && !button.hasAttribute('disabled')) button.click();
   };
   const settings = () => {
@@ -69,7 +71,7 @@ export function installReadingInteractions(reader, signal) {
     if (!quiet() || window.getSelection()?.isCollapsed === false) return;
     const target = event.target, top = chat.scrollTop;
     // 先给双击／选字和卡片自己的事件处理留出时间，再执行一次单击编辑。
-    singleTimer = setTimeout(() => { if (target.isConnected && !event.defaultPrevented && Math.abs(chat.scrollTop - top) < 2) edit(target); }, 350);
+    singleTimer = setTimeout(() => { if (target.isConnected && !event.defaultPrevented && Math.abs(chat.scrollTop - top) < 2) edit(target); }, 300);
   }, { signal });
   signal.addEventListener('abort', cancelSingle, { once: true });
   chat.addEventListener('click', event => {

@@ -79,10 +79,10 @@ export const DEFAULTS = Object.freeze({
   size: 18, leading: 1.95, paragraph: 0.9, letter: 0, gutter: 0, floorGap: 0,
   indent: 'none', align: 'left', width: 0, font: 'system', globalFont: false, customFont: '', fontSource: 'local', fontURL: '', fontAsset: '', separator: 'line',
   background: 'none', customImage: 'custom', bgOpacity: 0.18, mask: 0.55, fit: 'cover', attachment: 'fixed', bgScope: 'reading',
-  appearancePolicy: 'full', fusionBackground: 'native', fusionCustomImage: 'custom',
+  appearancePolicy: 'full', fusionBackground: 'native', fusionCustomImage: 'custom', libraryReturnMode: '',
   mode: 'native', method: 'pages', animation: 'none', userStyle: 'line',
   avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto', prompt: 'auto', modelIcon: 'auto',
-  textEdit: 'immersive', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
+  textEdit: 'menu', immersiveInput: 'toggle', ambientEffect: 'off', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
   enableBookshelf: false, enableLorePopover: false, enableTextReplacer: false, enableVolumeFrontispiece: false, hideNonGreetingSwipes: false, enableMoodRibbon: false, enableParaComments: false, dialogueTint: false, focusSpotlight: false,
   commentApiMode: 'st-quiet', commentApiBaseUrl: '', commentApiModel: '', commentVibe: 'mixed', commentCustomPrompt: '',
   dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
@@ -95,7 +95,7 @@ const ranges = {
   bgOpacity: [0, 1], mask: [0, 1], paperOpacity: [0, 1], panelOpacity: [0, 1],
   eyeCareWarmth: [0, 0.4], eyeCareDim: [0, 0.45], autoScrollSpeed: [1, 10],
 };
-const choices = { commentApiMode: ['st-quiet', 'main-hook', 'openai'], commentVibe: Object.keys(COMMENT_VIBES), tapZoneMode: ['edge', 'onehand-right', 'onehand-left', 'swipe-only'], appearancePolicy: ['full', 'fusion', 'library'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
+const choices = { commentApiMode: ['st-quiet', 'main-hook', 'openai'], commentVibe: Object.keys(COMMENT_VIBES), tapZoneMode: ['edge', 'onehand-right', 'onehand-left', 'swipe-only'], appearancePolicy: ['full', 'fusion', 'library'], libraryReturnMode: ['standard', 'illustrated', 'light'], immersiveInput: ['toggle', 'pinned'], ambientEffect: ['off', 'rain', 'storm', 'snow', 'meteor', 'petal', 'bamboo', 'heart'], fusionBackground: BACKGROUNDS.map(x => x[0]), readerStyle: ['fanqie', 'jjwxc'], theme: ['auto', ...Object.keys(PALETTES)], indent: ['none', 'two'], align: ['left', 'justify'], font: ['system', 'song', 'hei', 'kai', 'custom'], separator: ['none', 'line', 'chapter', 'ornament'], background: BACKGROUNDS.map(x => x[0]), fit: ['cover', 'contain', 'tile', 'center'], attachment: ['fixed', 'scroll'], bgScope: ['reading', 'global'], mode: ['native', 'standard', 'illustrated', 'light', 'immersive'], method: ['scroll', 'pages'], animation: ['none', 'slide', 'paper'], userStyle: ['line', 'unified'], ...Object.fromEntries(['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions'].map(k => [k, ['auto', 'show', 'hide']])) };
 // 融合与独立外观分别保存背景选择。
 export function backgroundKey(state) {
   return state.appearancePolicy === 'fusion' && state.mode !== 'native' ? 'fusionBackground' : 'background';
@@ -176,7 +176,7 @@ export function normalize(input = {}, includeLibrary = true) {
   }
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
-  for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
+  for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'menu', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
   for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'desktopShortcuts', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   for (const key of ['commentApiModel', 'commentCustomPrompt']) if (typeof input[key] === 'string') value[key] = input[key].trim().slice(0, key === 'commentCustomPrompt' ? 1000 : 200);

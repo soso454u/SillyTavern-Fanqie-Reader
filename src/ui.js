@@ -34,6 +34,7 @@ const schema = {
     ['fit', '图片布局', options('cover:铺满|contain:适应|tile:平铺|center:居中')],
     ['attachment', '背景移动', options('fixed:固定|scroll:随正文滚动')],
     ['bgScope', '背景区域', options('reading:阅读区域|global:全局背景')],
+    ['ambientEffect', '全屏氛围动效', options('off:关闭|rain:小雨|storm:暴雨|snow:小雪|meteor:流星|petal:花瓣|bamboo:竹叶|heart:小心心')],
   ],
   reading: [
     ['mode', '阅读模式', options('native:保留酒馆外观|standard:标准模式|illustrated:插画阅读|light:轻阅读模式|immersive:沉浸模式')],
@@ -59,7 +60,7 @@ const schema = {
   interface: [
     ...Object.entries({ avatar: '头像', name: '角色名称', time: '时间', tokens: 'Token', timer: '生成耗时', chapter: '章节编号', actions: '消息操作', modelIcon: '模型图标（问号）', prompt: '提示词查看按钮' }).map(([k, v]) => [k, v, options('auto:随模式及原生设置|show:显示|hide:隐藏')]),
     ['hideNonGreetingSwipes', '隐藏非开场白切换箭头', 'check'],
-    ['textEdit', '单击正文编辑', options('off:关闭|immersive:只在沉浸模式|all:所有模式')], ['selectionTools', '选字后显示划线与分享', 'check'],
+    ['textEdit', '单击正文', options('off:不响应|menu:弹出楼层菜单（沉浸模式）|immersive:直接编辑（沉浸模式）|all:直接编辑（所有模式）')], ['immersiveInput', '沉浸模式输入框', options('toggle:点笔形按钮展开|pinned:一直显示')], ['selectionTools', '选字后显示划线与分享', 'check'],
     ['userStyle', '用户消息样式', options('line:细竖线区分|unified:与正文统一')],
   ],
 };
@@ -120,9 +121,9 @@ export function bindReaderModal(node, close, signal, { escape = true } = {}) {
 const groups = {
   basic: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['文字与节奏', 'size leading paragraph font globalFont']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['自动滚屏', 'autoScrollSpeed'], ['阅读记忆', 'remember']],
-  personal: [['自定义字体', 'fontSource customFont fontURL fontAsset'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
+  personal: [['自定义字体', 'fontSource customFont fontURL fontAsset'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['氛围动效', 'ambientEffect'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   enhance: [['摘录与批注', 'selectionTools'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
-  advanced: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts']],
+  advanced: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts']],
 };
 const percentSettings = new Set(['bgOpacity', 'mask', 'paperOpacity', 'panelOpacity', 'eyeCareWarmth', 'eyeCareDim']);
 function formatSetting(key, value, unit = '', full = false) {
@@ -138,7 +139,7 @@ const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter'
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
   const note = text => element('p', { class: 'fq-note', text });
-  const folded = new Set(['更多颜色', '自定义字体', '我的主题', '更多排版', '铺设方式', '我的图库', '段评与 AI 书友', '专注与群像', '消息信息', '正文操作', '正文区分', '快捷键', '沉浸工具栏']);
+  const folded = new Set(['更多颜色', '自定义字体', '我的主题', '更多排版', '铺设方式', '我的图库', '段评与 AI 书友', '专注与群像', '消息信息', '正文操作', '正文区分', '快捷键', '沉浸工具栏', '顶栏图标']);
   const group = (title, children = [], className = '') => element(folded.has(title) ? 'details' : 'section', { class: `fq-group ${folded.has(title) ? 'fq-disclosure' : ''} ${className}`, 'data-group': title }, [element(folded.has(title) ? 'summary' : 'h4', { text: title }), ...children]);
   const drawer = element('div', { id: 'fq-reader-drawer', class: 'drawer' });
   const toggle = element('div', { class: 'drawer-toggle drawer-header' }, [
@@ -217,13 +218,14 @@ export function buildPanel(signal, onAction, onSetting) {
   panes.personal.querySelector('[data-group="自己的配色"]').append(note('点选任一色块即自动启用；点基础页的预设可一键切回。'));
   panes.personal.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机字体名、字体直链、@font-face CSS 接口，或上传 WOFF2 / WOFF / TTF / OTF。最多 12 款，文件只存本设备。'));
   panes.personal.querySelector('[data-group="更多排版"]').append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
-  panes.advanced.querySelector('[data-group="正文操作"]').append(note('单击编辑约 350 毫秒后确认；双击仍打开阅读设置，滑动和长按选字不触发。'));
+  panes.advanced.querySelector('[data-group="正文操作"]').append(note('楼层菜单包含编辑、复制、分支、翻译、朗读等这一层的全部操作。单击约 0.3 秒后确认；双击仍打开阅读设置，滑动和长按选字不触发。'));
   panes.reading.querySelector('[data-group="画面与纸色"]').prepend(element('div', { class: 'fq-actions' }, [button('native-backgrounds', '从酒馆背景选择')]));
   panes.personal.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
     element('input', { id: 'fq-theme-name', type: 'text', maxlength: '40', placeholder: '给主题起个名字', 'aria-label': '自定义主题名称' }), button('save-theme', '保存'),
   ]), element('select', { id: 'fq-saved-themes', 'aria-label': '已保存主题' }), element('div', { class: 'fq-actions' }, [
     ...[['load-theme', '应用'], ['delete-theme', '删除'], ['export', '导出'], ['import', '导入']].map(([a, text]) => button(a, text)),
   ]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import', hidden: '' })]));
+  panes.personal.append(group('顶栏图标', [note('给酒馆顶栏的每个按钮换成自己的图片。上传的图片会缩小后存进酒馆设置；也可以填写图片链接。'), element('div', { class: 'fq-top-icon-list', role: 'group', 'aria-label': '顶栏图标' }), element('div', { class: 'fq-actions' }, [element('button', { type: 'button', 'data-top-icon-op': 'reset-all', text: '全部恢复默认' })]), element('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', id: 'fq-top-icon-upload', hidden: '' })]));
   const gallery = element('div', { class: 'fq-backgrounds' });
   for (const [key, title] of BACKGROUNDS) {
     const frame = element('span', { class: `fq-bg-preview fq-bg-${key}` });
@@ -239,7 +241,7 @@ export function buildPanel(signal, onAction, onSetting) {
     element('p', { id: 'fq-library-info', class: 'fq-note' }), element('div', { class: 'fq-actions' }, [button('upload', '上传图片'), button('delete-image', '删除选中图片'), button('reset-background', '重置背景')]),
     element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }),
   ]));
-  panes.reading.querySelector('[data-group="阅读模式"]').append(note('沉浸模式：双击正文打开设置，底部笔形按钮展开输入。'));
+  panes.reading.querySelector('[data-group="阅读模式"]').append(note('沉浸模式：双击正文打开设置，底部笔形按钮展开输入；可在「高级 → 正文操作」改为输入框一直显示。'));
   panes.reading.querySelector('[data-group="翻页方式"]').after(group('沉浸工具栏', [
     note('沉浸模式右下角「···」菜单显示哪些项目、按什么顺序；未勾选的项目隐藏。全部隐藏时保留「阅读设置」。'),
     element('div', { id: 'fq-toolbar-editor', class: 'fq-toolbar-editor', role: 'group', 'aria-label': '菜单项目与顺序' }),
@@ -415,6 +417,7 @@ export function syncPanel(panel, state) {
   panel.querySelector('[data-field="colors.canvas"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-field="colors.panel"]').hidden = state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';
+  panel.querySelector('[data-field="mode"]').hidden = state.appearancePolicy === 'library' && state.mode !== 'native';
   panel.querySelector('[data-field="chapter"]').hidden = state.mode === 'native';
   for (const key of ['separator', 'userStyle']) panel.querySelector(`[data-field="${key}"]`).hidden = state.mode === 'native' || state.appearancePolicy === 'fusion';
 

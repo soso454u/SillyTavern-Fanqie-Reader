@@ -33,8 +33,8 @@ export class ReaderCustomization {
       resource = await loadFontResource(record, this.fontRequest.signal);
       if (this.token !== token || this.signal.aborted) { resource.dispose(); return; }
       this.resource = resource;
-      const anchor = reader.anchor(); reader.style(reader.chat, '--fq-reading-font', this.readingFamily()); reader.syncGlobalFont();
-      if (anchor) reader.restoreAnchor(anchor); reader.queueLayout(true);
+      const anchor = reader.layoutAnchor(); reader.style(reader.chat, '--fq-reading-font', this.readingFamily()); reader.syncGlobalFont();
+      if (anchor) reader.restoreLayoutAnchor(anchor); else reader.queueLayout(true);
       // 只验证少量常用字符；其余分片由浏览器随实际正文加载。
       await document.fonts.load(`18px ${JSON.stringify(resource.family)}`, '书籍模式 Aa 0123');
       if (this.token === token && !this.signal.aborted) { reader.queueLayout(true); reader.notice(`自定义字体已应用${resource.originalFamily ? '：' + resource.originalFamily : ''}。`); }
