@@ -8,21 +8,22 @@ import { EDITORIAL_KEYS, readEditorialStore, saveEditorialStore, openEditorialDi
 
 export function getReplacementRules(bookKey) {
   const store = readEditorialStore(EDITORIAL_KEYS.replacer, { global: [], books: {} });
-  return [...(Array.isArray(store.books?.[bookKey]) ? store.books[bookKey] : []), ...(Array.isArray(store.global) ? store.global : [])].filter(x => typeof x?.find === 'string' && x.find && x.enabled !== false && !x.isRegex).slice(0, 200);
+  return [...(bookKey && Array.isArray(store.books?.[bookKey]) ? store.books[bookKey] : []), ...(Array.isArray(store.global) ? store.global : [])].filter(x => typeof x?.find === 'string' && x.find && x.enabled !== false && !x.isRegex).slice(0, 200);
 }
 export function addReplacementRule({ bookKey, find, replace, scope }) {
-  if (!find || !bookKey) throw new Error('请先打开聊天，并填写原词。');
+  if (!find) throw new Error('请填写原词。');
+  if (!bookKey && scope !== 'global') throw new Error('请先打开聊天。');
   const store = readEditorialStore(EDITORIAL_KEYS.replacer, { global: [], books: {} }), rules = getReplacementRules(bookKey);
   if (rules.length >= 200) throw new Error('当前可用替换规则已达 200 条。');
   const rule = { id: crypto.randomUUID(), find: String(find).slice(0, 100), replace: String(replace || '').slice(0, 200), scope: scope === 'global' ? 'global' : 'book', enabled: true };
   if (rule.scope === 'global') store.global = [rule, ...(Array.isArray(store.global) ? store.global : [])];
-  else store.books = { ...store.books, [bookKey]: [rule, ...(Array.isArray(store.books?.[bookKey]) ? store.books[bookKey] : [])] };
+  else store.books = { ...store.books, [bookKey]: [rule, ...(bookKey && Array.isArray(store.books?.[bookKey]) ? store.books[bookKey] : [])] };
   saveEditorialStore(EDITORIAL_KEYS.replacer, store);
 }
 export function deleteReplacementRule(id, bookKey) {
   const store = readEditorialStore(EDITORIAL_KEYS.replacer, { global: [], books: {} });
   store.global = (Array.isArray(store.global) ? store.global : []).filter(x => x.id !== id);
-  store.books = { ...store.books, [bookKey]: (Array.isArray(store.books?.[bookKey]) ? store.books[bookKey] : []).filter(x => x.id !== id) };
+  if (bookKey) store.books = { ...store.books, [bookKey]: (Array.isArray(store.books?.[bookKey]) ? store.books[bookKey] : []).filter(x => x.id !== id) };
   saveEditorialStore(EDITORIAL_KEYS.replacer, store);
 }
 export function restoreReplacedText(root) {
@@ -87,6 +88,10 @@ export function restoreReplacementSelection(selection, root) {
 export function openReplacerDialog({ bookKey, signal, onChanged, onToast }) {
   const dialog = openEditorialDialog({ id: 'fq-replacer-dialog', title: '阅读替换词典', signal, onToast });
   const find = element('input', { maxlength: '100' }), replace = element('input', { maxlength: '200' }), scope = element('select', {}, [element('option', { value: 'book', text: '仅本书' }), element('option', { value: 'global', text: '全局' })]), list = element('div');
+  if (!bookKey) {
+    scope.options[0].remove();
+    dialog.body.append(element('p', { class: 'fq-note', text: '当前未打开聊天，只显示全局规则。打开聊天后可设置「仅本书」。' }));
+  }
   const render = () => {
     list.replaceChildren();
     for (const rule of getReplacementRules(bookKey)) list.append(element('div', { class: 'fq-editorial-row' }, [element('span', { text: `「${rule.find}」 → 「${rule.replace || '隐藏'}」 · ${rule.scope === 'global' ? '全局' : '本书'}` }), editorialButton('删除', () => dialog.run(() => { deleteReplacementRule(rule.id, bookKey); render(); onChanged(); }))]));

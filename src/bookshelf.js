@@ -502,6 +502,16 @@ export function openLibraryHome(editorial, initialTab = '书架') {
       return node;
     };
     const group = (title, rows) => element('section', { class: 'fq-mine-group' }, [element('h3', { text: title }), element('div', { class: 'fq-mine-list' }, rows)]);
+    const readingGroup = group('阅读', [
+      row('fa-solid fa-book-open-reader', '阅读设置', () => editorial.openReadingSettings(), '字体 · 配色 · 翻页', images['fq-reader-drawer']),
+      row('fa-solid fa-layer-group', '管理书架', () => { if (!homepage) dialog.close(); editorial.openSavedShelf(); }, '置顶 · 封面 · 移出'),
+    ]);
+    if (editorial.library) {
+      const policy = element('label', { class: 'fq-shortcut-edit fq-mine-policy' }, [
+        element('span', { text: '美化接管方式', 'aria-hidden': 'true' }), r.host.createAppearanceSelect(),
+      ]);
+      readingGroup.querySelector('h3').append(policy);
+    }
     const tools = nativeTools(images);
     const toolGroup = group('酒馆工具', []);
     const list = toolGroup.querySelector('.fq-mine-list');
@@ -539,10 +549,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
       element('section', { class: 'fq-mine-profile' }, [avatar, element('div', {}, [element('strong', { text: userName }), element('small', { text: '本机阅读档案' })])]),
       element('div', { class: 'fq-mine-stats' }, [stat(String(listShelfBooks().length), '本', '书架'), stat(String(records.filter(record => record.updatedAt).length), '部', '读过'), stat(time, unit, '阅读时长')]),
       mineStatus,
-      group('阅读', [
-        row('fa-solid fa-book-open-reader', '阅读设置', () => editorial.openReadingSettings(), '字体 · 配色 · 翻页', images['fq-reader-drawer']),
-        row('fa-solid fa-layer-group', '管理书架', () => { if (!homepage) dialog.close(); editorial.openSavedShelf(); }, '置顶 · 封面 · 移出'),
-      ]),
+      readingGroup,
       toolGroup,
       element('p', { class: 'fq-mine-foot', text: '收藏的聊天会加入本机书架；取消收藏后仍保留，可在「管理书架」中移出。' }),
     );

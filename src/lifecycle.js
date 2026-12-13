@@ -100,6 +100,13 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
       loadMore: typeof showMore === 'function'
         ? count => showMore(count)
         : document.getElementById('show_more_messages') ? () => document.getElementById('show_more_messages')?.click() : null,
+      createAppearanceSelect() {
+        const select = appearanceSelect.cloneNode(true);
+        select.removeAttribute('id');
+        select.value = appearanceSelect.value;
+        select.addEventListener('change', changeAppearance);
+        return select;
+      },
       syncAppearance() {
         const state = reader.state;
         appearanceSelect.disabled = !state.enabled;
@@ -176,14 +183,15 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
       } catch (error) { if (!controller.signal.aborted) importStatus.textContent = error.message; }
       finally { if (!controller.signal.aborted) importButton.disabled = false; }
     }, { signal: controller.signal });
-    appearanceSelect.addEventListener('change', () => {
-      const value = appearanceSelect.value;
+    function changeAppearance(event) {
+      const value = event.currentTarget.value;
       if (value === 'native') reader.setting('mode', 'native');
       else {
         reader.setting('appearancePolicy', value);
         if (reader.state.mode === 'native') reader.setting('mode', 'standard');
       }
-    }, { signal: controller.signal });
+    }
+    appearanceSelect.addEventListener('change', changeAppearance, { signal: controller.signal });
     checkbox.addEventListener('change', () => host.setEnabled(checkbox.checked).catch(report), { signal: controller.signal });
     if (token !== epoch) return;
     try {
