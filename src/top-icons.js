@@ -87,7 +87,11 @@ export class TopIconCustomizer {
     if (Object.keys(map).length) context.extensionSettings[TOP_ICON_STORE] = map;
     else delete context.extensionSettings[TOP_ICON_STORE];
     context.saveSettingsDebounced?.();
+    this.refresh();
+  }
+  refresh() {
     this.sync(); this.render();
+    this.reader.enhancements?.editorial?.refreshShortcuts();
     this.reader.enhancements?.editorial?.home?.refreshMine?.();
   }
   mount(group) {
@@ -99,7 +103,7 @@ export class TopIconCustomizer {
       const op = button.dataset.topIconOp, row = button.closest('[data-top-icon]'), key = row?.dataset.topIcon;
       if (op === 'reset-all') {
         const context = this.context(); delete context.extensionSettings[TOP_ICON_STORE]; context.saveSettingsDebounced?.();
-        this.sync(); this.render(); this.reader.enhancements?.editorial?.home?.refreshMine?.(); notice('顶栏图标已全部恢复默认。'); return;
+        this.refresh(); notice('顶栏图标已全部恢复默认。'); return;
       }
       if (!key) return;
       if (op === 'upload') { this.pending = key; this.file.value = ''; this.file.click(); }

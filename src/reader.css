@@ -3040,6 +3040,19 @@ body:has(> #fq-library-home.fq-library-page) :is(#sheld, #options) { visibility:
 @media (hover: hover) { #fq-library-home .fq-mine-row:hover { background: color-mix(in srgb, var(--fq-soft) 70%, transparent); } }
 #fq-library-home .fq-mine-foot { margin: 28px 0 8px; color: var(--fq-muted); font-size: 11.5px; line-height: 1.7; text-align: center; }
 
+#fq-library-home .fq-mine-group h3:has(.fq-shortcut-edit) { display: flex; align-items: center; justify-content: space-between; }
+#fq-library-home .fq-shortcut-edit, #fq-library-home .fq-shortcut-choice {
+  min-height: 32px; margin: 0; border: 0; box-shadow: none; background: transparent; cursor: pointer;
+  font: 13px/1.4 var(--fq-font, system-ui); white-space: nowrap; color: var(--fq-ui-accent); padding: 4px 2px;
+}
+#fq-library-home .fq-shortcut-note { margin: 3px 0 10px; color: var(--fq-muted); font-size: 12px; }
+#fq-library-home .fq-shortcut-row { cursor: default; gap: 8px; }
+#fq-library-home .fq-shortcut-row .fq-mine-label { font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+#fq-library-home .fq-shortcut-choices { display: flex; flex: none; background: var(--fq-soft); padding: 2px; border-radius: 10px; }
+#fq-library-home .fq-shortcut-choice { color: var(--fq-muted); border-radius: 8px; padding-inline: clamp(6px, 2vw, 12px); }
+#fq-library-home .fq-shortcut-choice[aria-pressed="true"] { background: var(--fq-panel); color: var(--fq-ui-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+#fq-library-home .fq-shortcut-choice:not(:first-child)[aria-pressed="true"] { background: var(--fq-ui-accent); color: var(--fq-on-accent); }
+
 /* 底部导航 */
 #fq-library-home .fq-lib-tabbar {
   flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3062,7 +3075,23 @@ body:has(> #fq-library-home.fq-library-page) :is(#sheld, #options) { visibility:
 
 /* 书架模式的阅读页顶栏：返回书架、书名、我的。 */
 #fq-reader-top .fq-reader-title, #fq-reader-top :is([data-reader-action="library-shelf"], [data-reader-action="library-mine"]) { display: none; }
-body[data-fq-library] #fq-reader-top { justify-content: space-between; gap: 8px; }
+#fq-reader-top .fq-top-side { display: none; }
+body[data-fq-library] #fq-reader-top {
+  display: grid; grid-template-columns: minmax(0, 1fr) fit-content(28%) minmax(0, 1fr); gap: 2px;
+  padding-inline: min(var(--fq-gutter, 24px), 6vw);
+}
+body[data-fq-library] #fq-reader-top .fq-top-side { display: flex; align-items: center; min-width: 0; }
+#fq-reader-top :is(.fq-shortcuts-left, .fq-shortcuts-right) {
+  display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x mandatory;
+}
+#fq-reader-top :is(.fq-shortcuts-left, .fq-shortcuts-right)::-webkit-scrollbar { display: none; }
+#fq-reader-top .fq-shortcuts-left { max-width: max(34px, round(down, 100% - 58px, 34px)); }
+#fq-reader-top .fq-shortcuts-right { margin-left: auto; max-width: max(34px, round(down, 100% - 44px, 34px)); }
+#fq-reader-top button[data-shortcut] { display: grid; place-items: center; width: 34px; padding: 0; font-size: 15px; scroll-snap-align: start; }
+#fq-reader-top button[data-shortcut]:focus-visible { outline-offset: -2px; }
+#fq-reader-top img.fq-mine-icon { width: 19px; height: 19px; object-fit: contain; }
+#fq-reader-top button[data-shortcut]:is(:hover,:focus-visible) { color: var(--fq-ui-accent); }
+
 /* 常驻输入框已留出底部安全区，页码栏紧贴输入框。 */
 html[data-fq-enabled] body[data-fq-library][data-fq-input-pinned] #fq-reading-controls {
   min-height: 36px;
@@ -3073,7 +3102,7 @@ body[data-fq-library][data-fq-method="scroll"] #chat { overflow-anchor: auto; }
 body[data-fq-library] #fq-reader-top [data-reader-action="exit"] { display: none; }
 body[data-fq-library] #fq-reader-top :is([data-reader-action="library-shelf"], [data-reader-action="library-mine"]) { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; font-size: 12px; letter-spacing: .06em; }
 body[data-fq-library] #fq-reader-top [data-reader-action="library-shelf"]::before { content: ''; width: 7px; height: 7px; margin: 0 2px 0 3px; border-bottom: 1.5px solid currentColor; border-left: 1.5px solid currentColor; transform: rotate(45deg); }
-body[data-fq-library] #fq-reader-top .fq-reader-title { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; font: 12px/1.5 var(--fq-reading-font, var(--fq-font)); letter-spacing: .12em; text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
+body[data-fq-library] #fq-reader-top .fq-reader-title { display: block; padding-inline: 6px; min-width: 0; overflow: hidden; font: 12px/1.5 var(--fq-reading-font, var(--fq-font)); letter-spacing: .12em; text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
 html[data-fq-enabled] body[data-fq-enabled][data-fq-library] #fq-reader-top::before { content: none; }
 /* 自定义顶栏图标：用图片替换字体图标，保留原按钮与点击区域。 */
 html body #top-settings-holder .drawer-toggle .drawer-icon[data-fq-custom-icon]::before {

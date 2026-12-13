@@ -247,8 +247,13 @@ export class Reader {
     this.penButton.setAttribute('aria-controls', 'form_sheld'); this.penButton.setAttribute('aria-expanded', 'false');
     this.controls.append(this.footerPage, this.pagerBar, this.penButton, this.readingOptions);
     chat.after(this.controls);
-    this.readerTitle = element('span', { class: 'fq-reader-title', 'aria-live': 'off' });
-    this.readerTop = element('div', { id: 'fq-reader-top', hidden: '' }, [readerButton('library-shelf', '书架', '返回书架'), this.readerTitle, readerButton('exit', '退出沉浸'), readerButton('library-mine', '我的')]);
+    this.readerTitle = readerButton('library-character', '', '打开当前角色管理');
+    this.readerTitle.className = 'fq-reader-title';
+    this.readerTop = element('div', { id: 'fq-reader-top', hidden: '' }, [
+      element('div', { class: 'fq-top-side' }, [readerButton('library-shelf', '书架', '返回书架'), element('div', { class: 'fq-shortcuts-left' })]),
+      this.readerTitle, readerButton('exit', '退出沉浸'),
+      element('div', { class: 'fq-top-side' }, [element('div', { class: 'fq-shortcuts-right' }), readerButton('library-mine', '我的')]),
+    ]);
     chat.before(this.readerTop);
     this.readingSheet = buildReadingSheet(signal, (key, value) => {
       if (key === 'theme') this.setting('customColors', false);
@@ -305,6 +310,7 @@ export class Reader {
       if (action === 'prev' || action === 'next') { this.pager.turn(action === 'next' ? 1 : -1); this.updateControls(); }
       else if (action === 'reveal') this.reveal(!document.body.hasAttribute('data-fq-revealed'));
       else if (action === 'exit') this.setting('mode', this.returnMode ?? 'standard');
+      else if (action === 'library-character') this.enhancements.editorial.openCharacters('阅读', true).catch(error => this.notice(error.message));
       else if (action === 'library-shelf' || action === 'library-mine') this.enhancements.editorial.openShelf(action === 'library-mine' ? '我的' : '书架');
       else if (action === 'compose') { if (this.isGenerating) (this.host.context().stopGeneration ?? (() => document.getElementById('mes_stop')?.click()))(); else this.compose(!document.body.hasAttribute('data-fq-composing')); }
       else if (action === 'close-compose') this.compose(false);
@@ -497,7 +503,10 @@ export class Reader {
     this.resizeObserver.observe(chat); this.resizeObserver.observe(sheld);
     this.eventCleanup = [];
     this.commentHook = new ReaderCommentHook(this, signal);
-    this.onNative('APP_READY', () => this.enhancements?.editorial.home?.refreshCharacters());
+    this.onNative('APP_READY', () => {
+      this.enhancements?.editorial.home?.refreshCharacters();
+      this.enhancements?.editorial.refreshShortcuts();
+    });
     this.onNative('CHAT_CHANGED', () => {
       const started = perfStart();
       clearTimeout(this.positionTimer);
@@ -1099,7 +1108,10 @@ export class Reader {
       scroll: pages, pages: !pages, reveal: !library, exit: !library };
     if (library) {
       const context = this.host.context();
-      setValue(this.readerTitle, 'textContent', context.groups?.find(group => String(group.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '');
+      const name = context.groups?.find(group => String(group.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '';
+      setValue(this.readerTitle, 'textContent', name);
+      setValue(this.readerTitle, 'disabled', !name);
+      setValue(this.readerTitle, 'ariaLabel', `${name}，打开角色管理`);
     }
     const enabled = new Set(this.state.toolbar);
     let shown = 0;

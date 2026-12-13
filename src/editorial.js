@@ -7,7 +7,7 @@ import { collectLoreEntries, annotateLoreTerms, clearLoreAnnotations, openLoreEd
 import { getReplacementRules, applyTextReplacements, restoreReplacedText, restoreReplacementSelection, openReplacerDialog } from './text-replacer.js';
 import { mountVolumeFrontispieces, clearVolumeFrontispieces } from './volume-frontispiece.js';
 import { perfStart, perfEnd } from './perf.js';
-import { upsertShelfBook, openBookshelfDialog, openLibraryHome, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
+import { renderLibraryShortcuts, upsertShelfBook, openBookshelfDialog, openLibraryHome, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
 import { element } from './ui.js';
 import { chatDataStore } from './assets.js';
 
@@ -132,8 +132,10 @@ export class ReaderEditorial {
       navbar.addEventListener(event, touch, { signal: this.library.events.signal, passive: true });
     }
     this.resetToolsTimer();
+    this.refreshShortcuts();
     this.syncLibraryPage();
   }
+  refreshShortcuts() { renderLibraryShortcuts(this); }
   // 固定在侧边的抽屉不算打开的工具页。
   openTools() { return [...document.querySelectorAll('#top-settings-holder > .drawer > .drawer-content.openDrawer:not(.pinnedOpen)')]; }
   toolsOpen() { return this.openTools().length > 0; }
@@ -180,7 +182,7 @@ export class ReaderEditorial {
     this.syncHomeTools();
     const origin = this.toolOrigin;
     this.toolOrigin = null;
-    if (origin && !this.home && this.library) this.openShelf(origin);
+    if (origin && origin !== '阅读' && !this.home && this.library) this.openShelf(origin);
   }
   expandTools(expanded) {
     if (!this.library) return;
@@ -203,12 +205,21 @@ export class ReaderEditorial {
     this.expandTools(true);
     return this.reader.openReadingPanel(false);
   }
-  async openCharacters() {
+  async openCharacters(origin = '我的', current = false) {
     const holder = document.getElementById('rightNavDrawerIcon')?.closest('.drawer');
     if (!holder || !document.getElementById('right-nav-panel')) throw new Error('当前酒馆未找到角色管理入口。');
-    const panel = await this.openNativeTool(holder);
+    const panel = await this.openNativeTool(holder, origin);
     if (!panel.classList.contains('openDrawer')) return;
-    if (this.reader.host.core?.menu_type !== 'characters') document.getElementById('rm_button_characters')?.click();
+    const menu = this.reader.host.core?.menu_type || panel.dataset.menuType;
+    if (current) {
+      const c = this.reader.host.context();
+      if (shelfHasGroup(c.groupId) || c.characters?.[c.characterId]) {
+        // 酒馆自己的当前角色标签也会处理群聊，且不重新加载存档。
+        if (menu !== (shelfHasGroup(c.groupId) ? 'group_edit' : 'character_edit')) document.getElementById('rm_button_selected_ch')?.click();
+        return;
+      }
+    }
+    if (menu !== 'characters') document.getElementById('rm_button_characters')?.click();
   }
   isLibraryHomepage() {
     const r = this.reader;

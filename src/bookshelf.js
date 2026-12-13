@@ -157,6 +157,11 @@ function durationParts(seconds) {
   return [(minutes / 60).toFixed(minutes < 600 ? 1 : 0).replace(/\.0$/, ''), '小时'];
 }
 // 「我的」按顶栏实际抽屉生成入口，第三方扩展加入的抽屉也会出现。
+const SHORTCUT_STORE = 'fanqie_reader_top_shortcuts';
+function shortcutPositions(context) {
+  const saved = context.extensionSettings?.[SHORTCUT_STORE];
+  return new Map(Object.entries(saved ?? {}).filter(([, side]) => side === 'left' || side === 'right'));
+}
 function nativeTools(images = {}) {
   return [...document.querySelectorAll('#top-settings-holder > .drawer')].flatMap(drawer => {
     const toggle = drawer.querySelector(':scope > .drawer-toggle'), icon = toggle?.querySelector('.drawer-icon');
@@ -164,9 +169,32 @@ function nativeTools(images = {}) {
     const label = (icon?.getAttribute('title') || toggle.getAttribute('title') || '').trim();
     const glyph = [...(icon?.classList || [])].filter(name => name.startsWith('fa-') && name !== 'fa-fw').join(' ');
     const key = drawer.id || icon?.id;
-    return [{ drawer, label: label || drawer.id || '酒馆工具', icon: glyph ? `fa-solid ${glyph}` : 'fa-solid fa-toolbox', image: images[key] || '' }];
+    return [{ key, drawer, label: label || drawer.id || '酒馆工具', icon: glyph ? `fa-solid ${glyph}` : 'fa-solid fa-toolbox', image: images[key] || '' }];
   });
 }
+function toolIcon(icon, image) {
+  return image ? element('img', { class: 'fq-mine-icon', src: image, alt: '', 'aria-hidden': 'true' })
+    : element('i', { class: `fq-mine-icon ${icon}`, 'aria-hidden': 'true' });
+}
+function openTool(editorial, tool, origin) {
+  return tool.drawer.id === 'rightNavHolder' ? editorial.openCharacters(origin) : editorial.openNativeTool(tool.drawer, origin);
+}
+export function renderLibraryShortcuts(editorial) {
+  if (!editorial.library) return;
+  const reader = editorial.reader, context = reader.host.context();
+  const positions = shortcutPositions(context);
+  const left = reader.readerTop.querySelector('.fq-shortcuts-left'), right = reader.readerTop.querySelector('.fq-shortcuts-right');
+  left.replaceChildren(); right.replaceChildren();
+  if (!positions.size) return;
+  for (const tool of nativeTools(topIconMap(context))) {
+    const side = positions.get(tool.key);
+    if (!side) continue;
+    const button = element('button', { type: 'button', title: tool.label, 'aria-label': tool.label, 'data-shortcut': tool.key }, [toolIcon(tool.icon, tool.image)]);
+    button.addEventListener('click', () => openTool(editorial, tool, '阅读').catch(error => reader.notice(error.message)));
+    (side === 'left' ? left : right).append(button);
+  }
+}
+
 // 按头像文件名关联本机标签，角色排序变化不影响归属。
 function readShelfTags() {
   const data = readEditorialStore(EDITORIAL_KEYS.shelfTags, {});
@@ -470,11 +498,42 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     const row = (icon, label, action, hint = '', image = '') => {
       const node = button('', action);
       node.className = 'fq-mine-row';
-      node.append(image ? element('img', { class: 'fq-mine-icon', src: image, alt: '', 'aria-hidden': 'true' }) : element('i', { class: `fq-mine-icon ${icon}`, 'aria-hidden': 'true' }), element('span', { class: 'fq-mine-label', text: label }), ...(hint ? [element('small', { text: hint })] : []), element('span', { class: 'fq-mine-chevron', 'aria-hidden': 'true' }));
+      node.append(toolIcon(icon, image), element('span', { class: 'fq-mine-label', text: label }), ...(hint ? [element('small', { text: hint })] : []), element('span', { class: 'fq-mine-chevron', 'aria-hidden': 'true' }));
       return node;
     };
     const group = (title, rows) => element('section', { class: 'fq-mine-group' }, [element('h3', { text: title }), element('div', { class: 'fq-mine-list' }, rows)]);
-    const tools = nativeTools(images).map(tool => row(tool.icon, tool.label, () => tool.drawer.id === 'rightNavHolder' ? editorial.openCharacters() : editorial.openNativeTool(tool.drawer), '', tool.image));
+    const tools = nativeTools(images);
+    const toolGroup = group('酒馆工具', []);
+    const list = toolGroup.querySelector('.fq-mine-list');
+    const positions = shortcutPositions(context);
+    const positionRow = tool => {
+      const choices = element('div', { class: 'fq-shortcut-choices', role: 'group', 'aria-label': tool.label });
+      for (const [side, text] of [['off', '隐藏'], ['left', '左侧'], ['right', '右侧']]) {
+        const choice = button(text, () => {
+          if (side === 'off') positions.delete(tool.key); else positions.set(tool.key, side);
+          if (positions.size) context.extensionSettings[SHORTCUT_STORE] = Object.fromEntries(positions);
+          else delete context.extensionSettings[SHORTCUT_STORE];
+          context.saveSettingsDebounced?.();
+          for (const item of choices.children) item.setAttribute('aria-pressed', String(item === choice));
+          renderLibraryShortcuts(editorial);
+        });
+        choice.className = 'fq-shortcut-choice';
+        choice.setAttribute('aria-pressed', String((positions.get(tool.key) ?? 'off') === side));
+        choices.append(choice);
+      }
+      return element('div', { class: 'fq-mine-row fq-shortcut-row' }, [toolIcon(tool.icon, tool.image), element('span', { class: 'fq-mine-label', text: tool.label }), choices]);
+    };
+    const showTools = editing => {
+      edit.textContent = editing ? '完成' : '设置快捷入口';
+      edit.setAttribute('aria-expanded', String(editing));
+      const rows = tools.map(tool => editing && tool.key ? positionRow(tool) : row(tool.icon, tool.label, () => openTool(editorial, tool, '我的'), '', tool.image));
+      if (editing) rows.unshift(element('p', { class: 'fq-shortcut-note', text: '图标放在阅读页角色名两侧，选择后自动保存。图标多时可左右滑动。' }));
+      list.replaceChildren(...(rows.length ? rows : [element('p', { class: 'fq-note', text: '未找到酒馆顶栏工具。' })]));
+    };
+    const edit = button('设置快捷入口', () => showTools(edit.getAttribute('aria-expanded') !== 'true'));
+    edit.className = 'fq-shortcut-edit';
+    if (tools.some(tool => tool.key)) toolGroup.querySelector('h3').append(edit);
+    showTools(false);
     mineStatus.textContent = '';
     mineView.replaceChildren(
       element('section', { class: 'fq-mine-profile' }, [avatar, element('div', {}, [element('strong', { text: userName }), element('small', { text: '本机阅读档案' })])]),
@@ -484,7 +543,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
         row('fa-solid fa-book-open-reader', '阅读设置', () => editorial.openReadingSettings(), '字体 · 配色 · 翻页', images['fq-reader-drawer']),
         row('fa-solid fa-layer-group', '管理书架', () => { if (!homepage) dialog.close(); editorial.openSavedShelf(); }, '置顶 · 封面 · 移出'),
       ]),
-      group('酒馆工具', tools.length ? tools : [element('p', { class: 'fq-note', text: '未找到酒馆顶栏工具。' })]),
+      toolGroup,
       element('p', { class: 'fq-mine-foot', text: '收藏的聊天会加入本机书架；取消收藏后仍保留，可在「管理书架」中移出。' }),
     );
   }
