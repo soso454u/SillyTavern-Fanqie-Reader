@@ -23,6 +23,7 @@ import { ReaderCommentHook } from './comment-hook.js';
 import { fetchCommentModels } from './comment-api.js';
 import { exportCommentData, importCommentData } from './para-comments.js';
 import { exportNotebookData, importNotebookData } from './notebook.js';
+import { shelfContextFile, shelfHasGroup } from './bookshelf.js';
 import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
 import { mountMoodRibbon, createMoodCache } from './mood-ribbon.js';
 import { openReaderRecap } from './recap-card.js';
@@ -43,10 +44,9 @@ export class Reader {
     this.chatKey = this.getChatKey(); this.position = null;
     this.searchIndex = createSearchIndex(); this.moodCache = createMoodCache();
   }
-  getChatKey() {
-    const c = this.host.context();
-    const id = c.chatId ?? c.getCurrentChatId?.();
-    return id == null ? '' : `${c.groupId ? 'group:' + c.groupId : 'char:' + (c.characters?.[c.characterId]?.avatar ?? c.characterId ?? '')}:${id}`;
+  getChatKey(c = this.host.context()) {
+    const id = shelfContextFile(c);
+    return !id ? '' : `${shelfHasGroup(c.groupId) ? 'group:' + c.groupId : 'char:' + (c.characters?.[c.characterId]?.avatar ?? c.characterId ?? '')}:${id}`;
   }
   record() {
     const base = this.chatKey && Object.hasOwn(this.state.records, this.chatKey) ? this.state.records[this.chatKey] : { id: 0, ratio: 0, bookmarks: [], titles: {} };
@@ -86,6 +86,7 @@ export class Reader {
     if (!key) return;
     const pending = this.chatDataTimers?.get(key);
     if (pending) { clearTimeout(pending.timer); this.chatDataTimers.delete(key); }
+    if (!pending && this.chatDataPendingKey === key) return;
     const snapshot = pending?.snapshot ?? this.chatDataSnapshot(key);
     if (snapshot) await chatDataStore('put', key, snapshot);
   }
@@ -119,9 +120,10 @@ export class Reader {
     if (writes.length) await chatDataStore('bulkPut', null, writes);
   }
   async loadChatData(key = this.chatKey) {
+    const token = this.chatLoadToken = (this.chatLoadToken ?? 0) + 1;
+    this.chatDataPendingKey = key || null;
     if (!key) return;
-    const token = ++this.chatLoadToken || (this.chatLoadToken = 1);
-    this.chatDataPendingKey = key;
+    const started = perfStart();
     try {
       const saved = await chatDataStore('get', key);
       if (!this.active || key !== this.chatKey || token !== this.chatLoadToken || !saved) return;
@@ -130,22 +132,22 @@ export class Reader {
       const savedRecord = saved.record ? { ...saved.record, updatedAt: saved.record.updatedAt ?? saved.updatedAt } : null;
       const record = mergeRecords(savedRecord, localRecord);
       const annotations = mergeMarks(saved.annotations, localMarks);
-      let changed = false;
-      if (JSON.stringify(record) !== JSON.stringify(localRecord)) {
+      const recordChanged = JSON.stringify(record) !== JSON.stringify(localRecord);
+      const marksChanged = JSON.stringify(annotations) !== JSON.stringify(localMarks);
+      if (recordChanged) {
         Object.defineProperty(this.state.records, key, { value: record, enumerable: true, writable: true, configurable: true });
-        changed = true;
       }
-      if (JSON.stringify(annotations) !== JSON.stringify(localMarks)) {
+      if (marksChanged) {
         Object.defineProperty(this.state.annotations, key, { value: annotations, enumerable: true, writable: true, configurable: true });
-        changed = true;
-      }
-      if (changed) {
         this.annotations?.render();
-        this.restorePosition();
-        this.queueToc();
       }
+      if (recordChanged) this.restorePosition();
+      if (recordChanged || marksChanged) this.queueToc();
     } catch {}
-    finally { if (token === this.chatLoadToken) { this.chatDataPendingKey = null; this.enhancements?.schedule(); } }
+    finally {
+      perfEnd('chat.readingData', started);
+      if (token === this.chatLoadToken) { this.chatDataPendingKey = null; this.enhancements?.schedule(); }
+    }
   }
   style(node, name, value) {
     if (!this.originalStyles.has(node)) this.originalStyles.set(node, new Map());
@@ -411,7 +413,7 @@ export class Reader {
       this.scrollPending = true; this.queueRender();
     }, { signal, passive: true });
     chat.addEventListener('scrollend', () => {
-      if (!this.active || !this.state.remember) return;
+      if (!this.active || !this.state.remember || this.enhancements?.editorial.openingBook) return;
       const anchor = this.anchor();
       if (anchor) { this.pendingPosition = anchor; this.pendingPositionKey = this.chatKey; }
     }, { signal, passive: true });
@@ -419,7 +421,7 @@ export class Reader {
     this.afterScroll = () => {
       clearTimeout(this.positionTimer);
       this.positionTimer = setTimeout(() => {
-        if (!this.active) return;
+        if (!this.active || this.enhancements?.editorial.openingBook) return;
         const shared = this.state.remember || this.state.mode === 'immersive' && !this.pager.active() ? this.resolveReadingPosition() : null;
         if (this.state.remember && shared?.anchor) {
           this.pendingPosition = shared.anchor; this.pendingPositionKey = this.chatKey;
@@ -496,15 +498,28 @@ export class Reader {
     this.commentHook = new ReaderCommentHook(this, signal);
     this.onNative('APP_READY', () => this.enhancements?.editorial.home?.refreshCharacters());
     this.onNative('CHAT_CHANGED', () => {
+      const started = perfStart();
+      clearTimeout(this.positionTimer);
       cancelAnimationFrame(this.restoreFrame);
       if (this.state.appearancePolicy === 'library' && document.body.hasAttribute('data-fq-composing')) this.compose(false);
       this.layoutTextAnchor = this.composerMessages = null;
       this.closeFloorMenu(); this.syncUserLabel();
       this.enhancements?.editorial.syncLibraryPage();
       this.readingTracker?.stop(); this.readingTracker = null;
-      this.stopAutoScroll(); this.annotations.closeShare?.(); if (this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null; this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
+      this.stopAutoScroll(); this.annotations.closeShare?.();
+      if (this.pendingPosition && this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition);
+      this.flush(); this.flushChatData(this.chatKey).catch(() => {});
+      this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null;
+      this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
       this.enhancements?.reset();
-      this.tocRevision = (this.tocRevision ?? 0) + 1; this.tocCache = null; this.searchIndex.clear(); this.moodCache.clear(); this.annotations.reset(); this.restorePosition(); this.chatDataLoading = this.loadChatData().finally(() => { if (this.active) this.startReadingTracker(); }); this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
+      this.tocRevision = (this.tocRevision ?? 0) + 1; this.tocCache = null; this.searchIndex.clear(); this.moodCache.clear();
+      this.annotations.reset(); this.restorePosition();
+      const loading = this.chatDataLoading = this.loadChatData();
+      loading.then(() => { if (this.active && this.chatDataLoading === loading) this.startReadingTracker(); });
+      this.firstLayoutAt = started;
+      this.queueLayout(true); this.queueToc(); this.enhancements?.schedule();
+      this.enhancements?.editorial.chatReady?.();
+      perfEnd('chat.changed', started);
     });
     for (const name of ['MESSAGE_RECEIVED', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
       this.onNative(name, id => {
@@ -533,7 +548,7 @@ export class Reader {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.capturePosition(); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); } }, { signal });
     this.attribute(document.documentElement, 'data-fq-active', ''); this.attribute(document.body, 'data-fq-active', '');
     await this.migrateLegacyChatData().catch(() => {});
-    this.apply(); this.restorePosition(); this.annotations.render(); this.loadChatData();
+    this.apply(); this.restorePosition(); this.annotations.render(); this.chatDataLoading = this.loadChatData();
     const nativeStop = document.getElementById('mes_stop');
     if (nativeStop && !nativeStop.hidden && getComputedStyle(nativeStop).display !== 'none') this.generating(true);
     document.fonts.addEventListener('loadingdone', () => this.queueLayout(true), { signal });
@@ -761,7 +776,7 @@ export class Reader {
       }
       const now = performance.now(), paged = this.pager.active();
       if (paged) { if (scroll) this.pager.onScroll(); else if (layout) this.pager.layout(); }
-      const needAnchor = scroll && this.state.remember && now - (this.lastAnchorAt ?? -Infinity) >= 180;
+      const needAnchor = scroll && this.state.remember && !this.enhancements?.editorial.openingBook && now - (this.lastAnchorAt ?? -Infinity) >= 180;
       const needControls = layout || paged && scroll || scroll && this.state.mode === 'immersive' && now - (this.lastControlAt ?? -Infinity) >= 120;
       const shared = needAnchor || needControls && this.state.mode === 'immersive' ? this.resolveReadingPosition(paged, needAnchor, needControls) : null;
       if (needAnchor && shared?.anchor) {
@@ -773,6 +788,10 @@ export class Reader {
       if (background) for (const [name, value] of Object.entries(background)) this.setLayerStyle(this.readingBg, `--fq-bg-${name}`, `${value}px`);
       if (layout || this.state.attachment === 'scroll') this.updateBackgroundScroll();
       if (scroll) this.afterScroll();
+      if (layout && this.firstLayoutAt) {
+        perfEnd('chat.firstLayout', this.firstLayoutAt);
+        this.firstLayoutAt = 0;
+      }
       perfEnd(this.isGenerating ? 'frame.render.generating' : 'frame.render', perfAt);
     });
   }
@@ -784,9 +803,11 @@ export class Reader {
   }
   getMessages() {
     if (!this.messageNodes || this.messageChildCount !== this.chat.childElementCount) {
+      const started = perfStart();
       this.messageNodes = [...this.chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')];
       this.messageChildCount = this.chat.childElementCount;
       this.messageIndex = new Map(this.messageNodes.map(node => [Number(node.getAttribute('mesid')), node]));
+      perfEnd('chat.messageScan', started, this.messageNodes.length);
       if (this.pager?.active()) this.syncMessageObserver();
     }
     return this.messageNodes;
@@ -1150,7 +1171,8 @@ export class Reader {
     this.chat.scrollTop += rect.top - chatRect.top + anchor.ratio * rect.height; return true;
   }
   capturePosition(anchor) {
-    if (!this.active || !this.state.remember) return;
+    if (!this.active || !this.state.remember || this.chatDataPendingKey === this.chatKey) return;
+    if (!anchor && this.chatKey !== this.getChatKey()) return;
     anchor ??= this.anchor(); if (!anchor) return;
     this.position = anchor;
     const record = this.record();
@@ -1158,10 +1180,11 @@ export class Reader {
     this.writeRecord({ ...record, ...anchor }); this.saveDirty = true; return true;
   }
   restorePosition() {
-    // 书架打开聊天沿用酒馆滚动；「继续阅读」由书架单独定位一次。
-    if (this.state.appearancePolicy === 'library' && this.state.mode === 'immersive') return;
+    // 书架模式沿用酒馆滚动。普通书架等待读取完成后由 openBook 单独定位。
+    if (this.enhancements?.editorial.openingBook || (this.state.appearancePolicy === 'library' && this.state.mode === 'immersive')) return;
     if (!this.state.remember || !this.chatKey || !Object.hasOwn(this.state.records, this.chatKey)) return;
     const record = this.record();
+    cancelAnimationFrame(this.restoreFrame);
     this.restoreFrame = requestAnimationFrame(() => {
       if (!this.active) return;
       if (!this.restoreAnchor(record)) this.notice(`上次读到第${record.id}章，尚未加载；可在阅读目录分批跳转。`);

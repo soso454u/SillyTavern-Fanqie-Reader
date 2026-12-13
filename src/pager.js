@@ -126,7 +126,13 @@ export class ViewportPager {
   }
   invalidate() { this.dirty = true; this.boundaryCache = null; }
   invalidateMessage() { this.invalidate(); }
-  reset() { clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.clearTurnAnimation(); this.starts = [this.chat.scrollTop]; this.index = 0; this.end = 0; this.expectedTop = this.chat.scrollTop; this.fallback = false; this.invalidate(false); this.chat.style.removeProperty('--fq-page-clip'); this.syncPause(); }
+  reset() {
+    clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.clearTurnAnimation();
+    // 连续滚动不使用翻页历史，切换聊天时避免为读取 scrollTop 强制排版。
+    const top = this.getState().method === 'pages' ? this.chat.scrollTop : 0;
+    this.starts = [top]; this.index = 0; this.end = 0; this.expectedTop = top; this.fallback = false;
+    this.invalidate(false); this.chat.style.removeProperty('--fq-page-clip'); this.syncPause();
+  }
   syncPause() { this.chat.toggleAttribute('data-fq-page-fallback', this.generation || this.editing || this.fallback); this.syncGestures(); }
   pauseGeneration(value) { this.generation = value; this.reset(); }
   setEditing(value) { this.editing = value; this.reset(); }

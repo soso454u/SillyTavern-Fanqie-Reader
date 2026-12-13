@@ -3,9 +3,30 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+import { perfStart, perfEnd } from './perf.js';
 import { topIconMap } from './top-icons.js';
 import { element } from './ui.js';
 import { EDITORIAL_KEYS, readEditorialStore, saveEditorialStore, openEditorialDialog, editorialField, editorialButton } from './editorial-common.js';
+
+// 存档列表返回文件名，原生打开接口使用 file_id。只去掉文件本身的一层扩展名。
+export function shelfFileId(row) {
+  return String(row?.file_id || String(row?.file_name ?? '').replace(/\.jsonl$/i, ''));
+}
+export function shelfHasGroup(id) { return id != null && id !== '' && id !== false; }
+export function shelfContextFile(c) {
+  const id = String(c.getCurrentChatId?.() ?? c.chatId ?? '');
+  if (!/\.jsonl$/i.test(id)) return id;
+  // 原生 ID 本身也可能以 .jsonl 结尾（对应 .jsonl.jsonl 文件）。
+  const exact = shelfHasGroup(c.groupId)
+    ? c.groups?.find(g => String(g.id) === String(c.groupId))?.chats?.includes(id)
+    : c.characters?.[c.characterId]?.chat === id;
+  return exact ? id : shelfFileId({ file_name: id });
+}
+export async function readShelfHistory(host, id) {
+  const start = perfStart();
+  try { return await (host.core?.getPastCharacterChats ?? host.context().getPastCharacterChats)(id); }
+  finally { perfEnd('shelf.history', start); }
+}
 
 // 适配 v2.3 补丁；角色用头像文件名标识，避免排序后 characterId 指向其他人。
 function allShelfBooks() {
@@ -241,14 +262,22 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     const cards = new Map(characters().map(c => [c.avatar, c]));
     for (const [key, record] of Object.entries(r.state.records)) {
       const split = key.indexOf(':', 5), character = cards.get(key.slice(5, split));
-      const book = rows.get(key) || (key.startsWith('char:') && character && makeBook(character, key.slice(split + 1)));
+      let book = rows.get(key);
+      // 旧版在切换时可能把下一本的元数据写入旧记录。只按进度键和现存角色重建入口，不改存储。
+      if (key.startsWith('char:') && character && key !== `char:${book?.avatar}:${book?.chatFile}`) {
+        book = makeBook(character, key.slice(split + 1));
+      }
       if (book && record.updatedAt) rows.set(key, { ...book, currentId: record.id, ratio: record.ratio, lastReadAt: record.updatedAt });
     }
     return [...rows.values()].sort((a, b) => b.lastReadAt - a.lastReadAt);
   };
   const openBook = async (book, node) => {
-    node.disabled = true;
-    try { await editorial.openBook(book, dialog); } finally { node.disabled = false; }
+    if (editorial.openingBook) return;
+    const label = node.querySelector('.fq-book-title, .fq-lib-hero-go'), text = label.textContent;
+    node.disabled = true; node.setAttribute('aria-busy', 'true');
+    label.textContent = '打开中…';
+    try { await editorial.openBook(book, dialog); }
+    finally { node.disabled = false; node.removeAttribute('aria-busy'); label.textContent = text; }
   };
   const progressText = book => [book.currentId != null ? `读至第 ${book.currentId} 层` : '', book.totalChapters ? `共 ${book.totalChapters} 层` : ''].filter(Boolean).join(' / ');
   const renderHero = () => {
@@ -378,13 +407,17 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     if (tab === '书架' && !more.hidden && body.scrollHeight - body.scrollTop - body.clientHeight < 360) appendBatch();
   }, { passive: true });
   async function loadView(next, char = null) {
-    const token = ++revision;
+    if (editorial.openingBook) return;
+    const token = ++revision, started = char ? perfStart() : 0;
+    // 在替换网格前回到顶部，避免清空后立刻强制浏览器布局。
+    if (token > 1) dialog.body.scrollTop = 0;
+    dialog.archive = null;
     view = next; selected = char; items = [];
     organizing = false; picked.clear();
     tagFilters.hidden = !!char || view !== '角色';
     updateSelection(false);
     for (const node of views.querySelectorAll('[data-view]')) node.setAttribute('aria-pressed', String(node.dataset.view === view));
-    more.hidden = true; grid.replaceChildren(); hero.replaceChildren(); dialog.body.scrollTop = 0;
+    more.hidden = true; grid.replaceChildren(); hero.replaceChildren();
     search.value = '';
     search.placeholder = char || view !== '角色' ? '搜索聊天记录' : '搜索角色';
     views.hidden = !!char; crumb.hidden = !char; favoriteFilter.hidden = view !== '角色';
@@ -395,25 +428,30 @@ export function openLibraryHome(editorial, initialTab = '书架') {
       crumb.replaceChildren(back, element('h2', { text: char.name }));
       dialog.report('正在读取聊天记录…');
       const id = r.host.context().characters.findIndex(c => c?.avatar === char.avatar);
-      if (id < 0 || !r.host.core?.getPastCharacterChats) throw new Error('角色不存在或当前酒馆不支持读取记录。');
+      if (id < 0 || !(r.host.core?.getPastCharacterChats ?? r.host.context().getPastCharacterChats)) throw new Error('角色不存在或当前酒馆不支持读取记录。');
       let rows;
-      try { rows = await r.host.core.getPastCharacterChats(id); }
+      try { rows = await readShelfHistory(r.host, id); }
       catch (error) {
         if (!dialog.signal.aborted && token === revision) dialog.report(error.message || '读取聊天记录失败');
         return;
       }
       if (dialog.signal.aborted || token !== revision) return;
-      items = rows.filter(row => row?.file_name).map(row => {
-        const book = makeBook(char, row.file_name.replace(/\.jsonl$/, ''));
+      const archive = dialog.archive = new Map();
+      for (const row of rows) {
+        const file = shelfFileId(row);
+        if (!file || !row?.file_name) continue;
+        const book = makeBook(char, file);
+        archive.set(book.bookKey, row.file_name);
         const record = r.state.records[book.bookKey];
-        return { ...book, totalChapters: row.chat_items ?? row.message_count, currentId: record?.id, ratio: record?.ratio };
-      });
+        items.push({ ...book, totalChapters: row.chat_items ?? row.message_count, currentId: record?.id, ratio: record?.ratio });
+      }
     } else if (view === '角色') {
       items = characters().map(character => ({ character, title: character.name || '未命名角色' }));
     } else if (view === '收藏') {
       items = listShelfBooks().filter(book => book.favorite);
     } else items = history();
     render();
+    perfEnd('shelf.list', started, items.length);
   }
   function renderMine() {
     const context = r.host.context();
@@ -462,6 +500,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   }
   function showTab(name) {
     if (name === '阅读') return resume();
+    if (tab !== name) dialog.body.scrollTop = 0;
     tab = name;
     for (const node of tabbar.children) {
       if (node.dataset.tab === name) node.setAttribute('aria-current', 'page');
@@ -471,7 +510,6 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     mineView.hidden = name !== '我的';
     heading.textContent = name;
     subheading.textContent = name === '书架' ? new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : '';
-    dialog.body.scrollTop = 0;
     if (name === '我的') renderMine();
   }
   renderTagFilters();

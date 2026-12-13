@@ -397,9 +397,13 @@ export class ReaderAnnotations {
       index.get(mark.id).push({ mark, globalIdx });
     });
     let dirty = false;
-    for (const message of this.reader.getMessages()) {
-      const messageId = Number(message.getAttribute('mesid')), before = this.markIndex.get(messageId) ?? [], after = index.get(messageId) ?? [];
-      if (before.length !== after.length || before.some((entry, i) => ['start', 'end', 'quote', 'style', 'note'].some(key => entry.mark[key] !== after[i].mark[key]))) {
+    const ids = new Set([...this.markIndex.keys(), ...index.keys()]);
+    if (ids.size) this.reader.getMessages();
+    for (const messageId of ids) {
+      const message = this.reader.messageIndex.get(messageId);
+      if (!message) continue;
+      const before = this.markIndex.get(messageId) ?? [], after = index.get(messageId) ?? [];
+      if (before.length !== after.length || before.some((entry, i) => entry.globalIdx !== after[i].globalIdx || ['start', 'end', 'quote', 'style', 'note'].some(key => entry.mark[key] !== after[i].mark[key]))) {
         if (this.cache.has(message)) this.cache.get(message).dirty = true;
         this.pending.add(message); dirty = true;
       }
@@ -476,17 +480,23 @@ export class ReaderAnnotations {
   }
 
   reset() {
-    this.observer.disconnect(); this.clearFallback(); this.clearDialogue(); this.cache.clear(); this.pending.clear(); this.markIndex.clear();
+    const started = perfStart();
+    this.observer.disconnect();
+    for (const message of this.cache.keys()) if (this.reader.chat.contains(message)) this.clearFallback(message);
+    if (this.reader.state.dialogueHighlight) this.clearDialogue();
+    this.cache.clear(); this.pending.clear(); this.markIndex.clear();
     this.markRows = null; this.deferredRender = false; this.selection = null; this.toolbar.hidden = true; this.closeNotePopover();
     this.observe();
     if (this.reader.state.dialogueHighlight) {
       for (const msg of this.reader.getMessages()) this.pending.add(msg);
     }
     this.render();
+    perfEnd('chat.annotationsReset', started);
   }
 
   render(id) {
     this.syncMarkIndex();
+    if (!this.pending.size && !this.markIndex.size && !this.reader.state.dialogueHighlight) return;
     if (Number.isSafeInteger(Number(id)) && id != null) {
       this.reader.getMessages();
       const message = this.reader.messageIndex?.get(Number(id));
@@ -495,6 +505,7 @@ export class ReaderAnnotations {
     if (!this.pending.size || this.renderFrame || this.signal.aborted) return;
     this.renderFrame = requestAnimationFrame(() => {
       if (this.signal.aborted) return;
+      const started = perfStart();
       this.changed(this.observer.takeRecords()); this.observer.disconnect(); this.renderFrame = 0;
       try {
         for (const message of this.pending) {
@@ -544,7 +555,7 @@ export class ReaderAnnotations {
           if (this.reader.state.dialogueHighlight) this.applyDialogue(message);
         }
         this.pending.clear();
-      } finally { this.observe(); }
+      } finally { this.observe(); perfEnd('chat.annotationsRender', started); }
     });
   }
 

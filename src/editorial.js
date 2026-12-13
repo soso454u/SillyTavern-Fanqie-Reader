@@ -6,7 +6,8 @@
 import { collectLoreEntries, annotateLoreTerms, clearLoreAnnotations, openLoreEditor } from './lore-popover.js';
 import { getReplacementRules, applyTextReplacements, restoreReplacedText, restoreReplacementSelection, openReplacerDialog } from './text-replacer.js';
 import { mountVolumeFrontispieces, clearVolumeFrontispieces } from './volume-frontispiece.js';
-import { upsertShelfBook, openBookshelfDialog, openLibraryHome } from './bookshelf.js';
+import { perfStart, perfEnd } from './perf.js';
+import { upsertShelfBook, openBookshelfDialog, openLibraryHome, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
 import { element } from './ui.js';
 import { chatDataStore } from './assets.js';
 
@@ -82,10 +83,12 @@ export class ReaderEditorial {
     const r = this.reader; if ((!r.state.enableBookshelf && !force) || !r.chatKey || !r.active) return;
     if (r.chatDataPendingKey === r.chatKey) { if (force) throw new Error('正在读取阅读进度，请稍后再加入书架。'); return; }
     const c = r.host.context(), record = r.record(), char = c.characters?.[c.characterId], group = c.groups?.find(x => String(x.id) === String(c.groupId));
-    const chatFile = c.chatId ?? c.getCurrentChatId?.(); if (!chatFile || !c.chat?.length) return;
+    // CHAT_CHANGED 结算旧阅读时长时，酒馆上下文可能已是下一本。
+    const chatFile = shelfContextFile(c);
+    if (!chatFile || !c.chat?.length || r.chatKey !== r.getChatKey(c)) return;
     const signature = JSON.stringify([r.chatKey, record.id, Math.floor((record.ratio || 0)*10), c.chat.length]);
     if (!force && this.shelfSignature === signature) return;
-    upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId || null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: c.chat.reduce((sum,m) => sum + String(m?.mes || '').length, 0) }, force);
+    upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId ?? null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: c.chat.reduce((sum,m) => sum + String(m?.mes || '').length, 0) }, force);
     this.shelfSignature = signature;
   }
   syncLibrary(enabled) {
@@ -222,47 +225,134 @@ export class ReaderEditorial {
       this.openShelf();
     }
   }
+  async verifyArchive(book, id, dialog) {
+    const host = this.reader.host, c = host.context();
+    const headers = c.getRequestHeaders ?? host.core?.getRequestHeaders;
+    const knownName = dialog.archive?.get(book.bookKey);
+    let rows;
+    // 复用本页已解析的存档。原生 openCharacterChat 会创建不存在的文件，
+    // 所以点击时仍用酒馆书签功能同款的 simple 请求核实文件名，不重读全部聊天元数据。
+    if (headers) {
+      const start = perfStart();
+      try {
+        const res = await fetch('/api/characters/chats', {
+          method: 'POST', headers: headers(), signal: dialog.signal,
+          body: JSON.stringify({ avatar_url: book.avatar, simple: true }),
+        });
+        if (!res.ok) throw new Error('无法核对聊天存档，请稍后重试。');
+        const data = await res.json();
+        rows = data?.error ? [] : Object.values(data);
+      } finally { perfEnd('shelf.verifyNames', start); }
+    } else {
+      if (!(host.core?.getPastCharacterChats ?? c.getPastCharacterChats)) throw new Error('当前酒馆缺少存档校验接口。');
+      rows = await readShelfHistory(host, id);
+    }
+    if (knownName) {
+      if (rows.some(row => row.file_name === knownName)) return book.chatFile;
+      throw new Error('这个聊天存档已不存在或改名，请返回角色列表刷新。');
+    }
+    const file = book.bookKey.slice(('char:' + book.avatar + ':').length);
+    const exact = rows.find(row => shelfFileId(row) === file);
+    const match = exact ?? rows.find(row => row?.file_name === file);
+    if (!match) throw new Error('这个聊天存档已不存在或改名，请返回角色列表刷新。');
+    return shelfFileId(match);
+  }
+  // 原生异步方法可能先返回，或先加载角色的默认聊天。由 Reader 的 CHAT_CHANGED
+  // 在安装本次 chatDataLoading 后通知；同步完成的版本无需额外等待。
+  waitForChat(matches, signal) {
+    const r = this.reader;
+    const ready = () => !!r.chatKey && r.chatKey === r.getChatKey() && matches(r.host.context());
+    if (signal.aborted || this.signal.aborted) return Promise.resolve(false);
+    if (ready()) return Promise.resolve(true);
+    return new Promise((resolve, reject) => {
+      const finish = (ok, error) => {
+        clearTimeout(timer);
+        this.chatReady = null;
+        signal.removeEventListener('abort', cancel);
+        this.signal.removeEventListener('abort', cancel);
+        if (error) reject(error); else resolve(ok);
+      };
+      const cancel = () => finish(false);
+      this.chatReady = () => { if (ready()) finish(true); };
+      signal.addEventListener('abort', cancel, { once: true });
+      this.signal.addEventListener('abort', cancel, { once: true });
+      const timer = setTimeout(() => finish(false, new Error('酒馆未确认目标聊天，请检查存档后重试。')), 8000);
+    });
+  }
   async openBook(book, dialog) {
     const resume = !this.library;
     const r = this.reader, startKey = r.chatKey;
-    if (this.openingBook) return;
-    if (r.isGenerating || r.editingMessage || r.chat.querySelector('.edit_textarea')) {
+    const busy = () => r.isGenerating || r.editingMessage || r.pager?.editing || r.chat.querySelector('.edit_textarea');
+    if (this.openingBook || dialog.signal.aborted) return;
+    if (busy()) {
       if (!resume && book.bookKey === startKey) return dialog.close();
       throw new Error('请先结束正文生成或编辑，再切换书架。');
     }
+    const started = perfStart();
+    const signal = dialog === this.home ? dialog.signal : this.signal;
     this.openingBook = true;
+    let target = book.bookKey;
     try {
       const c = r.host.context();
-      if (book.bookKey !== r.chatKey) {
-        if (book.groupId) {
-          const group = c.groups?.find(x => String(x.id) === String(book.groupId));
-          if (!group?.chats?.includes(book.chatFile)) throw new Error('这个群聊或存档已不存在，请手动在酒馆确认。');
-          if (typeof c.openGroupChat !== 'function') throw new Error('当前酒馆不支持安全切换群聊，请手动打开。');
-          let groups;
-          if (String(c.groupId) !== String(group.id)) { groups = await import('/scripts/group-chats.js'); if (typeof groups.openGroupById !== 'function') throw new Error('当前酒馆缺少群组切换接口。'); }
-          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
-          if (dialog !== this.home) dialog.close();
-          r.capturePosition(); r.flush();
-          if (groups) { await groups.openGroupById(group.id); if (String(r.host.context().groupId) !== String(group.id)) throw new Error('酒馆未完成群组切换，请稍后重试。'); }
-          await r.host.context().openGroupChat(group.id, book.chatFile);
-        } else {
-          const id = c.characters?.findIndex(x => x.avatar === book.avatar);
-          if (id == null || id < 0) throw new Error('这张角色卡已不存在，请手动确认。');
-          const select = c.selectCharacterById || r.host.core?.selectCharacterById, open = c.openCharacterChat || r.host.core?.openCharacterChat;
-          const history = r.host.core?.getPastCharacterChats;
-          if (typeof select !== 'function' || typeof open !== 'function' || typeof history !== 'function') throw new Error('当前酒馆缺少安全切换与存档校验接口，请手动打开该聊天。');
-          const rows = await history(id);
-          if (!rows.some(x => String(x.file_name || '').replace(/\.jsonl$/, '') === book.chatFile.replace(/\.jsonl$/, ''))) throw new Error('这个聊天存档已不存在或改名，请手动在酒馆确认。');
-          if (r.chatKey !== startKey || r.isGenerating || this.signal.aborted || dialog.signal.aborted) return;
-          if (r.host.context().characters?.[id]?.avatar !== book.avatar) throw new Error('角色列表已变动，请重新打开书架。');
-          if (dialog !== this.home) dialog.close();
-          r.capturePosition(); r.flush();
-          if (c.groupId || String(c.characterId) !== String(id)) await select(id, { switchMenu: false });
-          if (r.host.context().characters?.[r.host.context().characterId]?.avatar !== book.avatar || r.host.context().groupId) throw new Error('酒馆未完成角色切换，请稍后重试。');
-          if (r.host.context().chatId !== book.chatFile) await open(book.chatFile);
+      if (target !== startKey || target !== r.getChatKey(c)) {
+        dialog.report?.('正在打开聊天…');
+        const groupChat = shelfHasGroup(book.groupId);
+        const prefix = groupChat ? 'group:' + book.groupId + ':' : 'char:' + book.avatar + ':';
+        const keyedFile = target?.startsWith(prefix) ? target.slice(prefix.length) : '';
+        if (!keyedFile || !book.chatFile || shelfFileId({ file_name: keyedFile }) !== shelfFileId({ file_name: book.chatFile })) {
+          throw new Error('书架记录与存档标识不符，请从角色列表重新选择。');
         }
-        if (resume) await r.chatDataLoading;
-        if (r.chatKey !== book.bookKey || this.signal.aborted) throw new Error('当前聊天与书架记录不一致，已停止跳转。');
+        let select, open, file, owns;
+        if (groupChat) {
+          const group = c.groups?.find(x => String(x.id) === String(book.groupId));
+          const chats = group?.chats ?? [];
+          file = chats.find(x => String(x) === keyedFile) ?? chats.find(x => String(x) === shelfFileId({ file_name: keyedFile }));
+          if (file == null) throw new Error('这个群聊或存档已不存在，请手动在酒馆确认。');
+          owns = ctx => String(ctx.groupId) === String(group.id);
+          if (!owns(c)) {
+            const openGroup = c.openGroupById ?? (await import('/scripts/group-chats.js')).openGroupById;
+            if (!openGroup) throw new Error('当前酒馆缺少群组切换接口。');
+            select = () => openGroup(group.id);
+          }
+          if (!c.openGroupChat) throw new Error('当前酒馆不支持安全切换群聊，请手动打开。');
+          open = () => r.host.context().openGroupChat(group.id, file);
+        } else {
+          const id = c.characters?.findIndex(x => x?.avatar === book.avatar);
+          if (!book.avatar || id == null || id < 0) throw new Error('这张角色卡已不存在，请手动确认。');
+          const choose = c.selectCharacterById ?? r.host.core?.selectCharacterById;
+          const load = c.openCharacterChat ?? r.host.core?.openCharacterChat;
+          owns = ctx => !shelfHasGroup(ctx.groupId) && ctx.characters?.[ctx.characterId]?.avatar === book.avatar;
+          if (!load || (!owns(c) && !choose)) throw new Error('当前酒馆缺少聊天切换接口。');
+          file = await this.verifyArchive(book, id, dialog);
+          if (r.host.context().characters?.[id]?.avatar !== book.avatar) throw new Error('角色列表已变动，请重新打开书架。');
+          if (!owns(c)) select = () => choose(id, { switchMenu: false });
+          open = () => load(file);
+        }
+        target = prefix + file;
+        if (this.signal.aborted || dialog.signal.aborted) return;
+        if (r.chatKey !== startKey || r.getChatKey() !== startKey) throw new Error('聊天已切换，请重新选择存档。');
+        if (busy()) throw new Error('请先结束正文生成或编辑，再切换书架。');
+        if (dialog !== this.home) dialog.close();
+        if (startKey) r.capturePosition();
+        r.pendingPosition = null;
+        r.flush();
+        const switchAt = perfStart();
+        try {
+          if (select) {
+            const at = perfStart();
+            try {
+              if (await select() === false) throw new Error('酒馆暂时无法切换，请稍后重试。');
+              if (!await this.waitForChat(owns, signal)) return;
+            } finally { perfEnd('shelf.select', at); }
+          }
+          if (signal.aborted || this.signal.aborted) return;
+          if (!owns(r.host.context()) || (select && busy())) throw new Error('聊天状态已改变，请稍后重试。');
+          if (r.getChatKey() !== target) {
+            const at = perfStart();
+            try { await open(); } finally { perfEnd('shelf.openFile', at); }
+          }
+          if (!await this.waitForChat(ctx => owns(ctx) && r.chatKey === target, signal)) return;
+        } finally { perfEnd('shelf.switch', switchAt); }
       } else if (!resume) {
         // 同一聊天不会触发酒馆的 printMessages，直接复用它的滚动设置。
         const scroll = c.scrollChatToBottom ?? r.host.core?.scrollChatToBottom;
@@ -273,14 +363,21 @@ export class ReaderEditorial {
           try { scroll(); } finally { tail?.style.removeProperty('display'); }
         }
       }
+      if (resume) await r.chatDataLoading;
+      if (this.signal.aborted || signal.aborted) return;
+      if (r.chatKey !== target || r.getChatKey() !== target) throw new Error('当前聊天与书架记录不一致，已停止跳转。');
       if (!dialog.signal.aborted) dialog.close();
+      if (started) requestAnimationFrame(() => {
+        if (!this.signal.aborted && r.chatKey === target) perfEnd('shelf.displayFrame', started);
+      });
       if (!resume) return;
-      const progress = r.state.records[book.bookKey];
+      const progress = r.state.records[target] ?? r.state.records[book.bookKey];
       const id = progress?.id ?? book.currentId;
       if (id == null) return;
       cancelAnimationFrame(r.restoreFrame);
       await r.jump(id, progress?.ratio ?? book.ratio ?? 0);
     } catch (error) {
+      if (this.signal.aborted || signal.aborted) return;
       if (!dialog.signal.aborted && dialog.report) dialog.report(error.message);
       else r.notice(error.message || '书架续读失败');
     }

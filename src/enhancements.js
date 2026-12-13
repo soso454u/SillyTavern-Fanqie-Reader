@@ -38,12 +38,13 @@ export class ReaderEnhancements {
   openNotebook() { openNotebookDialog({ signal: this.session?.signal ?? this.signal, onToast: text => this.reader.notice(text) }); }
   reset() {
     this.session?.abort(); this.session = new AbortController(); this.editorial?.reset();
+    if (this.tintEnabled) clearDialogueTint(this.reader.chat);
     this.commentsEnabled = this.tintEnabled = false;
     const hadComments = this.mounts.size > 0;
     for (const ctx of this.mounts.values()) ctx.cleanup?.();
     this.mounts.clear();
     if (hadComments && this.reader.active && !this.signal.aborted) this.reader.queueLayout(true);
-    clearDialogueTint(this.reader.chat); this.spotlight.dispose();
+    this.spotlight.dispose();
     document.getElementById('fq-para-drawer-backdrop')?.remove();
     document.getElementById('fq-notebook-backdrop')?.remove();
     this.chatKey = this.reader.chatKey;
