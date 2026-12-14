@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN" data-fq-enabled data-fq-active>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <link rel="icon" href="data:,"><link rel="stylesheet" href="../style.css">
+  <style>
+    body { margin:0; } #sheld { position:fixed; inset:0; display:flex; flex-direction:column; }
+    #chat { height:300px; min-height:0; overflow-y:auto; flex:0 0 300px; }
+    .mes { height:320px; flex-shrink:0; } .mes_text { font-size:18px; line-height:1.5; }
+    #form_sheld { flex:0 0 auto; } #send_textarea { box-sizing:border-box; width:100%; }
+  </style>
+</head>
+<body data-fq-enabled data-fq-active data-fq-mode="immersive" data-fq-method="scroll" data-fq-reading data-fq-composing>
+  <div id="sheld"><div id="chat">
+    <div class="mes" mesid="0"><div class="mes_block"><div class="ch_name"><button class="mes_edit">edit</button></div><div class="mes_text"><p>第一章正文</p></div></div></div>
+    <div class="mes" mesid="1"><div class="mes_block"><div class="mes_text"><p>第二章正文</p></div></div></div>
+    <div class="mes" mesid="2"><div class="mes_block"><div class="mes_text"><p>第三章正文</p></div></div></div>
+  </div><form id="form_sheld"><textarea id="send_textarea"></textarea></form></div>
+  <button id="pen">pen</button>
+  <script type="module">
+    import { Reader } from '../src/app.js';
+    const chat=document.querySelector('#chat'), sheld=document.querySelector('#sheld'), input=document.querySelector('#send_textarea');
+    window.createReader = () => {
+      const reader=new Reader({ load:()=>({mode:'immersive',method:'scroll',appearancePolicy:'full',remember:false,generationFollow:true}), context:()=>({chat:[{},{},{}]}) });
+      Object.assign(reader,{active:true,chat,sheld,chatKey:'char:test:chat',isGenerating:false});
+      reader.pager={active:()=>false,editing:false,messages:null,invalidate(){},pauseGeneration(){},reset(){},setEditing(){},destroy(){}};
+      reader.enhancements={schedule(){},editorial:{}};
+      reader.annotations={flushDeferred(){}};
+      reader.panel=document.createElement('div');reader.directorySheet=document.createElement('div');reader.floorMenu=document.createElement('div');reader.readingSheet=document.createElement('div');
+      for(const node of [reader.directorySheet,reader.floorMenu,reader.readingSheet])node.hidden=true;
+      reader.messageTools=document.createElement('div');reader.messageTools.hidden=true; reader.moreMessageButton=document.createElement('button'); reader.penButton=document.querySelector('#pen');
+      reader.showReaderTools=()=>{}; reader.closeDirectory=()=>{}; reader.updateControls=()=>{}; reader.queueToc=()=>{}; reader.syncMessageObserver=()=>{};
+      reader.queueLayout=()=>{reader.layoutCalls=(reader.layoutCalls||0)+1;reader.queueGenerationFollow();};
+      reader.abort=new AbortController();
+      return reader;
+    };
+    window.frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    window.bottom=()=>chat.scrollHeight-chat.clientHeight;
+    window.wheel=(deltaY=-100)=>chat.dispatchEvent(new WheelEvent('wheel',{deltaY,bubbles:true,cancelable:true}));
+    window.touch=(type,x=20,y=100)=>{
+      const event=new Event(type,{bubbles:true,cancelable:true});
+      Object.defineProperty(event,'touches',{value:type==='touchend'||type==='touchcancel'?[]:[{clientX:x,clientY:y}]});
+      Object.defineProperty(event,'changedTouches',{value:[{clientX:x,clientY:y}]});chat.dispatchEvent(event);return event;
+    };
+  </script>
+</body>
+</html>

@@ -42,6 +42,7 @@ const schema = {
     ['animation', '翻页效果', options('none:无动画|slide:轻量平移|paper:纸张翻页')],
     ['twoPage', '宽屏双页摊开', 'check'], ['pageSound', '翻页轻音效', 'check'],
     ['autoScrollSpeed', '自动滚屏速度', [1, 10, 1], '档'],
+    ['generationFollow', '生成时自动跟随最新正文', 'check'],
     ['tapZoneMode', '单手点击热区', options('edge:仅边缘翻页|onehand-right:右手单手|onehand-left:左手单手|swipe-only:仅滑动翻页')],
     ['desktopShortcuts', '启用桌面快捷键', 'check'],
     ['remember', '记忆阅读位置', 'check'],

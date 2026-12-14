@@ -114,3 +114,9 @@ test('书架最近读取酒馆原生最近聊天接口', async () => {
     assert.deepEqual(JSON.parse(calls[0].options.body), { max: 15, pinned: [] });
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('生成自动跟随默认开启且可独立关闭', () => {
+  assert.equal(normalize().generationFollow, true);
+  assert.equal(normalize({ generationFollow: false }).generationFollow, false);
+  assert.equal(normalize({ generationFollow: 'false' }).generationFollow, true);
+});

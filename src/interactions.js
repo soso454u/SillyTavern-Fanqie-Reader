@@ -78,7 +78,7 @@ export function installReadingInteractions(reader, signal) {
     const button = event.target.closest('.mes_edit'); if (!button) return;
     const message = button.closest('#chat > .mes'); if (!message || reader.editingMessage === message) return;
     reader.finishEditing?.();
-    const anchor = reader.anchor(), chatKey = reader.chatKey;
+    const anchor = reader.anchor(), chatKey = reader.chatKey, scrollToken = reader.scrollGeneration;
     reader.editingMessage = message; reader.pager.setEditing(true);
     reader.attribute(document.body, 'data-fq-editing', ''); reader.updateControls();
     let seenEditor = !!message.querySelector('.edit_textarea');
@@ -90,7 +90,7 @@ export function installReadingInteractions(reader, signal) {
       if (reader.active && !signal.aborted) {
         requestAnimationFrame(() => {
           if (!reader.active || signal.aborted || reader.editingMessage || reader.chatKey !== chatKey) return;
-          if (anchor) reader.restoreAnchor(anchor);
+          if (anchor) reader.restoreAnchor(anchor, scrollToken);
           reader.pager.reset(); reader.queueLayout(false);
         });
       }

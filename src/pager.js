@@ -9,10 +9,10 @@ import { perfStart, perfEnd } from './perf.js';
 
 /* 在原生消息流上分页，按可见正文边界裁切。 */
 export class ViewportPager {
-  constructor(chat, getState, announce, signal, getMessages, onMenu = null) {
+  constructor(chat, getState, announce, signal, getMessages, onMenu = null, scrollGuard = {}) {
     this.chat = chat; this.getState = getState; this.announce = announce; this.onMenu = onMenu;
     this.getMessages = getMessages ?? (() => [...chat.querySelectorAll(':scope > .mes[mesid]:not([mesid=""])')]);
-    this.signal = signal; this.starts = []; this.expectedTop = null; this.index = 0; this.end = 0;
+    this.signal = signal; this.scrollGuard = scrollGuard; this.starts = []; this.expectedTop = null; this.index = 0; this.end = 0;
     this.generation = this.editing = this.fallback = false; this.invalidate();
     this.tail = document.createElement('div'); this.tail.className = 'fq-page-tail'; this.tail.setAttribute('aria-hidden', 'true'); chat.append(this.tail);
     const interactive = 'input,textarea,select,button,a,details,dialog,form,canvas,audio,svg,object,embed,[contenteditable="true"],iframe,img,video,pre,table,summary,[role="button"],[role="tab"],[role="slider"],[role="switch"],[role="menuitem"],[tabindex]:not([tabindex="-1"]),[onclick],.mes_button,.mes_edit_buttons';
@@ -138,6 +138,7 @@ export class ViewportPager {
   setEditing(value) { this.editing = value; this.reset(); }
   metrics() {
     if (!this.active()) return;
+    const scrollToken = this.scrollGuard.token?.();
     const height = this.chat.clientHeight, width = this.chat.clientWidth;
     if (this.tail.nextElementSibling) { this.chat.append(this.tail); this.dirty = true; }
     if (!this.dirty && this.height === height && this.width === width && this.childCount === this.chat.childElementCount) return;
@@ -159,7 +160,10 @@ export class ViewportPager {
     this.contentEnd = last?.bottom ?? 0;
     if (previous && this.messages.includes(previous.node)) {
       const current = this.measure(previous.node);
-      if (current) { this.chat.scrollTop = current.top + ratio * (current.bottom - current.top); this.expectedTop = this.chat.scrollTop; this.starts = [this.chat.scrollTop]; this.index = 0; }
+      if (current && this.scrollGuard.canRestore?.(scrollToken) !== false) {
+        this.chat.scrollTop = current.top + ratio * (current.bottom - current.top); this.expectedTop = this.chat.scrollTop;
+        this.scrollGuard.afterWrite?.(this.chat.scrollTop); this.starts = [this.chat.scrollTop]; this.index = 0;
+      }
     }
     this.measuredTop = this.chat.scrollTop;
     this.origin += top - this.measuredTop;
@@ -251,6 +255,7 @@ export class ViewportPager {
   }
   turn(direction) {
     if (!this.active()) return;
+    this.scrollGuard.begin?.();
     clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0;
     this.layout();
     const chat = this.chat; let next;
@@ -260,7 +265,7 @@ export class ViewportPager {
     } else if (this.index > 0) next = this.starts[--this.index];
     else next = Math.max(0, chat.scrollTop - chat.clientHeight + 24);
     this.clearTurnAnimation();
-    chat.scrollTo({ top: next, behavior: 'instant' }); this.expectedTop = chat.scrollTop;
+    chat.scrollTo({ top: next, behavior: 'instant' }); this.expectedTop = chat.scrollTop; this.scrollGuard.afterWrite?.(chat.scrollTop);
     this.layout();
     this.animateTurn(direction);
     if (this.getState().pageSound) playPageTurnSound();
@@ -303,7 +308,8 @@ export class ViewportPager {
     this.starts = [top]; this.index = 0; this.expectedTop = top;
     if (this.chat.style.getPropertyValue('--fq-page-clip') !== '0px') this.chat.style.setProperty('--fq-page-clip', '0px');
     clearTimeout(this.scrollSettleTimer);
-    this.scrollSettleTimer = setTimeout(() => { this.scrollSettleTimer = 0; if (this.active()) this.layout(); }, 130);
+    const scrollToken = this.scrollGuard.token?.();
+    this.scrollSettleTimer = setTimeout(() => { this.scrollSettleTimer = 0; if (this.active() && this.scrollGuard.canRestore?.(scrollToken) !== false) this.layout(); }, 130);
   }
   destroy() { clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.gestureController?.abort(); this.gestureController = null; this.messages = this.topEntry = this.geometry = this.boundaryCache = null; this.clearTurnAnimation(); this.tail.remove(); this.chat.removeAttribute('data-fq-page-fallback'); for (const key of ['--fq-page-clip', '--fq-page-height']) this.chat.style.removeProperty(key); }
 }
