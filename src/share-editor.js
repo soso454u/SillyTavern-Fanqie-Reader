@@ -16,7 +16,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   const reader = annotations.reader, selected = selection ? { ...selection } : null;
   const messages = [...reader.chat.querySelectorAll(':scope > .mes[mesid]')];
   if (!messages.length) { reader.notice('当前没有可以分享的章节。'); return; }
-  annotations.closeShare?.(); annotations.toolbar.hidden = true; window.getSelection()?.removeAllRanges();
+  annotations.closeShare?.(); annotations.clearSelection({ native: true });
   const controller = new AbortController(), signal = controller.signal, context = reader.host.context();
   const library = readShareLibrary(); let settings = library.last, templates = library.templates;
   const backgroundByLayout = library.backgroundByLayout;

@@ -65,20 +65,22 @@ export class ReaderAnnotations {
     this.notePopover = this.buildNotePopover(signal);
     document.body.append(this.notePopover);
 
-    let pressedSelection = null;
+    this.pressedSelection = null;
     this.toolbar.addEventListener('pointerdown', event => {
-      event.preventDefault();
-      pressedSelection = this.selectionRange() ?? this.selection;
+      if (event.button !== 0 || event.isPrimary === false || !event.target.closest('[data-selection-action]')) return;
+      // 不阻止按钮、焦点或系统选择菜单的默认行为；点击后选区可能收起，因此只保存快照。
+      this.pressedSelection = this.selectionRange() ?? this.selection;
     }, { signal });
-    this.toolbar.addEventListener('pointercancel', () => { pressedSelection = null; }, { signal });
+    this.toolbar.addEventListener('pointercancel', () => { this.pressedSelection = null; }, { signal });
     this.toolbar.addEventListener('click', event => {
       const action = event.target.closest('[data-selection-action]')?.dataset.selectionAction;
-      const selected = (event.detail ? pressedSelection : null) ?? this.selection;
-      pressedSelection = null;
+      const selected = (event.detail ? this.pressedSelection : null) ?? this.selection;
+      this.pressedSelection = null;
       if (!action || !selected?.root.isConnected || !this.reader.state.selectionTools) return;
+      this.clearSelection();
       if (action === 'notebook') reader.enhancements?.saveSelection(selected);
       if (action === 'copy') navigator.clipboard.writeText(selected.quote).catch(() => this.reader.notice('复制失败，请使用系统复制菜单。'));
-      if (action === 'copy-clean') copyCleanSelection(window.getSelection(), text => this.reader.notice(text));
+      if (action === 'copy-clean') copyCleanSelection({ rangeCount: 1, isCollapsed: selected.range.collapsed, getRangeAt: () => selected.range }, text => this.reader.notice(text));
       if (action === 'underline') this.toggleUnderline('solid', selected);
       if (action === 'wave') this.toggleUnderline('wavy', selected);
       if (action.startsWith('hl-')) this.toggleUnderline(action, selected);
@@ -134,10 +136,10 @@ export class ReaderAnnotations {
     for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, reposition, { signal, passive: true });
     signal.addEventListener('abort', () => {
       this.observer.disconnect(); clearTimeout(this.selectionTimer); cancelAnimationFrame(this.selectionFrame); cancelAnimationFrame(this.renderFrame); cancelAnimationFrame(this.positionFrame);
-      this.toolbar.remove(); this.notePopover.remove(); this.closeShare?.();
+      this.clearSelection(); this.closeNotePopover(); this.toolbar.remove(); this.notePopover.remove(); this.closeShare?.();
       CSS.highlights?.delete('fq-reader-underline'); CSS.highlights?.delete('fq-reader-wave');
       this.clearFallback(); this.clearDialogue();
-      this.cache.clear(); this.pending.clear(); this.markIndex.clear(); this.selection = null;
+      this.cache.clear(); this.pending.clear(); this.markIndex.clear();
       for (const url of this.urls) URL.revokeObjectURL(url);
     }, { once: true });
   }
@@ -192,10 +194,6 @@ export class ReaderAnnotations {
     let target = existing;
     if (!target) {
       target = this.toggleUnderline('hl-amber', selected, { keepSelectionCleared: true });
-    } else {
-      window.getSelection()?.removeAllRanges();
-      this.selection = null;
-      this.toolbar.hidden = true;
     }
     if (target) this.openNotePopover(target, rect);
   }
@@ -215,12 +213,21 @@ export class ReaderAnnotations {
     const y = below + box.height <= vh - 10 ? below : Math.max(10, rect.top - box.height - 10);
     this.notePopover.style.left = `${Math.round(x)}px`;
     this.notePopover.style.top = `${Math.round(y)}px`;
-    input.focus();
+    input.focus({ preventScroll: true });
   }
 
   closeNotePopover() {
+    if (this.notePopover.contains(document.activeElement)) document.activeElement.blur();
     this.activeNoteMark = null;
     this.notePopover.hidden = true;
+  }
+
+  clearSelection({ native = false } = {}) {
+    clearTimeout(this.selectionTimer); this.selectionTimer = 0;
+    cancelAnimationFrame(this.selectionFrame); this.selectionFrame = 0;
+    cancelAnimationFrame(this.positionFrame); this.positionFrame = 0;
+    this.selection = null; this.pressedSelection = null; this.toolbar.hidden = true;
+    if (native) window.getSelection()?.removeAllRanges();
   }
 
   marks() { const key = this.reader.chatKey; return key && Object.hasOwn(this.reader.state.annotations, key) ? this.reader.state.annotations[key] : emptyMarks; }
@@ -267,7 +274,7 @@ export class ReaderAnnotations {
   }
 
   readSelection() {
-    const selected = this.reader.state.selectionTools ? this.selectionRange() : null;
+    const selected = this.reader.state.selectionTools && this.notePopover.hidden ? this.selectionRange() : null;
     this.selection = selected;
     if (!selected) { this.toolbar.hidden = true; return; }
     const marked = this.marks().some(mark => mark.id === selected.id && mark.start < selected.end && mark.end > selected.start);
@@ -278,7 +285,7 @@ export class ReaderAnnotations {
   positionToolbar() {
     const { root, range } = this.selection ?? {};
     const live = window.getSelection();
-    if (!this.reader.state.selectionTools || this.dialog?.open || !root?.isConnected || !range ||
+    if (!this.reader.state.selectionTools || !this.notePopover.hidden || this.dialog?.open || !root?.isConnected || !range ||
         !live?.rangeCount || live.getRangeAt(0).collapsed) {
       this.toolbar.hidden = true;
       return;
@@ -331,7 +338,7 @@ export class ReaderAnnotations {
       if (existingNote) created.note = existingNote;
       next.push(created);
     }
-    window.getSelection()?.removeAllRanges(); this.selection = null; this.toolbar.hidden = true;
+    this.clearSelection({ native: true });
     this.setMarks(next);
     return created;
   }
@@ -489,7 +496,7 @@ export class ReaderAnnotations {
     for (const message of this.cache.keys()) if (this.reader.chat.contains(message)) this.clearFallback(message);
     if (this.reader.state.dialogueHighlight) this.clearDialogue();
     this.cache.clear(); this.pending.clear(); this.markIndex.clear();
-    this.markRows = null; this.deferredRender = false; this.selection = null; this.toolbar.hidden = true; this.closeNotePopover();
+    this.markRows = null; this.deferredRender = false; this.clearSelection(); this.closeNotePopover();
     this.observe();
     this.refreshAllDialogue = this.reader.state.dialogueHighlight;
     perfEnd('chat.annotationsReset', started);
