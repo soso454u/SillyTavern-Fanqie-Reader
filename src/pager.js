@@ -143,7 +143,10 @@ export class ViewportPager {
     if (this.tail.nextElementSibling) { this.chat.append(this.tail); this.dirty = true; }
     if (!this.dirty && this.height === height && this.width === width && this.childCount === this.chat.childElementCount) return;
     const perfAt = perfStart();
-    const previous = this.messages && this.measuredTop === this.chat.scrollTop && (this.height !== height || this.width !== width) ? this.topEntry : null;
+    // 键盘伸缩只改变可见高度，重算分页边界时保留当前滚动位置。
+    const composing = document.body.matches('[data-fq-enabled][data-fq-composing]') && matchMedia('(pointer: coarse)').matches;
+    const reflow = this.width !== width || (!composing && this.height !== height);
+    const previous = this.messages && this.measuredTop === this.chat.scrollTop && reflow ? this.topEntry : null;
     const ratio = previous ? Math.max(0, (this.chat.scrollTop - previous.top) / (previous.bottom - previous.top)) : 0;
     this.height = height; this.width = width; this.childCount = this.chat.childElementCount; this.dirty = false;
     this.boundaryCache = null;

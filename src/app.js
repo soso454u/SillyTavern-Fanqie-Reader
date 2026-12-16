@@ -232,6 +232,8 @@ export class Reader {
     });
   }
   queueSendInputResize() {
+    // 触屏编辑区由 CSS 固定行高，避免逐字缩回一行再读取 scrollHeight。
+    if (document.body.matches('[data-fq-enabled][data-fq-composing]') && matchMedia('(pointer: coarse)').matches) return;
     const input = document.getElementById('send_textarea');
     if (!input || this.sendInputFrame) return;
     this.sendInputFrame = requestAnimationFrame(() => {

@@ -151,6 +151,24 @@ body[data-fq-reading][data-fq-mode="immersive"][data-fq-input-pinned]:not([data-
 body[data-fq-enabled][data-fq-mode="immersive"] #send_textarea { min-height: 44px; height: auto; max-height: min(140px, 24vh); overflow-y: auto; }
 @media (pointer: coarse) {
   html[data-fq-enabled] body[data-fq-enabled] #send_textarea { font-size: 16px !important; }
+  /* 手机编辑时预留约三行，长草稿在框内滚动，正文区不随换行伸缩。 */
+  body[data-fq-enabled]:is([data-fq-composing], :has(#send_textarea:focus)) #nonQRFormItems #send_textarea {
+    box-sizing: border-box;
+    field-sizing: fixed;
+    height: 88px !important;
+    height: clamp(60px, 3lh + 16px, 24svh) !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+  }
+}
+@media (pointer: coarse) and (max-width: 600px) and (orientation: portrait) {
+  body[data-fq-enabled]:is([data-fq-composing], :has(#send_textarea:focus)) #nonQRFormItems #send_textarea {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  body[data-fq-enabled]:is([data-fq-composing], :has(#send_textarea:focus)) #nonQRFormItems :is(#leftSendForm, #rightSendForm) {
+    grid-row: 2;
+  }
 }
 /* 隐藏信息后折叠消息头与头像占位，编辑状态仍使用原生控件。 */
 body[data-fq-active][data-fq-name="hide"][data-fq-time="hide"][data-fq-actions="hide"] #chat > .mes:not(:has(.edit_textarea, .reasoning_edit_textarea)) > .mes_block > .ch_name { display: none; }
