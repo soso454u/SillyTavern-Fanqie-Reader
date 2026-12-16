@@ -231,22 +231,21 @@ export class Reader {
       this.setChatScrollTop(this.chat.scrollHeight);
     });
   }
-  queueSendInputResize() {
-    // 触屏编辑区由 CSS 固定行高，避免逐字缩回一行再读取 scrollHeight。
-    if (document.body.matches('[data-fq-enabled][data-fq-composing]') && matchMedia('(pointer: coarse)').matches) return;
-    const input = document.getElementById('send_textarea');
-    if (!input || this.sendInputFrame) return;
-    this.sendInputFrame = requestAnimationFrame(() => {
-      this.sendInputFrame = 0; if (!this.active) return;
-      if (this.state.mode !== 'immersive') { this.style(input, 'height', ''); this.style(input, 'overflow-y', ''); return; }
-      this.style(input, 'overflow-y', 'auto');
-      const max = Math.min(140, innerHeight * .24), rows = input.getAttribute('rows');
-      // 原生未指定 rows 时默认两行；同一帧按一行测量后立即恢复，避免空框虚高。
-      input.rows = 1; this.style(input, 'height', '44px');
-      const contentHeight = input.scrollHeight;
-      if (rows === null) input.removeAttribute('rows'); else input.setAttribute('rows', rows);
-      this.style(input, 'height', `${Math.max(44, Math.min(max, contentHeight))}px`);
-    });
+  preserveComposerPosition() {
+    const chat = this.chat, form = document.getElementById('form_sheld');
+    const prev = this.composerLayout;
+    const height = chat.offsetHeight, width = chat.offsetWidth, formHeight = form?.offsetHeight;
+    const keyboard = !!this.lastViewport?.keyboardOpen;
+    const delta = prev ? prev.height - height : 0;
+    // 酒馆会在 #chat 变矮时把 scrollTop 增加同样的像素。仅撤销这一次补偿，
+    // 不覆盖主动翻页、历史加载、生成跟随或用户已滚到的新位置。
+    if (delta && prev.width === width && prev.key === this.chatKey && this.canRestoreScroll(prev.token)
+        && !this.isGenerating && !this.editingMessage && document.body.hasAttribute('data-fq-enabled')
+        && (formHeight !== prev.formHeight || keyboard || prev.keyboard)
+        && Math.abs(chat.scrollTop - Math.max(0, prev.top + delta)) <= 1) {
+      this.setChatScrollTop(prev.top);
+    }
+    this.composerLayout = { height, width, formHeight, keyboard, top: chat.scrollTop, key: this.chatKey, token: this.scrollGeneration };
   }
   async enable() {
     if (this.active) return;
@@ -381,7 +380,6 @@ export class Reader {
     sendInput?.addEventListener('focus', openPinnedInput, { signal });
     sendInput?.addEventListener('click', openPinnedInput, { signal });
     this.observeDraft(signal);
-    sendInput?.addEventListener('input', () => this.queueSendInputResize(), { signal });
     const onReaderAction = e => {
       const action = e.target.closest('[data-reader-action]')?.dataset.readerAction;
       if (action === 'more') { this.toggleReadingOptions(); return; }
@@ -497,7 +495,9 @@ export class Reader {
     this.media = matchMedia('(prefers-color-scheme: dark)');
     this.media.addEventListener('change', () => { if (this.state.theme === 'auto') this.applyColors(); }, { signal });
     this.observedMessages = new Set(); this.containerSizes = new WeakMap();
+    this.composerLayout = null;
     this.resizeObserver = new ResizeObserver(entries => {
+      this.preserveComposerPosition();
       let widthChanged = false, heightChanged = false;
       for (const entry of entries) {
         const w = Math.round(entry.contentRect.width), h = Math.round(entry.contentRect.height);
@@ -612,7 +612,6 @@ export class Reader {
       this.style(sheld, '--fq-keyboard-inset', fitViewport ? `${inset}px` : '');
       this.style(sheld, '--fq-viewport-offset', effectiveOffset);
       this.style(sheld, '--fq-visible-height', effectiveHeight);
-      if (widthChanged) this.queueSendInputResize();
       this.queueLayout(widthChanged);
     };
     this.syncViewport = applyViewport;
@@ -663,6 +662,10 @@ export class Reader {
     }, { signal, passive: true });
     for (const type of ['touchend', 'touchcancel']) chat.addEventListener(type, () => { this.touchScrollStart = null; this.settleUserScroll(); }, { signal, passive: true });
     chat.addEventListener('scroll', () => {
+      const layout = this.composerLayout;
+      if (layout && chat.offsetHeight === layout.height) {
+        layout.top = chat.scrollTop; layout.token = this.scrollGeneration;
+      }
       this.lastScrollAt = performance.now();
       if (this.expectedChatTop !== null && Math.abs(chat.scrollTop - this.expectedChatTop) <= 2) this.expectedChatTop = null;
       else if (this.userScrollActive) this.settleUserScroll();
@@ -1024,7 +1027,7 @@ export class Reader {
       if (hadFocus && !this.isGenerating) this.penButton?.focus({ preventScroll: true });
       this.syncViewport?.();
     }
-    this.queueSendInputResize(); this.queueLayout(false);
+    this.queueLayout(false);
   }
   refreshMessageActions() {
     const id = this.messageSelect.value;
@@ -2090,7 +2093,7 @@ export class Reader {
     this.chatDataTimers?.clear();
     this.layoutTextAnchor = this.composerMessages = null;
     this.lastViewport = null; this.syncViewport = null; this.lastScrollAt = this.lastAnchorAt = this.lastControlAt = -Infinity;
-    for (const frame of [this.applyFrame, this.layoutFrame, this.scrollFrame, this.restoreFrame, this.draftFrame, this.generationFrame, this.tocFrame, this.viewportFrame, this.sendInputFrame]) cancelAnimationFrame(frame);
+    for (const frame of [this.applyFrame, this.layoutFrame, this.scrollFrame, this.restoreFrame, this.draftFrame, this.generationFrame, this.tocFrame, this.viewportFrame]) cancelAnimationFrame(frame);
     if (this.draftHook) {
       const { input, own, get, set } = this.draftHook, current = Object.getOwnPropertyDescriptor(input, 'value');
       if (current?.get === get && current?.set === set) { if (own) Object.defineProperty(input, 'value', own); else delete input.value; }

@@ -148,10 +148,15 @@ body[data-fq-reading][data-fq-mode="immersive"][data-fq-composing] #fq-reading-c
 /* 输入框常驻：未进入编辑时只显示输入框，章节与消息工具在点进输入框后出现。 */
 body[data-fq-reading][data-fq-mode="immersive"][data-fq-input-pinned]:not([data-fq-composing]) #fq-composer-head { display: none !important; }
 body[data-fq-reading][data-fq-mode="immersive"][data-fq-input-pinned]:not([data-fq-composing]) #fq-reading-controls .fq-pen-button:not(.fq-is-generating) { visibility: hidden; }
-body[data-fq-enabled][data-fq-mode="immersive"] #send_textarea { min-height: 44px; height: auto; max-height: min(140px, 24vh); overflow-y: auto; }
+/* 由酒馆按内容调整高度；旧浏览器仍可写入内联高度。 */
+body[data-fq-enabled] #send_textarea { field-sizing: content; overflow-y: auto; overscroll-behavior-y: contain; }
+@supports (field-sizing: content) {
+  body[data-fq-enabled] #send_textarea { height: auto; }
+}
+body[data-fq-enabled][data-fq-mode="immersive"] #send_textarea { max-height: min(140px, 24vh); }
 @media (pointer: coarse) {
   html[data-fq-enabled] body[data-fq-enabled] #send_textarea { font-size: 16px !important; }
-  /* 常驻和空输入都只占一行。明确网格位置，兼容云月旧版的双排布局。 */
+  /* 保持工具和输入框同排。 */
   body[data-fq-enabled] #form_sheld #send_form #nonQRFormItems {
     column-gap: 2px;
   }
@@ -163,13 +168,6 @@ body[data-fq-enabled][data-fq-mode="immersive"] #send_textarea { min-height: 44p
     width: 100%;
     box-sizing: border-box;
     padding-inline: 4px;
-    field-sizing: fixed;
-    height: 44px !important;
-    overflow-y: auto !important;
-    overscroll-behavior-y: contain;
-  }
-  body[data-fq-enabled] #form_sheld #send_form:focus-within #nonQRFormItems #send_textarea:not(:placeholder-shown) {
-    height: 64px !important;
   }
 }
 /* 隐藏信息后折叠消息头与头像占位，编辑状态仍使用原生控件。 */

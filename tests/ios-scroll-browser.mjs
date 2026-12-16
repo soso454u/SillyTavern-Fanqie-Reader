@@ -60,11 +60,11 @@ const scenarios={
     if(result.scrollCalls||result.top!==100)throw Error(JSON.stringify(result));
   },
   'multiline-input-compact-and-capped':async page=>{
-    await page.evaluate(()=>{window.r=createReader();const input=document.querySelector('#send_textarea');input.value='一行';r.queueSendInputResize();});await page.evaluate(()=>frames());
+    await page.evaluate(()=>{window.r=createReader();const input=document.querySelector('#send_textarea');input.value='一行';input.dispatchEvent(new Event('input',{bubbles:true}));});await page.evaluate(()=>frames());
     const single=await page.locator('#send_textarea').evaluate(el=>({height:el.getBoundingClientRect().height,font:getComputedStyle(el).fontSize}));
-    await page.evaluate(()=>{const input=document.querySelector('#send_textarea');input.value=Array(12).fill('多行正文').join('\n');r.queueSendInputResize();});await page.evaluate(()=>frames());
+    await page.evaluate(()=>{const input=document.querySelector('#send_textarea');input.value=Array(12).fill('多行正文').join('\n');input.dispatchEvent(new Event('input',{bubbles:true}));});await page.evaluate(()=>frames());
     const multi=await page.locator('#send_textarea').evaluate(el=>({height:el.getBoundingClientRect().height,overflow:getComputedStyle(el).overflowY}));
-    await page.evaluate(()=>{const input=document.querySelector('#send_textarea');input.value=Array(80).fill('超长正文').join('\n');r.queueSendInputResize();});await page.evaluate(()=>frames());
+    await page.evaluate(()=>{const input=document.querySelector('#send_textarea');input.value=Array(80).fill('超长正文').join('\n');input.dispatchEvent(new Event('input',{bubbles:true}));});await page.evaluate(()=>frames());
     const capped=await page.locator('#send_textarea').evaluate(el=>({height:el.getBoundingClientRect().height,overflow:getComputedStyle(el).overflowY}));
     if(single.height<40||single.height>48||parseFloat(single.font)!==16||multi.height<=single.height||capped.height>141||capped.overflow!=='auto')throw Error(JSON.stringify({single,multi,capped}));
   },
