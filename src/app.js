@@ -596,8 +596,13 @@ export class Reader {
   bindViewport(sendInput, signal) {
     const viewport = window.visualViewport, sheld = this.sheld;
     if (!viewport) return;
-    const isInputActive = () => document.body.matches('[data-fq-composing],[data-fq-editing]') ||
-      (this.state.appearancePolicy !== 'library' || document.activeElement !== sendInput) && !!document.activeElement?.matches?.('input,textarea,[contenteditable="true"]');
+    const isInputActive = () => {
+      // 面板打开不代表输入仍在阅读区，外部浮窗和 Shadow DOM 自行处理键盘。
+      const input = document.activeElement;
+      if (!input || !sheld.contains(input)) return false;
+      if (input === sendInput) return this.state.appearancePolicy !== 'library' || document.body.hasAttribute('data-fq-composing');
+      return input.matches('input,textarea,[contenteditable="true"]');
+    };
     const applyViewport = () => {
       if (!this.active) return;
       const width = Math.round(viewport.width), height = Math.round(viewport.height);
@@ -605,7 +610,7 @@ export class Reader {
       const inset = Math.round(Math.max(0, innerHeight - viewport.height - viewport.offsetTop));
       const keyboardOpen = isInputActive(), prev = this.lastViewport;
       // 地址栏伸缩继续使用动态视口；只有真实输入视口才写入固定可见高度。
-      const fitViewport = viewport.scale === 1 && keyboardOpen && (inset > 60 || offsetTop > 2);
+      const fitViewport = this.state.mode === 'immersive' && viewport.scale === 1 && keyboardOpen && (inset > 60 || offsetTop > 2);
       const effectiveHeight = fitViewport ? `${height}px` : '', effectiveOffset = fitViewport ? `${offsetTop}px` : '';
       if (prev && prev.width === width && prev.effectiveHeight === effectiveHeight && prev.effectiveOffset === effectiveOffset && prev.keyboardOpen === keyboardOpen && prev.inset === (keyboardOpen ? inset : 0)) return;
       const widthChanged = !!prev && prev.width !== width;
@@ -1150,7 +1155,11 @@ export class Reader {
       this.setGenerationFollow(this.canFollowGeneration() && this.nearChatBottom() && !this.editingMessage && window.getSelection()?.isCollapsed !== false);
     }
     this.isGenerating = value;
-    if (value && this.state.mode !== 'standard') { this.compose(false); this.showReaderTools(false); }
+    // 生成时只收起实际打开的沉浸面板，避免误触发原生输入框的 blur。
+    if (value && this.state.mode === 'immersive') {
+      if (document.body.hasAttribute('data-fq-composing')) this.compose(false);
+      if (!this.readingSheet.hidden) this.showReaderTools(false);
+    }
     this.attribute(document.body, 'data-fq-generating', value ? '' : null);
     this.pager.pauseGeneration(value);
     this.syncMessageObserver(); this.syncScrollOwner();
