@@ -79,10 +79,24 @@ export function installReadingInteractions(reader, signal) {
     const message = button.closest('#chat > .mes'); if (!message || reader.editingMessage === message) return;
     reader.finishEditing?.();
     const anchor = reader.anchor(), chatKey = reader.chatKey, scrollToken = reader.scrollGeneration;
+    const library = reader.state.appearancePolicy === 'library' && reader.state.mode === 'immersive';
+    const view = library ? chat.getBoundingClientRect() : null;
+    const before = library ? message.getBoundingClientRect() : null;
+    const offset = library && before.bottom > view.top && before.top < view.bottom ? before.top - view.top : 0;
     reader.editingMessage = message; reader.pager.setEditing(true);
     reader.attribute(document.body, 'data-fq-editing', ''); reader.updateControls();
     let seenEditor = !!message.querySelector('.edit_textarea');
+    // 原生编辑会替换整段正文、聚焦并把光标移到末尾。只在编辑器首次出现时定位。
+    const placeEditor = editor => {
+      if (!reader.active || reader.editingMessage !== message || reader.chatKey !== chatKey ||
+          !reader.canRestoreScroll(scrollToken) || !editor.isConnected) return;
+      const rect = message.getBoundingClientRect(), viewport = chat.getBoundingClientRect();
+      const editorTop = editor.getBoundingClientRect().top - rect.top;
+      const top = Math.max(0, Math.min(offset, viewport.height - editorTop - 48));
+      reader.setChatScrollTop(chat.scrollTop + rect.top - viewport.top - top);
+    };
     const finish = () => {
+      if (library && before.height > view.height) message.style.removeProperty('--fq-edit-floor-height');
       observer.disconnect(); clearTimeout(timeout);
       if (reader.editingMessage !== message) return;
       reader.editingMessage = null; reader.finishEditing = null;
@@ -97,8 +111,20 @@ export function installReadingInteractions(reader, signal) {
     };
     const check = () => {
       if (!chat.contains(message)) { finish(); return; }
-      if (message.querySelector('.edit_textarea')) seenEditor = true;
-      else if (seenEditor) finish();
+      const editor = message.querySelector('.edit_textarea');
+      if (!editor) { if (seenEditor) finish(); return; }
+      if (seenEditor) return;
+      seenEditor = true;
+      if (!library) return;
+      // 长楼层换成限高文本框后，保留一屏的空间，避免末层缩短时露出历史入口。
+      if (before.height > view.height) message.style.setProperty('--fq-edit-floor-height', view.height + 'px');
+      placeEditor(editor);
+      // 编辑区内部按原阅读进度显示长文本，不重设酒馆的选区。
+      if (offset < 0 && editor.scrollHeight > editor.clientHeight) {
+        const progress = Math.min(1, -offset / Math.max(1, before.height - view.height));
+        editor.scrollTop = progress * (editor.scrollHeight - editor.clientHeight);
+      }
+      requestAnimationFrame(() => placeEditor(editor));
     };
     const observer = new MutationObserver(check);
     observer.observe(message, { subtree: true, childList: true });

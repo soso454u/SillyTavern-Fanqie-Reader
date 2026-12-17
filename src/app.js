@@ -240,7 +240,8 @@ export class Reader {
     // 酒馆会在 #chat 变矮时把 scrollTop 增加同样的像素。仅撤销这一次补偿，
     // 不覆盖主动翻页、历史加载、生成跟随或用户已滚到的新位置。
     if (delta && prev.width === width && prev.key === this.chatKey && this.canRestoreScroll(prev.token)
-        && !this.isGenerating && !this.editingMessage && document.body.hasAttribute('data-fq-enabled')
+        && !this.isGenerating && (!this.editingMessage || this.state.appearancePolicy === 'library')
+        && document.body.hasAttribute('data-fq-enabled')
         && (formHeight !== prev.formHeight || keyboard || prev.keyboard)
         && Math.abs(chat.scrollTop - Math.max(0, prev.top + delta)) <= 1) {
       this.setChatScrollTop(prev.top);
@@ -1100,7 +1101,9 @@ export class Reader {
     const message = target.closest('#chat > .mes');
     if (message?.getAttribute('mesid') !== this.messageSelect.value) return;
     this.compose(false);
-    message.scrollIntoView({ block: 'center', behavior: 'instant' });
+    if (!target.matches('.mes_edit') || this.state.appearancePolicy !== 'library') {
+      message.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
     if (target.matches('.mes_copy')) target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
     else target.click();
   }
