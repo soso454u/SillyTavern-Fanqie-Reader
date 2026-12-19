@@ -36,7 +36,20 @@ export class ReaderEnhancements {
       if (addNotebookEntry({ bookKey: reader.chatKey, bookTitle: character, character, mesId: selected.id, text: selected.quote, kind, note })) reader.notice('已收进名场面手账本。');
     } catch (error) { reader.notice(error.message); }
   }
-  openNotebook() { openNotebookDialog({ signal: this.session?.signal ?? this.signal, onToast: text => this.reader.notice(text) }); }
+  openNotebook() {
+    const reader = this.reader, bookKey = reader.chatKey;
+    openNotebookDialog({
+      signal: this.session?.signal ?? this.signal, onToast: text => reader.notice(text),
+      getChapter: () => {
+        const context = reader.host.context();
+        if (!bookKey || reader.chatKey !== bookKey || reader.getChatKey(context) !== bookKey) throw new Error('请先打开要整理的聊天。');
+        if (reader.chatDataPendingKey === bookKey) throw new Error('正在读取本书的摘录，请稍后重试。');
+        const id = reader.tocVisible() ? reader.directoryAnchor : reader.anchor(.5)?.id;
+        if (!Number.isSafeInteger(id) || id < 0 || !context.chat?.[id]) throw new Error('未定位到当前章节，请回到正文后重试。');
+        return { bookKey, id, story: reader.annotations.story(), record: reader.record(), marks: reader.annotations.marks() };
+      },
+    });
+  }
   reset() {
     cancelAnimationFrame(this.frame); this.frame = 0; this.changedMessages = null;
     this.session?.abort(); this.session = new AbortController(); this.editorial?.reset();

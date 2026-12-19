@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { fitReaderOverlay, bindReaderModal } from './ui.js';
+import { fitReaderOverlay, bindReaderModal, confirmReader, element } from './ui.js';
 
 /**
  * Fanqie Reader v2.2 补丁模块：跨角色「名场面手账本」
@@ -15,12 +15,16 @@ import { fitReaderOverlay, bindReaderModal } from './ui.js';
 let closeNotebookDialog = null;
 const NOTEBOOK_STORAGE_KEY = 'fq_v22_notebook_v1';
 
-function loadNotebook() {
+function loadNotebook(strict = false) {
     try {
         const raw = localStorage.getItem(NOTEBOOK_STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed.filter(e => e && typeof e.id === 'string' && typeof e.text === 'string').slice(0, 1000) : [];
+        if (!Array.isArray(parsed)) throw new Error('手账格式不正确。');
+        const entries = parsed.filter(e => e && typeof e.id === 'string' && typeof e.text === 'string').slice(0, 1000);
+        if (strict && entries.length !== parsed.length) throw new Error('手账有无法读取的条目。');
+        return entries;
     } catch {
+        if (strict) throw new Error('读取本机手账失败，请检查浏览器存储权限或手账数据。');
         return [];
     }
 }
@@ -93,7 +97,7 @@ export function addNotebookEntry(item) {
 }
 
 export function removeNotebookEntry(id) {
-    const list = loadNotebook().filter((e) => e.id !== id);
+    const list = loadNotebook(true).filter((e) => e.id !== id);
     saveNotebook(list);
     return list;
 }
@@ -141,10 +145,39 @@ export function exportNotebookMarkdown(entries = loadNotebook()) {
     return lines.join('\n').trim() + '\n';
 }
 
+// 只生成本次预览的快照。目录收藏只记录位置，不复制楼层正文。
+export function collectNotebookChapter({ bookKey, id, story, record, marks }, entries = loadNotebook(true)) {
+    const custom = record.titles[id];
+    const title = [story, `第 ${id} 章`, custom?.title, custom?.tag].filter(Boolean).join(' · ');
+    const items = [];
+    if (record.bookmarks.includes(id)) items.push({ source: '目录收藏', text: '已收藏本章' });
+    for (const mark of marks.filter(mark => mark.id === id).sort((a, b) => a.start - b.start)) {
+        items.push({ source: '划线', text: mark.quote, note: mark.note });
+    }
+    for (const entry of entries) {
+        if (entry.bookKey !== bookKey || String(entry.mesId) !== String(id)) continue;
+        const source = entry.kind === 'comment' ? '精选段评' : entry.kind === 'bookmark' ? '手账书签' : '手账摘抄';
+        items.push({ source, text: entry.text, note: entry.note });
+    }
+    return { id, title, items };
+}
+
+export function chapterNotebookMarkdown({ title, items }) {
+    const escape = text => String(text).replace(/[\\`*_{}\[\]()<>#!|~]/g, '\\$&');
+    const quote = text => escape(text).replace(/\r\n?|\n/g, '\n> ');
+    const lines = [`# ${escape(title).replace(/\s+/g, ' ')}`, ''];
+    for (const item of items) {
+        lines.push(`## ${item.source}`, '', `> ${quote(item.text)}`, '');
+        if (item.note) lines.push(`> 批注：${quote(item.note)}`, '');
+    }
+    return lines.join('\n');
+}
+
 /**
  * 打开全局「名场面手账本」弹窗
  */
-export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
+export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = {}) {
+    if (signal?.aborted) return;
     closeNotebookDialog?.();
     document.getElementById('fq-notebook-backdrop')?.remove();
 
@@ -153,7 +186,14 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
     backdrop.className = 'fq-drawer-backdrop';
     let restoreViewport = () => {}, releaseModal = () => {};
     const previousFocus = document.activeElement;
-    const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); backdrop.remove(); if (closeNotebookDialog === close) closeNotebookDialog = null; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
+    const downloads = new Map();
+    const close = () => {
+        for (const [url, timer] of downloads) { clearTimeout(timer); URL.revokeObjectURL(url); }
+        downloads.clear();
+        restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); backdrop.remove();
+        if (closeNotebookDialog === close) closeNotebookDialog = null;
+        if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
     closeNotebookDialog = close;
 
     const panel = document.createElement('div');
@@ -167,18 +207,20 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
     let selectedChar = 'ALL';
     let selectedKind = 'ALL';
     let keyword = '';
+    let chapter = null;
+    const status = element('div', { class: 'fq-nb-note', role: 'status' });
+    const notify = text => { status.textContent = text; onToast(text); };
 
     const render = () => {
-        const all = loadNotebook();
+        const all = chapter ? [] : loadNotebook();
         const chars = Array.from(new Set(all.map((e) => e.character).filter(Boolean)));
-        const filtered = queryNotebookEntries({ character: selectedChar, kind: selectedKind, keyword });
+        const currentItems = () => chapter?.items ?? queryNotebookEntries({ character: selectedChar, kind: selectedKind, keyword });
 
         panel.innerHTML = '';
 
         const head = document.createElement('div');
         head.className = 'fq-drawer-head';
         const title = document.createElement('strong');
-        title.textContent = `名场面手账本（${filtered.length}）`;
 
         const headBtns = document.createElement('div');
         headBtns.className = 'fq-nb-head-btns';
@@ -186,17 +228,18 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
         const exportBtn = document.createElement('button');
         exportBtn.type = 'button';
         exportBtn.className = 'fq-cr-ai-btn';
-        exportBtn.textContent = '导出 Markdown';
+        exportBtn.textContent = chapter ? '导出本章 Markdown' : '导出 Markdown';
         exportBtn.addEventListener('click', () => {
-            const md = exportNotebookMarkdown(queryNotebookEntries({ character: selectedChar, kind: selectedKind, keyword }));
-            const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `名场面手账本_${new Date().toISOString().slice(0, 10)}.md`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            onToast(`已导出 ${filtered.length} 条摘抄`);
+            try {
+                const items = currentItems();
+                if (!items.length) return notify('没有可导出的内容。');
+                const md = chapter ? chapterNotebookMarkdown(chapter) : exportNotebookMarkdown(items);
+                const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+                downloads.set(url, setTimeout(() => { URL.revokeObjectURL(url); downloads.delete(url); }, 1500));
+                const name = chapter ? `本章手账_第${chapter.id}章` : '名场面手账本';
+                element('a', { href: url, download: `${name}_${new Date().toISOString().slice(0, 10)}.md` }).click();
+                notify(`已发起 Markdown 下载，共 ${items.length} 条。`);
+            } catch (error) { notify(`导出失败：${error.message}`); }
         });
 
         const closeBtn = document.createElement('button');
@@ -205,6 +248,18 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
         closeBtn.textContent = '关闭';
         closeBtn.addEventListener('click', close);
 
+        if (getChapter) {
+            const organize = element('button', { type: 'button', class: 'fq-cr-ai-btn', 'data-nb-chapter': '', text: chapter ? '返回手账本' : '一键整理本章' });
+            organize.addEventListener('click', () => {
+                try {
+                    chapter = chapter ? null : collectNotebookChapter(getChapter());
+                    status.textContent = '';
+                    render();
+                    panel.querySelector('[data-nb-chapter]').focus({ preventScroll: true });
+                } catch (error) { notify(error.message); }
+            });
+            headBtns.append(organize);
+        }
         headBtns.append(exportBtn, closeBtn);
         head.append(title, headBtns);
         panel.appendChild(head);
@@ -249,20 +304,22 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
         });
 
         filters.append(charSel, kindSel, searchInput);
-        panel.appendChild(filters);
+        if (chapter) panel.append(element('strong', { class: 'fq-nb-note', text: chapter.title }));
+        else panel.appendChild(filters);
+        panel.append(status);
 
         const listBox = document.createElement('div');
         listBox.className = 'fq-drawer-list fq-nb-list';
         panel.appendChild(listBox);
 
         const renderListOnly = () => {
-            const items = queryNotebookEntries({ character: selectedChar, kind: selectedKind, keyword });
-            title.textContent = `名场面手账本（${items.length}）`;
+            const items = currentItems();
+            title.textContent = `${chapter ? '本章手账' : '名场面手账本'}（${items.length}）`;
             listBox.innerHTML = '';
             if (items.length === 0) {
                 const empty = document.createElement('div');
                 empty.className = 'fq-cr-empty';
-                empty.textContent = '手账本还是空的，选中文字或评论后点「收进手账」即可收藏。';
+                empty.textContent = chapter ? '本章还没有划线、批注、目录收藏或手账。' : '暂无匹配的手账，选中文字或评论后点「收进手账」即可收藏。';
                 listBox.appendChild(empty);
                 return;
             }
@@ -273,20 +330,19 @@ export function openNotebookDialog({ onToast = () => {}, signal } = {}) {
                 const meta = document.createElement('div');
                 meta.className = 'fq-nb-meta';
                 const floorText = Number(item.mesId) >= 0 ? `#${Number(item.mesId)}` : '';
-                meta.textContent = `${item.bookTitle} · ${item.character}${floorText ? ` · ${floorText}` : ''}`;
-
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.className = 'fq-comment-del';
-                delBtn.textContent = '×';
-                delBtn.title = '从手账本移除';
-                delBtn.addEventListener('click', () => {
-                    try { removeNotebookEntry(item.id); render(); } catch (error) { onToast(error.message); }
-                });
+                meta.textContent = chapter ? item.source : `${item.bookTitle} · ${item.character}${floorText ? ` · ${floorText}` : ''}`;
 
                 const metaRow = document.createElement('div');
                 metaRow.className = 'fq-comment-head';
-                metaRow.append(meta, delBtn);
+                metaRow.append(meta);
+                if (!chapter) {
+                    const delBtn = element('button', { type: 'button', class: 'fq-comment-del', text: '移除' });
+                    delBtn.addEventListener('click', async () => {
+                        if (!await confirmReader({ title: '移除手账', message: '确定从手账本移除此条收藏吗？移除后无法撤销。', confirmText: '移除', danger: true, signal }) || !delBtn.isConnected) return;
+                        try { removeNotebookEntry(item.id); render(); panel.focus({ preventScroll: true }); notify('已从手账本移除。'); } catch (error) { notify(error.message); }
+                    });
+                    metaRow.append(delBtn);
+                }
 
                 const quote = document.createElement('blockquote');
                 quote.className = 'fq-nb-quote';

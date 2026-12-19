@@ -2531,6 +2531,13 @@ mark[data-fq-search-hit="1"].is-fading { opacity: 0; transition: opacity .35s ea
     max-height: min(82dvh, 100%);
 }
 
+#fq-notebook-backdrop ~ .fq-confirm-overlay { z-index: 2147483631; }
+.fq-notebook-panel [role="status"]:empty { display: none; }
+.fq-notebook-panel :is(.fq-nb-quote, .fq-nb-note) { white-space: pre-wrap; }
+@media (pointer: coarse) {
+    .fq-notebook-panel :is(.fq-nb-head-btns button, .fq-comment-del, .fq-nb-select, input) { min-height: 44px; }
+}
+
 .fq-drawer-head {
     display: flex;
     align-items: center;
