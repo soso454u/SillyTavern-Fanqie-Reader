@@ -94,6 +94,11 @@ body[data-fq-enabled][data-fq-mode="immersive"] #chat { flex: 1 1 0%; min-height
   width: auto; min-height: calc(40px + max(4px, env(safe-area-inset-bottom, 0px))); margin: auto 0 0; padding: 0 var(--fq-gutter, 24px) max(4px, env(safe-area-inset-bottom, 0px));
   border: 0; background: transparent; color: var(--fq-muted); font: 11px/1.4 var(--fq-font, system-ui); text-shadow: none;
 }
+#fq-reading-progress { position: relative; z-index: 30; flex: 0 0 2px; width: 100%; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--fq-line) 32%, transparent); pointer-events: none; }
+#fq-reading-progress[hidden] { display: none !important; }
+#fq-reading-progress > span { display: block; width: 100%; height: 100%; background: var(--fq-ui-accent); opacity: .72; transform: scaleX(0); transform-origin: left center; }
+#fq-reading-controls, #fq-reader-top { transition: opacity 160ms ease, visibility 160ms ease; }
+body[data-fq-reading][data-fq-mode="immersive"][data-fq-ui-hidden] :is(#fq-reading-controls, #fq-reader-top) { visibility: hidden; opacity: 0; pointer-events: none; }
 #fq-reading-controls *, #fq-reading-controls { box-sizing: border-box; }
 #fq-reading-controls[hidden], #fq-reading-controls [hidden], #fq-reader-top[hidden] { display: none !important; }
 #fq-reading-controls .fq-footer-page { grid-column: 1; grid-row: 1; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .75; }
@@ -1071,7 +1076,7 @@ body[data-fq-reading] #fq-composer-head .fq-icon-button { width: 28px; height: 2
 @media (max-width: 350px) {
   #fq-share-dialog .fq-share-layout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (prefers-reduced-motion: reduce) { #fq-share-dialog button, #fq-share-dialog input[type="checkbox"]::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #fq-share-dialog button, #fq-share-dialog input[type="checkbox"]::before, #fq-reading-controls, #fq-reader-top { transition: none; } }
 
 /* WebKit 的 Highlight 装饰支持不完整，阅读划线使用原生 inline 文本装饰。 */
 body[data-fq-active] #chat span[data-fq-underline] { -webkit-text-decoration-line: underline; -webkit-text-decoration-color: var(--fq-accent); text-decoration-skip-ink: none; }
@@ -2744,6 +2749,14 @@ body[data-fq-active][data-fq-hide-swipes] #chat > .mes[mesid]:not([mesid="0"]) >
 #fq-reader-panel[data-fq-searching] > [role="tabpanel"]::before { content: attr(data-title); display: block; margin: 4px 0 6px; color: var(--fq-ui-accent); font-size: 11px; letter-spacing: .12em; }
 #fq-reader-panel .fq-search-title > :is(h4, summary) { color: var(--fq-ui-accent); }
 #fq-reader-panel #fq-search-empty { margin: 14px 0; text-align: center; }
+#fq-reader-panel .fq-book-preset { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--fq-line) 62%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--fq-soft) 68%, transparent); }
+#fq-reader-panel .fq-book-preset[data-active] { border-color: color-mix(in srgb, var(--fq-ui-accent) 42%, var(--fq-line)); }
+#fq-reader-panel .fq-book-preset-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+#fq-reader-panel .fq-book-preset-text strong { font-size: 12px; font-weight: 600; }
+#fq-reader-panel .fq-book-preset-text small { color: var(--fq-muted); font-size: 10px; line-height: 1.6; }
+#fq-reader-panel .fq-book-preset > .fq-actions { flex: 0 0 auto; margin: 0; }
+#fq-reader-panel .fq-book-preset[data-active] [data-action="book-preset-toggle"] { color: var(--fq-ui-accent); }
+@media (max-width: 420px) { #fq-reader-panel .fq-book-preset { align-items: stretch; flex-direction: column; gap: 6px; } #fq-reader-panel .fq-book-preset > .fq-actions { align-self: flex-end; } }
 #fq-reader-panel .fq-reset:disabled { opacity: .22; cursor: default; }
 #fq-reader-panel button[aria-busy="true"], .fq-ebook-card .fq-button[aria-busy="true"] { opacity: .6; cursor: progress; }
 #fq-reader-panel button[aria-busy="true"]::after, .fq-ebook-card .fq-button[aria-busy="true"]::after { content: '…'; }

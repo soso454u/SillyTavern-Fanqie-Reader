@@ -25,6 +25,7 @@ export function installReadingInteractions(reader, signal) {
   const quiet = () => !busy() && performance.now() >= ignoreUntil && performance.now() - lastScroll >= 400;
   const fastQuiet = () => !fastBusy() && performance.now() >= ignoreUntil && performance.now() - lastScroll >= 400;
   const edit = target => {
+    if (document.body.hasAttribute('data-fq-ui-hidden')) { reader.setImmersiveUiHidden(false); return; }
     if (reader.state.focusSpotlight && !reader.pager.active()) return;
     const immersive = reader.state.mode === 'immersive', menu = reader.state.textEdit === 'menu' && immersive;
     const enabled = menu || reader.state.textEdit === 'all' || reader.state.textEdit === 'immersive' && immersive;

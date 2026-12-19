@@ -95,6 +95,50 @@ test('跨模式预览和还原不改变两套背景及预览期间的阅读记�
   assert.equal(reader.state.records.a.id, 9);
 });
 
+test('本书方案修改不污染全局，可恢复跟随并保留独立配置', async () => {
+  const { Reader } = await import('../src/app.js');
+  const reader = new Reader({ load: () => ({ size: 18, theme: 'apricot' }), context: () => ({}) });
+  Object.assign(reader, {
+    chatKey: 'book-a', panel: { querySelector: () => null }, apply() {}, notice() {}, persistChatData() {},
+    persist() { this.syncBookPreset(); },
+  });
+  assert.equal(reader.bookGlobalSettings, null);
+  reader.toggleBookPreset();
+  assert.ok(reader.bookGlobalSettings);
+  reader.state.size = 24; reader.syncBookPreset();
+  assert.equal(reader.record().bookPreset.settings.size, 24);
+  assert.equal(reader.savedState().size, 18);
+  reader.toggleBookPreset();
+  assert.equal(reader.state.size, 18);
+  assert.equal(reader.record().bookPreset.active, false);
+  reader.toggleBookPreset();
+  assert.equal(reader.state.size, 24);
+  reader.chatKey = 'book-b'; reader.activateBookPreset(false);
+  assert.equal(reader.state.size, 18);
+  assert.equal(reader.bookGlobalSettings, null);
+});
+
+test('新增阅读界面开关默认关闭', () => {
+  assert.equal(normalize().immersiveAutoHide, false);
+  assert.equal(normalize().readingProgress, false);
+  assert.equal(normalize({ immersiveAutoHide: true, readingProgress: true }).immersiveAutoHide, true);
+  assert.equal(normalize({ immersiveAutoHide: true, readingProgress: true }).readingProgress, true);
+});
+
+test('轻量进度条复用滚动位置并可完全关闭', async () => {
+  const { Reader } = await import('../src/app.js');
+  const reader = new Reader({ load: () => ({}), context: () => ({}) });
+  Object.assign(reader, {
+    chat: { scrollHeight: 1200, clientHeight: 200, scrollTop: 500 },
+    readingProgress: { hidden: true }, readingProgressBar: { style: { transform: '' } },
+  });
+  reader.state.readingProgress = true; reader.updateReadingProgress();
+  assert.equal(reader.readingProgress.hidden, false);
+  assert.equal(reader.readingProgressBar.style.transform, 'scaleX(0.5000)');
+  reader.state.readingProgress = false; reader.updateReadingProgress();
+  assert.equal(reader.readingProgress.hidden, true);
+});
+
 test('书架最近读取酒馆原生最近聊天接口', async () => {
   const originalFetch = globalThis.fetch, calls = [];
   const rows = [{ file_name: '角色 - 2026-12-13@14h42m54s.jsonl', avatar: '角色.png', chat_items: 117 }];

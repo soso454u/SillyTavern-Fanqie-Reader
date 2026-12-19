@@ -87,6 +87,7 @@ export const DEFAULTS = Object.freeze({
   commentApiMode: 'st-quiet', commentApiBaseUrl: '', commentApiModel: '', commentVibe: 'mixed', commentCustomPrompt: '',
   dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
   eyeCareWarmth: 0, eyeCareDim: 0, autoScrollSpeed: 3, generationFollow: true,
+  immersiveAutoHide: false, readingProgress: false,
   tapZoneMode: 'edge', desktopShortcuts: false,
   remember: true, toolbar: [...DEFAULT_TOOLBAR], themes: [], presets: [], records: {}, annotations: {},
 });
@@ -140,6 +141,12 @@ export function normalizeRecord(record) {
     readingSeconds: Number.isSafeInteger(record.readingSeconds) ? Math.max(0, Math.min(31536000, record.readingSeconds)) : 0,
     titles,
   };
+  if (record.bookPreset && typeof record.bookPreset === 'object' && !Array.isArray(record.bookPreset)) {
+    normalized.bookPreset = {
+      active: record.bookPreset.active === true,
+      settings: presetSnapshot(normalize(record.bookPreset.settings ?? {}, false)),
+    };
+  }
   if (Number.isSafeInteger(record.updatedAt) && record.updatedAt > 0) normalized.updatedAt = record.updatedAt;
   return normalized;
 }
@@ -177,7 +184,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'menu', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
-  for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'desktopShortcuts', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound', 'generationFollow']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'desktopShortcuts', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound', 'generationFollow', 'immersiveAutoHide', 'readingProgress']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   for (const key of ['commentApiModel', 'commentCustomPrompt']) if (typeof input[key] === 'string') value[key] = input[key].trim().slice(0, key === 'commentCustomPrompt' ? 1000 : 200);
   if (typeof input.commentApiBaseUrl === 'string' && input.commentApiBaseUrl.trim()) { try { const url = new URL(input.commentApiBaseUrl.trim()); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.commentApiBaseUrl = url.href.slice(0, 2048).replace(/\/+$/, ''); } catch {} }

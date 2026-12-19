@@ -181,6 +181,20 @@ test('旧聊天记录迁移合并时保留收藏、章节名与较新的阅读�
   assert.equal(olderV2.id, 12);
 });
 
+test('本书独立方案随阅读记录规范化与合并，默认跟随全局', () => {
+  assert.equal(normalizeRecord({}).bookPreset, undefined);
+  const record = normalizeRecord({ id: 3, bookPreset: { active: true, settings: { size: 23, mode: 'immersive', background: 'night', records: { bad: 1 } } } });
+  assert.equal(record.bookPreset.active, true);
+  assert.equal(record.bookPreset.settings.size, 23);
+  assert.equal(record.bookPreset.settings.mode, 'immersive');
+  assert.equal(record.bookPreset.settings.background, 'night');
+  assert.equal(record.bookPreset.settings.records, undefined);
+  const disabled = normalizeRecord({ ...record, updatedAt: 200, bookPreset: { ...record.bookPreset, active: false } });
+  const merged = mergeRecords(record, disabled);
+  assert.equal(merged.bookPreset.active, false);
+  assert.equal(merged.bookPreset.settings.size, 23);
+});
+
 test('旧划线与 IndexedDB 划线合并，重复项以较新批注为准', () => {
   const old = [{ id: 1, start: 2, end: 4, quote: '旧', style: 'solid' }, { id: 1, start: 8, end: 10, quote: '留存', style: 'wavy' }];
   const saved = [{ id: 1, start: 2, end: 4, quote: '旧', style: 'hl-sage', updatedAt: 300 }];

@@ -141,7 +141,7 @@ export function createLifecycle({ loadCore = () => import('/script.js').catch(()
             reader.disable();
           }
           if (token !== epoch || seq !== toggleSeq || controller.signal.aborted) return;
-          host.save(reader.state); checkbox.checked = reader.state.enabled; host.syncAppearance();
+          host.save(reader.savedState()); checkbox.checked = reader.state.enabled; host.syncAppearance();
         });
         return toggleChain;
       },
