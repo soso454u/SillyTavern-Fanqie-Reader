@@ -656,17 +656,51 @@ export class Reader {
       }, 280);
     };
     chat.addEventListener('wheel', event => { if (!event.ctrlKey) this.markUserScroll(); }, { signal, passive: true });
+    // iOS 偶尔只拖动整个视口。记录卡片和正文的起点，原生滚动有响应时不接管。
+    const canRecover = () => this.state.appearancePolicy === 'library' && this.state.mode === 'immersive' &&
+      !this.pager.active() && !this.editingMessage && window.getSelection()?.isCollapsed !== false;
     chat.addEventListener('touchstart', event => {
       const touch = event.touches.length === 1 ? event.touches[0] : null;
-      this.touchScrollStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+      const start = this.touchScrollStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+      if (!start || !canRecover() || event.defaultPrevented ||
+          event.target.closest('input,textarea,select,button,a,iframe,[contenteditable="true"],[role="slider"]')) return;
+      start.key = this.chatKey;
+      start.scrollers = [];
+      for (let el = event.target; el && el !== chat; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) {
+          start.scrollers.push([el, el.scrollTop]);
+        }
+      }
+      start.scrollers.push([chat, chat.scrollTop]);
     }, { signal, passive: true });
     chat.addEventListener('touchmove', event => {
       const start = this.touchScrollStart, touch = event.touches[0];
       if (!start || !touch) return;
+      if (event.touches.length !== 1) { this.touchScrollStart = null; return; }
+      if (event.defaultPrevented) start.scrollers = null;
       const dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y);
-      if (dy >= 8 && dy > dx) { this.touchScrollStart = null; this.markUserScroll(); }
+      if (!start.moved && dy >= 8 && dy > dx) {
+        start.moved = true; this.markUserScroll(); start.token = this.scrollGeneration;
+      }
     }, { signal, passive: true });
-    for (const type of ['touchend', 'touchcancel']) chat.addEventListener(type, () => { this.touchScrollStart = null; this.settleUserScroll(); }, { signal, passive: true });
+    for (const type of ['touchend', 'touchcancel']) chat.addEventListener(type, event => {
+      const start = this.touchScrollStart, touch = event.changedTouches[0];
+      this.touchScrollStart = null; this.settleUserScroll();
+      if (type !== 'touchend' || !start?.moved || !start.scrollers || !touch) return;
+      const delta = start.y - touch.clientY;
+      if (Math.abs(delta) < Math.max(24, Math.abs(touch.clientX - start.x) * 1.5)) return;
+      requestAnimationFrame(() => {
+        if (signal.aborted || event.defaultPrevented || this.touchScrollStart || !canRecover() ||
+            start.key !== this.chatKey || start.token !== this.scrollGeneration ||
+            start.scrollers.some(([el, top]) => !chat.contains(el) || el.scrollTop !== top)) return;
+        for (const [el, top] of start.scrollers) {
+          const next = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, top + delta));
+          if (next === top) continue;
+          el.scrollTop = next;
+          break;
+        }
+      });
+    }, { signal, passive: true });
     chat.addEventListener('scroll', () => {
       const layout = this.composerLayout;
       if (layout && chat.offsetHeight === layout.height) {
