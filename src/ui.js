@@ -158,7 +158,11 @@ export function buildPanel(signal, onAction, onSetting) {
   const panel = element('div', { id: 'fq-reader-panel', class: 'drawer-content closedDrawer', 'aria-label': '外观与阅读' });
   panel.append(element('div', { class: 'fq-heading' }, [element('div', {}, [element('span', { class: 'fq-eyebrow', text: 'SELENE · READER' }), element('h3', { text: '外观与阅读' })]), button('close', '收起')]));
   // 常用入口一步直达，复用已有 action。
-  const search = element('input', { type: 'search', id: 'fq-settings-search', placeholder: '搜索设置，如 字号、夜间、背景', 'aria-label': '搜索设置', autocomplete: 'off', enterkeyhint: 'search' });
+  const scope = element('div', { class: 'fq-choices fq-settings-scope', role: 'radiogroup', 'aria-label': '设置范围' },
+    [['common', '常用设置'], ['all', '全部设置']].map(([key, text]) => element('button', {
+      type: 'button', role: 'radio', 'data-scope': key, 'aria-checked': String(key === 'all'), tabindex: key === 'all' ? '0' : '-1', text,
+    })));
+  const search = element('input', { type: 'search', id: 'fq-settings-search', placeholder: '搜索全部设置，如 字号、夜间、背景', 'aria-label': '搜索全部设置', autocomplete: 'off', enterkeyhint: 'search' });
   const quick = element('div', { class: 'fq-quick-actions', role: 'toolbar', 'aria-label': '常用操作' }, [button('directory', '目录'), button('excerpts', '摘录'), button('share', '分享'), button('latest', '最新'), element('button', { type: 'button', 'data-action': 'palette', text: '指令', title: '快捷指令' })]);
   const tabs = element('div', { class: 'fq-tabs', role: 'tablist', 'aria-label': '阅读设置分类' });
   const titles = { basic: '基础', reading: '阅读', personal: '个性化', enhance: '增强', advanced: '高级' };
@@ -168,7 +172,7 @@ export function buildPanel(signal, onAction, onSetting) {
     panes[key] = element('section', { id: `fq-pane-${key}`, role: 'tabpanel', 'aria-labelledby': `fq-tab-${key}`, 'data-title': title, ...(key !== 'basic' ? { hidden: '' } : {}) });
   }
   const searchEmpty = element('p', { id: 'fq-search-empty', class: 'fq-note', role: 'status', hidden: '', text: '没有找到匹配的设置，换个关键词试试。' });
-  panel.append(element('div', { class: 'fq-search-row' }, [search]), quick, tabs, searchEmpty, ...Object.values(panes));
+  panel.append(scope, element('div', { class: 'fq-search-row' }, [search]), quick, tabs, searchEmpty, ...Object.values(panes));
   for (const entries of Object.values(schema)) for (const [key, title, kind, unit = ''] of entries) {
     const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['readerStyle', 'theme', 'mode', 'method', 'animation', 'indent', 'align', 'tapZoneMode', 'commentVibe'].includes(key);
     const label = element(isChoice ? 'div' : 'label', { ...(isChoice ? { id: `${id}-label` } : { for: id }), text: title });
@@ -228,8 +232,8 @@ export function buildPanel(signal, onAction, onSetting) {
   ]);
   panes.basic.prepend(note('书籍配色独立于酒馆主题；保留酒馆外观时，只用于本插件面板。'), preview, bookPreset, presets);
   panes.basic.querySelector('[data-group="纸页配色"]').append(goto('personal', '自己的配色', '自定义配色与护眼 ›'));
-  panes.basic.querySelector('[data-group="文字与节奏"]').append(goto('personal', '自定义字体', '字体库与排版细节 ›'));
-  panes.personal.querySelector('[data-group="自己的配色"]').append(note('点选任一色块即自动启用；点基础页的预设可一键切回。'));
+  panes.basic.querySelector('[data-group="文字与节奏"]').append(goto('personal', '自定义字体', '设置自定义字体 ›'), goto('personal', '更多排版', '更多排版 ›'));
+  panes.personal.querySelector('[data-group="自己的配色"]').append(note('开启后可调整纸页与文字颜色。点基础页的预设可一键切回。'));
   panes.personal.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机字体名、字体直链、@font-face CSS 接口，或上传 WOFF2 / WOFF / TTF / OTF。最多 12 款，文件只存本设备。'));
   panes.personal.querySelector('[data-group="更多排版"]').append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
   panes.advanced.querySelector('[data-group="正文操作"]').append(note('楼层菜单包含编辑、复制、分支、翻译、朗读等这一层的全部操作。单击约 0.3 秒后确认；双击仍打开阅读设置，滑动和长按选字不触发。'));
@@ -278,15 +282,36 @@ export function buildPanel(signal, onAction, onSetting) {
   panes.advanced.append(group('管理', [element('div', { class: 'fq-actions' }, [button('data-manager', '数据管理'), button('export-all-data', '备份全部数据'), button('import-all-data', '恢复全部数据'), button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import-all', hidden: '' }), note('备份包含主题、阅读方案、配色、排版、所有聊天的阅读进度、收藏、自定义章节名及划线批注；「数据管理」可查看占用并分类备份。恢复前会先预览内容。恢复默认保留图库、主题库、阅读方案、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
+  // 常用视图只筛选原控件，保留当前分类、方案预览和各项的条件显隐。
+  for (const key of ['mode', 'theme', 'size', 'leading', 'font', 'method', 'remember']) {
+    fields[key].classList.add('fq-common');
+    fields[key].closest('.fq-group').classList.add('fq-common');
+  }
+  gallery.closest('.fq-group').classList.add('fq-common');
+  const setScope = value => {
+    const common = value === 'common';
+    panel.toggleAttribute('data-fq-common', common);
+    for (const item of scope.children) {
+      const selected = item.dataset.scope === value;
+      item.setAttribute('aria-checked', selected); item.tabIndex = selected ? 0 : -1;
+    }
+    if (search.value) { search.value = ''; runSearch(); }
+    if (common) onAction('images');
+  };
   const selectTab = key => {
     if (search.value) { search.value = ''; runSearch(); }
     for (const tab of tabs.children) { const selected = tab.dataset.tab === key; tab.setAttribute('aria-selected', selected); tab.tabIndex = selected ? 0 : -1; panes[tab.dataset.tab].hidden = !selected; }
     if (key === 'reading' || key === 'personal') onAction('images');
   };
   // 搜索跨全部分类匹配字段、分组标题与按钮文字；不改动 hidden，以免与按状态显隐的字段冲突。
+  const searchOpened = new Set();
   const runSearch = () => {
     const query = search.value.trim().toLowerCase();
     panel.toggleAttribute('data-fq-searching', !!query);
+    if (!query) {
+      for (const box of searchOpened) box.open = false;
+      searchOpened.clear();
+    }
     let total = 0;
     for (const pane of Object.values(panes)) {
       let paneHits = 0;
@@ -303,7 +328,9 @@ export function buildPanel(signal, onAction, onSetting) {
         const visible = !query || ((titleHit || hits > 0) && !box.hidden);
         box.classList.toggle('fq-search-miss', !visible);
         box.classList.toggle('fq-search-title', titleHit);
-        if (query && visible && box.tagName === 'DETAILS') box.open = true;
+        if (query && visible && box.tagName === 'DETAILS' && !box.open) {
+          searchOpened.add(box); box.open = true;
+        }
         if (query && visible) paneHits++;
       }
       pane.classList.toggle('fq-search-miss', !!query && !paneHits);
@@ -357,8 +384,10 @@ export function buildPanel(signal, onAction, onSetting) {
       onSetting('toolbar', list); return;
     }
     if (btn.dataset.imageId) { onSetting('customImage', btn.dataset.imageId); return; }
+    if (btn.dataset.scope) { setScope(btn.dataset.scope); return; }
     if (btn.dataset.tab) selectTab(btn.dataset.tab);
     if (btn.dataset.goto) {
+      if (panel.hasAttribute('data-fq-common')) setScope('all');
       selectTab(btn.dataset.goto);
       const target = panes[btn.dataset.goto]?.querySelector(`[data-group="${btn.dataset.gotoGroup}"]`);
       if (target && !target.hidden) {
@@ -449,7 +478,10 @@ export function syncPanel(panel, state) {
   panel.querySelector('#fq-comment-api-key').parentElement.hidden = !customApi;
   panel.querySelector('#fq-comment-api-actions').hidden = !customApi;
   panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
+  panel.querySelector('[data-goto-group="自定义字体"]').hidden = state.font !== 'custom';
+  panel.querySelector('[data-goto-group="更多排版"]').hidden = state.font === 'custom';
   for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url'], ['fontAsset', 'upload']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
+  panel.querySelector('[data-group="自己的配色"] .fq-color-grid').hidden = !state.customColors;
   panel.querySelector('[data-field="unified"]').hidden = !state.customColors;
   panel.querySelector('[data-field="surfaces"]').hidden = !state.customColors || state.unified;
   panel.querySelector('[data-field="panelOpacity"]').hidden = !state.customColors || state.unified;
@@ -460,7 +492,7 @@ export function syncPanel(panel, state) {
   for (const key of ['animation', 'twoPage', 'pageSound', 'tapZoneMode']) panel.querySelector(`[data-field="${key}"]`).hidden = !paged;
   panel.querySelector('[data-group="自动滚屏"]').hidden = !scrollReading;
   panel.querySelector('[data-field="focusSpotlight"]').hidden = !scrollReading;
-  panel.querySelector('[data-field="mode"]').hidden = state.appearancePolicy === 'library' && state.mode !== 'native';
+  panel.querySelector('[data-group="阅读模式"]').hidden = state.appearancePolicy === 'library' && state.mode !== 'native';
   panel.querySelector('[data-field="chapter"]').hidden = state.mode === 'native';
   for (const key of ['separator', 'userStyle']) panel.querySelector(`[data-field="${key}"]`).hidden = state.mode === 'native' || state.appearancePolicy === 'fusion';
 
