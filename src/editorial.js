@@ -346,7 +346,11 @@ export class ReaderEditorial {
           const load = c.openCharacterChat ?? r.host.core?.openCharacterChat;
           owns = ctx => !shelfHasGroup(ctx.groupId) && ctx.characters?.[ctx.characterId]?.avatar === book.avatar;
           if (!load || (!owns(c) && !choose)) throw new Error('当前酒馆缺少聊天切换接口。');
-          file = await this.verifyArchive(book, id, dialog);
+          // 原生 getChat 也会补全精简角色卡。与文件名校验并行，二者完成前不切换角色或打开文件。
+          const unshallow = r.host.core?.unshallowCharacter;
+          if (!resume && !owns(c) && c.characters[id].shallow && typeof unshallow === 'function') {
+            [file] = await Promise.all([this.verifyArchive(book, id, dialog), unshallow(id)]);
+          } else file = await this.verifyArchive(book, id, dialog);
           if (r.host.context().characters?.[id]?.avatar !== book.avatar) throw new Error('角色列表已变动，请重新打开书架。');
           if (!owns(c)) select = () => choose(id, { switchMenu: false });
           open = () => load(file);
@@ -369,6 +373,8 @@ export class ReaderEditorial {
           if (select) {
             const at = perfStart();
             try {
+              // 原生角色选择在保存期间会直接返回，避免随后空等 CHAT_CHANGED 超时。
+              if (!groupChat && r.host.core?.isChatSaving) throw new Error('酒馆正在保存聊天，请保存完成后再切换角色。');
               if (await select() === false) throw new Error('酒馆暂时无法切换，请稍后重试。');
               if (displayed || !await this.waitForChat(owns, signal)) return;
             } finally { perfEnd('shelf.select', at); }
@@ -413,7 +419,11 @@ export class ReaderEditorial {
       this.openingBook = false;
       if (this.pendingDisplay) {
         this.pendingDisplay = null;
-        if (r.active && !this.signal.aborted) r.queueLayout(true);
+        if (r.active && !this.signal.aborted) {
+          // 目标未打开时，为酒馆实际停留的聊天补读数据。
+          if (r.chatDataLoading === null && r.chatKey === r.getChatKey()) r.startChatDataLoad();
+          r.queueLayout(true);
+        }
       }
       if (this.library && !r.getChatKey() && !this.home) this.syncLibraryPage();
     }

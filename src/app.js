@@ -167,6 +167,10 @@ export class Reader {
     }
     if (writes.length) await chatDataStore('bulkPut', null, writes);
   }
+  startChatDataLoad() {
+    const loading = this.chatDataLoading = this.loadChatData();
+    loading.then(() => { if (this.active && this.chatDataLoading === loading) this.startReadingTracker(); });
+  }
   async loadChatData(key = this.chatKey) {
     const token = this.chatLoadToken = (this.chatLoadToken ?? 0) + 1;
     this.chatDataPendingKey = key || null;
@@ -287,7 +291,7 @@ export class Reader {
     // 酒馆会在 #chat 变矮时把 scrollTop 增加同样的像素。仅撤销这一次补偿，
     // 不覆盖主动翻页、历史加载、生成跟随或用户已滚到的新位置。
     if (delta && prev.width === width && prev.key === this.chatKey && this.canRestoreScroll(prev.token)
-        && !this.isGenerating && (!this.editingMessage || this.state.appearancePolicy === 'library')
+        && !this.isGenerating && !this.editingMessage
         && document.body.hasAttribute('data-fq-enabled')
         && (formHeight !== prev.formHeight || keyboard || prev.keyboard)
         && Math.abs(chat.scrollTop - Math.max(0, prev.top + delta)) <= 1) {
@@ -592,11 +596,16 @@ export class Reader {
       this.enhancements?.reset();
       this.tocRevision = (this.tocRevision ?? 0) + 1; this.tocCache = null; this.searchIndex.clear(); this.moodCache.clear();
       this.annotations.reset(); if (bookPresetChanged) this.apply(); this.restorePosition();
-      const loading = this.chatDataLoading = this.loadChatData();
-      loading.then(() => { if (this.active && this.chatDataLoading === loading) this.startReadingTracker(); });
+      const editorial = this.enhancements?.editorial;
+      editorial?.pendingDisplay?.();
+      if (editorial?.pendingDisplay) {
+        // 仍被书架遮住的是中间存档。既不计时，也不拿未合并的本地进度回写数据库。
+        this.chatLoadToken = (this.chatLoadToken ?? 0) + 1;
+        this.chatDataPendingKey = this.chatKey || null;
+        this.chatDataLoading = null;
+      } else this.startChatDataLoad();
       this.firstLayoutAt = started;
-      this.enhancements?.editorial.chatReady?.();
-      this.enhancements?.editorial.pendingDisplay?.();
+      editorial?.chatReady?.();
       this.queueLayout(true); this.queueToc();
       perfEnd('chat.changed', started);
     });
@@ -656,6 +665,7 @@ export class Reader {
     const applyViewport = () => {
       if (!this.active) return;
       const width = Math.round(viewport.width), height = Math.round(viewport.height);
+      if (width <= 0 || height <= 0) return;
       const offsetTop = Math.round(Math.max(0, viewport.offsetTop));
       const inset = Math.round(Math.max(0, innerHeight - viewport.height - viewport.offsetTop));
       const keyboardOpen = isInputActive(), prev = this.lastViewport;
@@ -672,11 +682,11 @@ export class Reader {
     };
     this.syncViewport = applyViewport;
     const resizeComposer = event => {
-      const activeInput = isInputActive(), recovering = !!this.lastViewport?.keyboardOpen;
-      if (event?.type === 'scroll' && !activeInput && !recovering) return;
+      if (event?.type === 'scroll' && !isInputActive() && !this.lastViewport?.keyboardOpen) return;
       if (this.viewportFrame) return;
       this.viewportFrame = requestAnimationFrame(() => {
         this.viewportFrame = 0; if (!this.active) return;
+        const activeInput = isInputActive();
         const width = Math.round(viewport.width), inset = Math.round(Math.max(0, innerHeight - viewport.height - viewport.offsetTop));
         if (!activeInput && !this.lastViewport?.keyboardOpen && inset <= 60 && this.lastViewport?.width === width && performance.now() - (this.lastScrollAt ?? -Infinity) < 240) {
           clearTimeout(this.viewportSettleTimer);
@@ -684,10 +694,18 @@ export class Reader {
           return;
         }
         clearTimeout(this.viewportSettleTimer); applyViewport();
+        // iOS 键盘动画结束时可见高度可能再次变化，却没有最后一次 resize。
+        if (activeInput && this.state.mode === 'immersive') this.viewportSettleTimer = setTimeout(applyViewport, 240);
       });
     };
     viewport.addEventListener('resize', resizeComposer, { signal, passive: true });
     viewport.addEventListener('scroll', resizeComposer, { signal, passive: true });
+    // 输入栏和楼层编辑器之间切换焦点时，键盘可保持打开，视口尺寸不一定变化。
+    const onFocusChange = event => {
+      if (this.state.mode === 'immersive' && (event.target === sendInput || event.target.matches('.edit_textarea,.reasoning_edit_textarea'))) resizeComposer(event);
+    };
+    sheld.addEventListener('focusin', onFocusChange, { signal });
+    sheld.addEventListener('focusout', onFocusChange, { signal });
     applyViewport();
   }
   bindScrollManagement(signal) {
@@ -722,6 +740,9 @@ export class Reader {
     chat.addEventListener('touchstart', event => {
       const touch = event.touches.length === 1 ? event.touches[0] : null;
       const start = this.touchScrollStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+      if (start && this.editingMessage && event.target.matches?.('.edit_textarea,.reasoning_edit_textarea') && event.target.scrollHeight > event.target.clientHeight + 1) {
+        start.editorTop = chat.scrollTop;
+      }
       if (!start || !canRecover() || event.defaultPrevented ||
           event.target.closest('input,textarea,select,button,a,iframe,[contenteditable="true"],[role="slider"]')) return;
       start.key = this.chatKey;
@@ -738,6 +759,7 @@ export class Reader {
       if (!start || !touch) return;
       if (event.touches.length !== 1) { this.touchScrollStart = null; return; }
       if (event.defaultPrevented) start.scrollers = null;
+      if (start.editorTop === chat.scrollTop) return;
       const dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y);
       if (!start.moved && dy >= 8 && dy > dx) {
         start.moved = true; this.markUserScroll(); start.token = this.scrollGeneration;
@@ -1149,8 +1171,8 @@ export class Reader {
       if (focus) document.getElementById('send_textarea')?.focus({ preventScroll: true });
       this.syncViewport?.();
     } else {
-      if (hadFocus && !this.isGenerating) this.penButton?.focus({ preventScroll: true });
-      this.syncViewport?.();
+      if (hadFocus && !this.isGenerating && focus) this.penButton?.focus({ preventScroll: true });
+      if (focus) this.syncViewport?.();
     }
     this.queueLayout(false);
   }
@@ -1225,8 +1247,8 @@ export class Reader {
     if (!target?.isConnected || this.state.actions === 'hide' || this.isGenerating) return;
     const message = target.closest('#chat > .mes');
     if (message?.getAttribute('mesid') !== this.messageSelect.value) return;
-    this.compose(false);
     if (!target.matches('.mes_edit') || this.state.appearancePolicy !== 'library') {
+      this.compose(false);
       message.scrollIntoView({ block: 'center', behavior: 'instant' });
     }
     if (target.matches('.mes_copy')) target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));

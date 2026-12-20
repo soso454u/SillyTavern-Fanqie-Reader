@@ -159,6 +159,13 @@ body[data-fq-enabled] #send_textarea { field-sizing: content; overflow-y: auto; 
   body[data-fq-enabled] #send_textarea { height: auto; }
 }
 body[data-fq-enabled][data-fq-mode="immersive"] #send_textarea { max-height: min(140px, 24vh); }
+/* 书架输入时按键盘上方的实际空间展开，给正文、快捷回复和收起按钮留位置。 */
+body[data-fq-library][data-fq-mode="immersive"][data-fq-composing] #send_textarea {
+  max-height: clamp(44px, calc(var(--fq-visible-height, 100dvh) * .5), 50dvh);
+}
+body[data-fq-library][data-fq-mode="immersive"][data-fq-composing] #qr--bar {
+  --fq-qr-open-height: clamp(32px, calc(var(--fq-visible-height, 100dvh) * .16), 112px);
+}
 @media (pointer: coarse) {
   html[data-fq-enabled] body[data-fq-enabled] #send_textarea { font-size: 16px !important; }
   /* 保持工具和输入框同排。 */
@@ -3166,7 +3173,14 @@ body[data-fq-library][data-fq-input-pinned] #fq-composer-head { box-sizing: bord
   }
 }
 body[data-fq-library][data-fq-method="scroll"] #chat { overflow-anchor: auto; }
-body[data-fq-library][data-fq-editing] #chat > .mes:has(.edit_textarea) { min-height: var(--fq-edit-floor-height, auto); }
+/* 酒馆用 field-sizing 或内联高度自适应。长消息沿用正文滚动，避免换成一屏高的内层滚动框。 */
+body[data-fq-library][data-fq-editing] #chat .mes_text > textarea.edit_textarea {
+  max-height: none;
+  overflow-y: auto;
+}
+@media (pointer: coarse) {
+  body[data-fq-library][data-fq-editing] #chat .mes_text > textarea.edit_textarea { font-size: max(16px, var(--fq-reading-size, 16px)); }
+}
 body[data-fq-library] #fq-reader-top [data-reader-action="exit"] { display: none; }
 body[data-fq-library] #fq-reader-top :is([data-reader-action="library-shelf"], [data-reader-action="library-mine"]) { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; font-size: 12px; letter-spacing: .06em; }
 body[data-fq-library] #fq-reader-top [data-reader-action="library-shelf"]::before { content: ''; width: 7px; height: 7px; margin: 0 2px 0 3px; border-bottom: 1.5px solid currentColor; border-left: 1.5px solid currentColor; transform: rotate(45deg); }
