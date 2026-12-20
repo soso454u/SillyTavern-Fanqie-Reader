@@ -126,7 +126,7 @@ export class Reader {
     entry.timer = setTimeout(() => {
       if (this.chatDataTimers?.get(key) !== entry) return;
       this.chatDataTimers.delete(key);
-      chatDataStore('put', key, snapshot).catch(() => {});
+      chatDataStore('put', key, snapshot).catch(() => this.flushEntryFallback());
     }, 250);
     this.chatDataTimers.set(key, entry);
   }
@@ -209,9 +209,7 @@ export class Reader {
         this.chatDataPendingKey = null;
         // 首帧已安排正文增强。仅读到位置或时长时，无需再扫描一次所有楼层。
         if (refreshContent) this.enhancements?.schedule();
-        else if (this.active && this.state.enableBookshelf && !this.firstLayoutPending && !this.isGenerating) {
-          try { this.enhancements?.editorial?.syncShelf(); } catch (error) { this.notice(error.message); }
-        }
+        else if (this.active && this.state.enableBookshelf && !this.firstLayoutPending && !this.isGenerating) this.enhancements?.editorial?.syncShelfAfterLoad();
       }
     }
   }
@@ -610,8 +608,10 @@ export class Reader {
       this.enhancements?.editorial.syncLibraryPage();
       this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.();
-      if (this.pendingPosition && this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition, true);
-      this.flush(); this.flushChatData(this.chatKey).catch(() => {});
+      if (this.pendingPosition && this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition, { leaving: true });
+      if (this.saveDirty) this.flush();
+      this.flushChatData(this.chatKey).catch(() => this.flushEntryFallback());
+      this.entryScrollGeneration = this.scrollGeneration;
       this.progressChat = this.progressId = this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null;
       const bookPresetChanged = this.activateBookPreset(false);
       this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
@@ -725,6 +725,8 @@ export class Reader {
     viewport.addEventListener('scroll', resizeComposer, { signal, passive: true });
     // 输入栏和楼层编辑器之间切换焦点时，键盘可保持打开，视口尺寸不一定变化。
     const onFocusChange = event => {
+      // 酒馆加载完会自动聚焦发送框。书架未展开输入区且无需收键盘时，沿用原生焦点。
+      if (event.target === sendInput && !this.lastViewport?.keyboardOpen && !isInputActive() && this.state.appearancePolicy === 'library') return;
       if (this.state.mode === 'immersive' && (event.target === sendInput || event.target.matches('.edit_textarea,.reasoning_edit_textarea'))) resizeComposer(event);
     };
     sheld.addEventListener('focusin', onFocusChange, { signal });
@@ -733,6 +735,7 @@ export class Reader {
   }
   bindScrollManagement(signal) {
     const chat = this.chat;
+    this.entryScrollGeneration = this.scrollGeneration;
     const afterScroll = () => {
       this.positionTimer = 0;
       if (!this.active || this.enhancements?.editorial.pendingDisplay) return;
@@ -749,9 +752,14 @@ export class Reader {
         return;
       }
       const shared = this.state.remember || this.state.readingProgress || this.state.mode === 'immersive' && !this.pager.active() ? this.resolveReadingPosition() : null;
+      // 只合并书架打开时酒馆的首次自动到底。手势、翻页和目录跳转都会更换滚动代次。
+      const entry = this.state.remember && this.entryScrollGeneration === this.scrollGeneration && !!editorial?.library && !editorial.home &&
+        !this.isGenerating && !this.editingMessage && !this.autoScroll.active && !this.pager.active() && this.nearChatBottom(2);
+      this.entryScrollGeneration = null;
       if (this.state.remember && shared?.anchor) {
-        if (this.capturePosition(shared.anchor)) this.persist();
+        if (this.capturePosition(shared.anchor, { entry }) && !entry) this.persist();
       }
+      if (editorial?.shelfPending) editorial.syncShelfAfterLoad();
       if ((this.state.mode === 'immersive' || this.state.readingProgress) && !this.pager.active()) this.updateControls(shared, true);
       this.markCurrent(shared?.anchor);
     };
@@ -1161,7 +1169,7 @@ export class Reader {
   observeDraft(signal) {
     const input = document.getElementById('send_textarea'); if (!input) return;
     const reveal = () => {
-      if (this.draftFrame || this.state.mode !== 'immersive' || document.body.hasAttribute('data-fq-composing')) return;
+      if (this.draftFrame || this.state.mode !== 'immersive' || document.body.hasAttribute('data-fq-composing') || !input.value) return;
       this.draftFrame = requestAnimationFrame(() => {
         this.draftFrame = 0;
         if (this.active && this.state.mode === 'immersive' && !this.isGenerating && input.value.trim() && !document.body.hasAttribute('data-fq-composing')) this.compose(true, false);
@@ -1329,7 +1337,7 @@ export class Reader {
     if (focusInside) (this.state.mode === 'immersive' ? this.penButton : this.toggle.querySelector('button')).focus({ preventScroll: true });
   }
   generating(value) {
-    if (value) this.setImmersiveUiHidden(false);
+    if (value) { this.entryScrollGeneration = null; this.setImmersiveUiHidden(false); }
     this.enhancements?.schedule();
     if (!this.active) return;
     if (value && this.autoScroll.active && !this.autoScroll.paused) this.setAutoScrollPaused(true);
@@ -1574,7 +1582,7 @@ export class Reader {
     const rect = message.getBoundingClientRect(), chatRect = this.chat.getBoundingClientRect();
     this.setChatScrollTop(this.chat.scrollTop + rect.top - chatRect.top + anchor.ratio * rect.height); return true;
   }
-  capturePosition(anchor, leaving = false) {
+  capturePosition(anchor, { leaving = false, entry = false } = {}) {
     if (!this.active || !this.state.remember || this.chatDataPendingKey === this.chatKey) return;
     const context = leaving ? null : this.host.context();
     if (!this.chatKey || (!leaving && this.chatKey !== this.getChatKey(context))) return;
@@ -1585,7 +1593,11 @@ export class Reader {
     // CHAT_CHANGED 结算上一本时，当前 DOM 已属于新聊天。
     const endAt = leaving ? (same ? record.endAt : undefined) : this.progressEnd(context.chat?.length);
     if (same && record.updatedAt && endAt === record.endAt) return false;
-    this.writeRecord({ ...record, ...anchor, endAt }); this.saveDirty = true; return true;
+    this.writeRecord({ ...record, ...anchor, endAt });
+    // 本地记录照常写入。自动到底不单独触发酒馆整套设置的序列化与上传。
+    if (entry) this.entryPositionDirty = true;
+    else this.saveDirty = true;
+    return true;
   }
   restorePosition() {
     // 书架模式沿用酒馆滚动。普通书架等待读取完成后由 openBook 单独定位。
@@ -1605,7 +1617,16 @@ export class Reader {
     if (this.bookGlobalSettings) return { ...this.state, ...this.bookGlobalSettings };
     return this.presetPreview ? { ...this.state, ...this.presetPreview.snapshot } : this.state;
   }
-  flush() { clearTimeout(this.saveTimer); if (this.saveDirty) { this.host.save(this.savedState()); this.saveDirty = false; } }
+  flushEntryFallback() {
+    if (this.active && this.entryPositionDirty) this.flush();
+  }
+  flush() {
+    clearTimeout(this.saveTimer);
+    if (this.saveDirty || this.entryPositionDirty) {
+      this.host.save(this.savedState());
+      this.saveDirty = this.entryPositionDirty = false;
+    }
+  }
   syncToolbar() {
     const signature = this.state.toolbar.join();
     if (!this.readingOptions || signature === this.toolbarSignature) return;

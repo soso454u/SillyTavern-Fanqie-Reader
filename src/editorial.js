@@ -20,7 +20,7 @@ export class ReaderEditorial {
     this.session?.abort(); this.session = new AbortController();
     this.syncDecorations({});
     this.cache = new WeakMap(); this.paused = new WeakSet(); this.entries = []; this.loreState = null; this.loreToken = (this.loreToken || 0) + 1;
-    this.chatKey = this.reader.chatKey; this.shelfSignature = this.shelfWords = null;
+    this.chatKey = this.reader.chatKey; this.shelfSignature = this.shelfWords = null; this.shelfPending = false;
   }
   prepareMessage(message) {
     const root = message?.querySelector(':scope > .mes_block > .mes_text'); if (!root) return;
@@ -56,7 +56,7 @@ export class ReaderEditorial {
     if (this.chatKey !== reader.chatKey) this.reset();
     this.syncDecorations(s);
     if (reader.isGenerating) return;
-    try { this.syncShelf(); } catch (error) { reader.notice(error.message); }
+    this.syncShelfAfterLoad();
     if (s.enableLorePopover && !this.loreState) this.reloadLore().catch(error => { this.loreState = 'failed'; reader.notice(error.message || '词条读取失败，可手动补充。'); });
     if (!s.enableTextReplacer && !s.enableLorePopover && !s.enableVolumeFrontispiece) { this.cache = new WeakMap(); return; }
     const context = reader.host.context(), rules = s.enableTextReplacer ? getReplacementRules(reader.chatKey) : [];
@@ -79,7 +79,17 @@ export class ReaderEditorial {
     if (changed) reader.queueLayout(true);
   }
   refresh() { this.cache = new WeakMap(); this.paused = new WeakSet(); this.reader.enhancements.schedule(); }
+  syncShelfAfterLoad() {
+    const r = this.reader;
+    // 首屏滚动已有停稳回调，等它取到实际楼层再写书架，避免先用默认的第 0 层覆盖旧进度。
+    if (this.library && !this.home && r.state.enableBookshelf && r.state.remember && r.positionTimer && r.entryScrollGeneration != null) {
+      this.shelfPending = true;
+      return;
+    }
+    try { this.syncShelf(); } catch (error) { r.notice(error.message); }
+  }
   syncShelf(force = false) {
+    this.shelfPending = false;
     const r = this.reader; if ((!r.state.enableBookshelf && !force) || !r.chatKey || !r.active) return;
     if (r.chatDataPendingKey === r.chatKey) { if (force) throw new Error('正在读取阅读进度，请稍后再加入书架。'); return; }
     const c = r.host.context(), record = r.record(), char = c.characters?.[c.characterId], group = c.groups?.find(x => String(x.id) === String(c.groupId));
