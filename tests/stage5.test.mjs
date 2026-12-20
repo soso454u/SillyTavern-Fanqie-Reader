@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULTS, DEFAULT_TOOLBAR, PRESET_KEYS, normalize, presetSnapshot, mergePreset } from '../src/config.js';
 import { readBackupFile, summarizeBackup, formatBytes } from '../src/data-manager.js';
-import { readShelfRecent } from '../src/bookshelf.js';
+import { readingProgressInfo, readShelfRecent } from '../src/bookshelf.js';
 
 test('沉浸工具栏只保留已知项目并去重，顺序即显示顺序', () => {
   assert.deepEqual(normalize({ toolbar: ['share', 'bad', 'settings', 'share', 'palette'] }).toolbar, ['share', 'settings', 'palette']);
@@ -121,6 +121,10 @@ test('本书方案修改不污染全局，可恢复跟随并保留独立配置',
 test('新增阅读界面开关默认关闭', () => {
   assert.equal(normalize().immersiveAutoHide, false);
   assert.equal(normalize().readingProgress, false);
+  for (const key of ['progressChapter', 'progressFloor', 'progressPercent', 'progressRemaining']) {
+    assert.equal(normalize()[key], false);
+    assert.equal(normalize({ [key]: true })[key], true);
+  }
   assert.equal(normalize({ immersiveAutoHide: true, readingProgress: true }).immersiveAutoHide, true);
   assert.equal(normalize({ immersiveAutoHide: true, readingProgress: true }).readingProgress, true);
 });
@@ -130,13 +134,49 @@ test('轻量进度条复用滚动位置并可完全关闭', async () => {
   const reader = new Reader({ load: () => ({}), context: () => ({}) });
   Object.assign(reader, {
     chat: { scrollHeight: 1200, clientHeight: 200, scrollTop: 500 },
-    readingProgress: { hidden: true }, readingProgressBar: { style: { transform: '' } },
+    readingProgress: { hidden: true, toggleAttribute() {}, getAttribute() {}, setAttribute() {} },
+    readingProgressBar: { style: { transform: '' } }, progressChapter: {}, progressMeta: {},
   });
   reader.state.readingProgress = true; reader.updateReadingProgress();
   assert.equal(reader.readingProgress.hidden, false);
   assert.equal(reader.readingProgressBar.style.transform, 'scaleX(0.5000)');
+  assert.equal(reader.progressMeta.textContent, '');
+  const chat = Array.from({ length: 372 }, () => ({ mes: '模拟正文' }));
+  reader.host.context = () => ({ chat });
+  Object.assign(reader.state, { progressChapter: true, progressFloor: true, progressPercent: true, progressRemaining: true });
+  reader.updateReadingProgress({ anchor: { id: 365, ratio: .5 } });
+  assert.equal(reader.progressChapter.textContent, '模拟正文');
+  assert.equal(reader.progressMeta.textContent, '第 366 / 372 层 · 98% · 余 6 章');
+  assert.equal(reader.chat.scrollTop, 500);
+  reader.chat.scrollTop = 1000;
+  reader.updateReadingProgress({ anchor: { id: 369, ratio: .5 } }, true);
+  assert.equal(reader.progressMeta.textContent, '第 372 / 372 层 · 100% · 余 0 章');
+  assert.equal(reader.progressId, 371);
   reader.state.readingProgress = false; reader.updateReadingProgress();
   assert.equal(reader.readingProgress.hidden, true);
+  assert.equal(reader.progressChat, null);
+  assert.equal(reader.progressMeta.textContent, '');
+});
+
+test('书架进度保留末屏定位，新增聊天楼层后不再显示已读完', async () => {
+  const { Reader } = await import('../src/app.js');
+  const context = { chatId: 'file', characterId: 1, chat: Array(372) };
+  const reader = new Reader({ load: () => ({}), context: () => context });
+  reader.active = true;
+  reader.persistChatData = () => {};
+  reader.chat = { scrollHeight: 1200, clientHeight: 200, scrollTop: 1000 };
+  reader.capturePosition({ id: 369, ratio: .5 });
+  const { id, ratio, endAt } = reader.record();
+  assert.deepEqual([id, ratio, endAt], [369, .5, 372]);
+  assert.equal(readingProgressInfo(id, ratio, 372, endAt).floor, 372);
+  assert.equal(readingProgressInfo(id, ratio, 373, endAt).floor, 370);
+  assert.equal(readingProgressInfo(0, 0, 372).floor, 1);
+  reader.chat.scrollTop = 300;
+  reader.capturePosition({ id, ratio });
+  assert.equal(reader.record().endAt, undefined);
+  context.chatId = 'other-file';
+  reader.capturePosition({ id: 0, ratio: 0 });
+  assert.equal(reader.record().id, id);
 });
 
 test('书架最近读取酒馆原生最近聊天接口', async () => {

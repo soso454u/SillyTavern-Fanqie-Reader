@@ -88,6 +88,7 @@ export const DEFAULTS = Object.freeze({
   dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
   eyeCareWarmth: 0, eyeCareDim: 0, autoScrollSpeed: 3, generationFollow: true,
   immersiveAutoHide: false, readingProgress: false,
+  progressChapter: false, progressFloor: false, progressPercent: false, progressRemaining: false,
   tapZoneMode: 'edge', desktopShortcuts: false,
   remember: true, toolbar: [...DEFAULT_TOOLBAR], themes: [], presets: [], records: {}, annotations: {},
 });
@@ -148,6 +149,8 @@ export function normalizeRecord(record) {
     };
   }
   if (Number.isSafeInteger(record.updatedAt) && record.updatedAt > 0) normalized.updatedAt = record.updatedAt;
+  // 末屏可能同时显示多层。保留原定位锚点，用读到末尾时的总层数判断是否仍已读完。
+  if (Number.isSafeInteger(record.endAt) && record.endAt > normalized.id) normalized.endAt = record.endAt;
   return normalized;
 }
 export function mergeRecords(primary, secondary) {
@@ -158,6 +161,7 @@ export function mergeRecords(primary, secondary) {
   const aTime = a.updatedAt ?? 0, bTime = b.updatedAt ?? 0;
   const preferred = aTime !== bTime ? aTime > bTime ? a : b : a.id !== b.id ? a.id > b.id ? a : b : a.ratio !== b.ratio ? a.ratio > b.ratio ? a : b : a;
   const fallback = preferred === a ? b : a;
+  if (!preferred.endAt) delete fallback.endAt;
   return {
     ...fallback, ...preferred,
     bookmarks: [...new Set([...fallback.bookmarks, ...preferred.bookmarks])].slice(-500),
@@ -185,6 +189,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'menu', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
   for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'desktopShortcuts', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound', 'generationFollow', 'immersiveAutoHide', 'readingProgress']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const key of ['progressChapter', 'progressFloor', 'progressPercent', 'progressRemaining']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   for (const key of ['commentApiModel', 'commentCustomPrompt']) if (typeof input[key] === 'string') value[key] = input[key].trim().slice(0, key === 'commentCustomPrompt' ? 1000 : 200);
   if (typeof input.commentApiBaseUrl === 'string' && input.commentApiBaseUrl.trim()) { try { const url = new URL(input.commentApiBaseUrl.trim()); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) value.commentApiBaseUrl = url.href.slice(0, 2048).replace(/\/+$/, ''); } catch {} }

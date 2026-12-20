@@ -66,7 +66,20 @@ export function setShelfBookCover(key, value) {
 }
 export function removeShelfBook(key) { editShelfBook(key, x => ({ ...x, removed: true })); }
 export function restoreShelfBook(key) { editShelfBook(key, x => ({ ...x, removed: false })); }
-function shelfPercent(book) { return Math.max(0, Math.min(100, Math.round(((book.currentId || 0) + (book.ratio || 0)) / Math.max(1, book.totalChapters) * 100))); }
+// 书架与进度条共用原生 mesid，只有显示楼层才从 1 开始计数。
+export function readingProgressInfo(id, ratio, total, endAt) {
+  const count = Math.max(0, Number(total) || 0);
+  const index = Math.min(Math.max(0, count - 1), Math.max(0, Number(id) || 0));
+  const finished = count > 0 && endAt === count;
+  const floor = finished ? count : count ? index + 1 : 0;
+  const fraction = finished ? 1 : count ? (index + Math.min(1, Math.max(0, Number(ratio) || 0))) / count : 0;
+  return { floor, fraction, percent: fraction === 1 ? 100 : Math.min(99, Math.round(fraction * 100)), remaining: count - floor };
+}
+function shelfPercent(book) { return readingProgressInfo(book.currentId, book.ratio, book.totalChapters, book.endAt).percent; }
+function progressText(book) {
+  const floor = book.totalChapters ? readingProgressInfo(book.currentId, book.ratio, book.totalChapters, book.endAt).floor : Number(book.currentId) + 1;
+  return [book.currentId != null ? `读至第 ${floor} 层` : '', book.totalChapters ? `共 ${book.totalChapters} 层` : ''].filter(Boolean).join(' / ');
+}
 function shelfTimestamp(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const text = String(value ?? '').trim();
@@ -111,7 +124,7 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
       resume.replaceChildren(element('div', { class: 'fq-shelf-resume-text' }, [
         element('small', { text: `最近阅读${latest.lastReadAt ? ' · ' + shelfTime(latest.lastReadAt) : ''}` }),
         element('strong', { text: latest.title }),
-        element('span', { text: `读至第 ${latest.currentId || 0} 层 / 共 ${latest.totalChapters} 层 · ${shelfPercent(latest)}%` }),
+        element('span', { text: `${progressText(latest)} · ${shelfPercent(latest)}%` }),
       ]), button);
     }
     let books = all.filter(x => `${x.title} ${x.characterName || ''}`.toLowerCase().includes(search.value.trim().toLowerCase()));
@@ -143,7 +156,7 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
         })),
       ]);
       const meta = [counts ? `收藏 ${counts.bookmarks} · 摘录 ${counts.marks}` : '', shelfTime(book.lastReadAt)].filter(Boolean).join(' · ');
-      list.append(element('article', { class: 'fq-shelf-book' }, [cover, element('strong', { text: `${book.pinned ? '★ ' : ''}${book.title}` }), element('small', { text: `读至第 ${book.currentId || 0} 层 / 共 ${book.totalChapters} 层 · ${pct}%` }), ...(meta ? [element('small', { class: 'fq-shelf-meta', text: meta })] : []), tools]));
+      list.append(element('article', { class: 'fq-shelf-book' }, [cover, element('strong', { text: `${book.pinned ? '★ ' : ''}${book.title}` }), element('small', { text: `${progressText(book)} · ${pct}%` }), ...(meta ? [element('small', { class: 'fq-shelf-meta', text: meta })] : []), tools]));
     }
     if (!books.length) list.append(element('p', { class: 'fq-note', text: filter === 'marked' ? '还没有带收藏或摘录的书。' : '书架暂无匹配项，可加入当前聊天；开启自动记录后，读过的聊天会自动上架。' }));
   };
@@ -320,7 +333,10 @@ export function openLibraryHome(editorial, initialTab = '书架') {
       if (key.startsWith('char:') && character && key !== `char:${book?.avatar}:${book?.chatFile}`) {
         book = makeBook(character, key.slice(split + 1));
       }
-      if (book && record.updatedAt) rows.set(key, { ...book, currentId: record.id, ratio: record.ratio, lastReadAt: record.updatedAt });
+      if (book && record.updatedAt) {
+        const totalChapters = (key === r.chatKey ? r.host.context().chat?.length : null) ?? book.totalChapters ?? record.endAt;
+        rows.set(key, { ...book, currentId: record.id, ratio: record.ratio, endAt: record.endAt, totalChapters, lastReadAt: record.updatedAt });
+      }
     }
     return [...rows.values()].sort((a, b) => b.lastReadAt - a.lastReadAt);
   };
@@ -332,7 +348,6 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     try { await editorial.openBook(book, dialog); }
     finally { node.disabled = false; node.removeAttribute('aria-busy'); label.textContent = text; }
   };
-  const progressText = book => [book.currentId != null ? `读至第 ${book.currentId} 层` : '', book.totalChapters ? `共 ${book.totalChapters} 层` : ''].filter(Boolean).join(' / ');
   const renderHero = () => {
     if (selected || view !== '角色' || search.value.trim()) { hero.hidden = true; return; }
     hero.hidden = false;
@@ -496,7 +511,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
         const book = makeBook(char, file);
         archive.set(book.bookKey, row.file_name);
         const record = r.state.records[book.bookKey];
-        items.push({ ...book, totalChapters: row.chat_items ?? row.message_count, currentId: record?.id, ratio: record?.ratio });
+        items.push({ ...book, totalChapters: row.chat_items ?? row.message_count, currentId: record?.id, ratio: record?.ratio, endAt: record?.endAt });
       }
     } else if (view === '角色') {
       items = characters().map(character => ({ character, title: character.name || '未命名角色' }));
@@ -524,7 +539,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
         } : makeBook(character, file);
         const record = r.state.records[book.bookKey];
         archive.set(book.bookKey, row.file_name);
-        books.push({ ...book, totalChapters: row.chat_items, currentId: record?.id, ratio: record?.ratio, lastReadAt: shelfTimestamp(row.last_mes) });
+        books.push({ ...book, totalChapters: row.chat_items, currentId: record?.id, ratio: record?.ratio, endAt: record?.endAt, lastReadAt: shelfTimestamp(row.last_mes) });
       }
       dialog.archive = archive;
       items = books;
@@ -651,6 +666,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   }
   dialog.navigate = name => Promise.resolve().then(() => showTab(name)).catch(error => dialog.report(error.message));
   dialog.refreshMine = () => { if (!mineView.hidden) renderMine(); };
+  dialog.refreshProgress = () => { hero.replaceChildren(); renderHero(); };
   dialog.refreshCharacters = () => {
     if (view === '角色' && !selected) loadView(view).catch(error => dialog.report(error.message));
   };

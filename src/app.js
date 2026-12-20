@@ -23,7 +23,7 @@ import { ReaderCommentHook } from './comment-hook.js';
 import { fetchCommentModels } from './comment-api.js';
 import { exportCommentData, importCommentData } from './para-comments.js';
 import { exportNotebookData, importNotebookData } from './notebook.js';
-import { shelfContextFile, shelfHasGroup } from './bookshelf.js';
+import { readingProgressInfo, shelfContextFile, shelfHasGroup } from './bookshelf.js';
 import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
 import { mountMoodRibbon, createMoodCache } from './mood-ribbon.js';
 import { openReaderRecap } from './recap-card.js';
@@ -176,6 +176,7 @@ export class Reader {
     this.chatDataPendingKey = key || null;
     if (!key) return;
     const started = perfStart();
+    let refreshContent = false;
     try {
       const saved = await chatDataStore('get', key);
       if (!this.active || key !== this.chatKey || token !== this.chatLoadToken || !saved) return;
@@ -187,6 +188,7 @@ export class Reader {
       const annotations = mergeMarks(saved.annotations, localMarks);
       const recordChanged = JSON.stringify(record) !== JSON.stringify(localRecord);
       const marksChanged = JSON.stringify(annotations) !== JSON.stringify(localMarks);
+      refreshContent = marksChanged || (recordChanged && this.state.enableVolumeFrontispiece);
       if (recordChanged) {
         Object.defineProperty(this.state.records, key, { value: record, enumerable: true, writable: true, configurable: true });
       }
@@ -195,12 +197,22 @@ export class Reader {
         this.annotations?.render();
       }
       if (recordChanged && previousPreset !== JSON.stringify(record.bookPreset ?? null)) this.activateBookPreset();
-      if (recordChanged) this.restorePosition();
+      if (recordChanged) {
+        this.restorePosition();
+        if (this.state.readingProgress && this.state.progressChapter) this.queueLayout(false);
+      }
       if (recordChanged || marksChanged) this.queueToc();
     } catch {}
     finally {
       perfEnd('chat.readingData', started);
-      if (token === this.chatLoadToken) { this.chatDataPendingKey = null; this.enhancements?.schedule(); }
+      if (token === this.chatLoadToken) {
+        this.chatDataPendingKey = null;
+        // 首帧已安排正文增强。仅读到位置或时长时，无需再扫描一次所有楼层。
+        if (refreshContent) this.enhancements?.schedule();
+        else if (this.active && this.state.enableBookshelf && !this.firstLayoutPending && !this.isGenerating) {
+          try { this.enhancements?.editorial?.syncShelf(); } catch (error) { this.notice(error.message); }
+        }
+      }
     }
   }
   style(node, name, value) {
@@ -378,15 +390,19 @@ export class Reader {
     this.controls.append(this.footerPage, this.pagerBar, this.penButton, this.readingOptions);
     chat.after(this.controls);
     this.readerTitle = readerButton('library-character', '', '打开当前角色管理');
-    this.readingProgress = element('div', { id: 'fq-reading-progress', hidden: '', 'aria-hidden': 'true' });
-    this.readingProgressBar = element('span'); this.readingProgress.append(this.readingProgressBar); chat.before(this.readingProgress);
+    this.readingProgress = readerButton('progress-directory', '', '打开章节目录');
+    this.readingProgress.id = 'fq-reading-progress'; this.readingProgress.hidden = true;
+    this.readingProgressBar = element('span', { class: 'fq-progress-fill' });
+    this.progressChapter = element('span', { class: 'fq-progress-chapter' });
+    this.progressMeta = element('span');
+    this.readingProgress.append(this.readingProgressBar, this.progressChapter, this.progressMeta);
     this.readerTitle.className = 'fq-reader-title';
     this.readerTop = element('div', { id: 'fq-reader-top', hidden: '' }, [
       element('div', { class: 'fq-top-side' }, [readerButton('library-shelf', '书架', '返回书架'), element('div', { class: 'fq-shortcuts-left' })]),
       this.readerTitle, readerButton('exit', '退出沉浸'),
       element('div', { class: 'fq-top-side' }, [element('div', { class: 'fq-shortcuts-right' }), readerButton('library-mine', '我的')]),
     ]);
-    chat.before(this.readerTop);
+    chat.before(this.readerTop, this.readingProgress);
     this.readingSheet = buildReadingSheet(signal, (key, value) => {
       if (key === 'theme') this.setting('customColors', false);
       this.setting(key, value);
@@ -453,13 +469,20 @@ export class Reader {
       }
       else if (action === 'native-message-action') this.invokeMessageAction(this.nativeActionTargets?.[Number(e.target.closest('[data-native-index]')?.dataset.nativeIndex)]);
       else if (action === 'share') this.annotations.openShare().catch(error => this.notice(error.message));
+      else if (action === 'progress-directory' && this.state.readingProgress) {
+        clearTimeout(this.searchTimer);
+        this.directorySheet.querySelector('#fq-search').value = '';
+        this.tocTab = 'all'; this.onlyBookmarks = false;
+        this.updateReadingProgress(this.resolveReadingPosition());
+        this.openDirectory(this.progressId).catch(error => this.notice(error.message));
+      }
       else if (action === 'directory' || action === 'settings') this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
       else if (action === 'resume') { this.pager.reset(); this.pager.layout(); this.updateControls(); }
       else if (action === 'scroll') this.setting('method', 'scroll');
       else if (action === 'pages') this.setting('method', 'pages');
       else if (action === 'excerpts' || action === 'bookshelf' || action === 'palette') this.action(action).catch(error => this.notice(error.message));
     };
-    for (const node of [this.controls, this.readerTop, this.composerHead]) node.addEventListener('click', onReaderAction, { signal });
+    for (const node of [this.controls, this.readerTop, this.composerHead, this.readingProgress]) node.addEventListener('click', onReaderAction, { signal });
     this.messageSelect.addEventListener('change', () => this.refreshMessageActions(), { signal });
     document.addEventListener('click', e => {
       if (e.composedPath?.().some(node => node instanceof ShadowRoot)) return;
@@ -587,9 +610,9 @@ export class Reader {
       this.enhancements?.editorial.syncLibraryPage();
       this.readingTracker?.stop(); this.readingTracker = null;
       this.stopAutoScroll(); this.annotations.closeShare?.();
-      if (this.pendingPosition && this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition);
+      if (this.pendingPosition && this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition, true);
       this.flush(); this.flushChatData(this.chatKey).catch(() => {});
-      this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null;
+      this.progressChat = this.progressId = this.pendingPosition = null; this.chatKey = this.getChatKey(); this.position = null;
       const bookPresetChanged = this.activateBookPreset(false);
       this.tocOffset = 0; this.messageNodes = null; this.visibleChapterId = this.directoryAnchor = null; this.pager.reset();
       this.firstLayoutPending = true;
@@ -715,13 +738,21 @@ export class Reader {
       if (!this.active || this.enhancements?.editorial.pendingDisplay) return;
       const remaining = 280 - (performance.now() - this.lastScrollAt);
       if (remaining > 0) { this.positionTimer = setTimeout(afterScroll, Math.ceil(remaining)); return; }
-      if (this.enhancements?.editorial.openingBook) return;
-      const shared = this.state.remember || this.state.mode === 'immersive' && !this.pager.active() ? this.resolveReadingPosition() : null;
+      const editorial = this.enhancements?.editorial;
+      // 书架已校验并显示目标聊天时，酒馆可能还在等待其他插件完成。
+      if (editorial?.openingBook && (!editorial.library || editorial.home)) return;
+      if (this.state.remember && this.chatKey && this.chatDataPendingKey === this.chatKey && this.chatDataLoading) {
+        const loading = this.chatDataLoading, at = this.lastScrollAt;
+        loading.then(() => {
+          if (this.active && this.chatDataLoading === loading && this.lastScrollAt === at && !this.chatDataPendingKey) afterScroll();
+        });
+        return;
+      }
+      const shared = this.state.remember || this.state.readingProgress || this.state.mode === 'immersive' && !this.pager.active() ? this.resolveReadingPosition() : null;
       if (this.state.remember && shared?.anchor) {
-        this.pendingPosition = shared.anchor; this.pendingPositionKey = this.chatKey;
         if (this.capturePosition(shared.anchor)) this.persist();
       }
-      if (this.state.mode === 'immersive' && !this.pager.active()) this.updateControls(shared, true);
+      if ((this.state.mode === 'immersive' || this.state.readingProgress) && !this.pager.active()) this.updateControls(shared, true);
       this.markCurrent(shared?.anchor);
     };
     const queueScroll = () => {
@@ -729,7 +760,7 @@ export class Reader {
       if (!this.positionTimer) this.positionTimer = setTimeout(afterScroll, 280);
       // 连续滚动交给浏览器，只有翻页、移动背景或需要采样阅读位置时才排帧。
       const movingBackground = this.state.attachment === 'scroll' && this.bgImage && this.bgImage !== 'none';
-      if (!this.layoutPending && !this.pager.active() && !movingBackground && !this.state.readingProgress && !this.anchorDue(now) && !this.controlsDue(now)) return;
+      if (!this.layoutPending && !this.pager.active() && !movingBackground && !this.anchorDue(now) && !this.controlsDue(now)) return;
       this.scrollPending = true; this.queueRender();
     };
     chat.addEventListener('fq-page-turn', event => { queueScroll(event); this.autoHideImmersiveUI(1); }, { signal });
@@ -1035,7 +1066,7 @@ export class Reader {
     return this.state.remember && !this.enhancements?.editorial.openingBook && now - (this.lastAnchorAt ?? -Infinity) >= 180;
   }
   controlsDue(now) {
-    return this.state.mode === 'immersive' && now - (this.lastControlAt ?? -Infinity) >= 120;
+    return (this.state.mode === 'immersive' || this.state.readingProgress) && now - (this.lastControlAt ?? -Infinity) >= 120;
   }
   queueRender() {
     if (this.layoutFrame || !this.active || this.enhancements?.editorial.pendingDisplay) return;
@@ -1052,8 +1083,10 @@ export class Reader {
       const now = performance.now(), paged = this.pager.active();
       if (paged) { if (scroll) this.pager.onScroll(); else if (layout) this.pager.layout(); }
       const needAnchor = scroll && this.anchorDue(now);
-      const needControls = layout || scroll && (paged || this.state.readingProgress || this.controlsDue(now));
-      const shared = needAnchor || needControls && this.state.mode === 'immersive' ? this.resolveReadingPosition(paged, needAnchor, needControls) : null;
+      const needControls = layout || scroll && (paged || this.controlsDue(now));
+      const needProgress = needControls && this.state.readingProgress;
+      const shared = needAnchor || needProgress || needControls && this.state.mode === 'immersive'
+        ? this.resolveReadingPosition(paged, needAnchor || needProgress, needControls) : null;
       if (needAnchor && shared?.anchor) {
         this.lastAnchorAt = now; this.pendingPosition = shared.anchor; this.pendingPositionKey = this.chatKey;
       }
@@ -1263,19 +1296,26 @@ export class Reader {
     if (!this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
     this.panel.querySelector('#fq-size')?.focus();
   }
-  async openDirectory() {
+  async openDirectory(currentId) {
     this.setImmersiveUiHidden(false);
-    this.directoryAnchor = this.anchor(.5)?.id ?? this.visibleChapterId ?? this.record().id;
-    this.compose(false); this.showReaderTools(false);
+    this.directoryAnchor = currentId ?? this.anchor(.5)?.id ?? this.visibleChapterId ?? this.record().id;
+    // 从进度条打开目录时保留输入栏高度，避免末屏因可用空间变化被浏览器向上推。
+    if (currentId == null) this.compose(false);
+    this.showReaderTools(false);
     if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
     if (!this.active) return;
     const context = this.host.context();
     this.directorySheet.querySelector('#fq-directory-story').textContent = context.groups?.find(group => String(group.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '当前故事';
     this.directorySheet.querySelector('#fq-directory-status').textContent = '';
     this.directorySheet.hidden = false; this.directoryBackdrop.hidden = false;
+    if (currentId != null) {
+      const index = this.tocDescending ? context.chat.length - 1 - currentId : currentId;
+      this.tocOffset = Math.max(0, Math.floor(index / 60) * 60);
+    }
     this.renderToc();
     const currentIndex = this.tocIds.indexOf(this.directoryAnchor);
-    if (currentIndex >= 0) { this.tocOffset = Math.floor(currentIndex / 60) * 60; this.renderToc(); }
+    const offset = Math.floor(currentIndex / 60) * 60;
+    if (currentIndex >= 0 && this.tocOffset !== offset) { this.tocOffset = offset; this.renderToc(); }
     const toc = this.directorySheet.querySelector('#fq-toc'), current = toc.querySelector('[aria-current="true"]');
     if (current) toc.scrollTop = current.offsetTop - toc.offsetTop - toc.clientHeight / 2 + current.clientHeight / 2;
     this.directoryAnimation?.cancel();
@@ -1344,18 +1384,50 @@ export class Reader {
     const anchor = !needTop && midAnchor ? null : midAnchor?.ratio > 0 ? midAnchor : this.anchor(0, rect);
     return { topEntry: null, midEntry: null, anchor, midAnchor };
   }
-  updateReadingProgress() {
+  chapterExcerpt(chat, id) {
+    return this.searchIndex.derive(chat, id, 'tocExcerpt', mes => {
+      const raw = mes.slice(0, 800);
+      const cleaned = raw.replace(/<style\b[^>]*>[\s\S]*?(?:<\/style>|$)/gi, ' ').replace(/<script\b[^>]*>[\s\S]*?(?:<\/script>|$)/gi, ' ');
+      return /^\s*<(?:style|script)\b/i.test(raw) ? '' : cleaned.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    }) ?? '';
+  }
+  progressEnd(total) {
+    if (!total || !this.chat.clientHeight || (this.messageIndex && !this.messageIndex.has(total - 1))) return;
+    if (this.pager?.active()) return this.pager.contentEnd > 0 && this.pager.end >= this.pager.contentEnd - 2 ? total : undefined;
+    const max = this.chat.scrollHeight - this.chat.clientHeight;
+    if (this.chat.scrollTop >= max - 2 && (max > 1 || this.messageIndex?.has(total - 1))) return total;
+  }
+  updateReadingProgress(shared, scrolling = false) {
     if (!this.readingProgress) return;
-    this.readingProgress.hidden = !this.state.readingProgress;
-    if (!this.state.readingProgress) return;
-    const max = Math.max(1, this.chat.scrollHeight - this.chat.clientHeight);
-    const ratio = Math.max(0, Math.min(1, this.chat.scrollTop / max));
-    const transform = `scaleX(${ratio.toFixed(4)})`;
-    if (this.readingProgressBar.style.transform !== transform) this.readingProgressBar.style.transform = transform;
+    const s = this.state;
+    if (!s.readingProgress) {
+      if (!this.readingProgress.hidden) {
+        this.readingProgress.hidden = true;
+        this.progressChat = this.progressId = null;
+        this.progressChapter.textContent = this.progressMeta.textContent = '';
+        this.readingProgress.setAttribute('aria-label', '打开章节目录');
+      }
+      return;
+    }
+    if (!scrolling || !this.progressChat) this.progressChat = this.host.context().chat;
+    const total = this.progressChat?.length, anchor = shared?.anchor;
+    const info = total && anchor ? readingProgressInfo(anchor.id, anchor.ratio, total, this.progressEnd(total)) : null;
+    const fraction = info?.fraction ?? Math.max(0, Math.min(1, this.chat.scrollTop / Math.max(1, this.chat.scrollHeight - this.chat.clientHeight)));
+    const id = this.progressId = info ? info.floor - 1 : null;
+    const title = info && s.progressChapter ? this.record().titles[id]?.title || this.chapterExcerpt(this.progressChat, id) || `第 ${id} 章` : '';
+    const meta = info ? [s.progressFloor && `第 ${info.floor} / ${total} 层`, s.progressPercent && `${info.percent}%`, s.progressRemaining && `余 ${info.remaining} 章`].filter(Boolean).join(' · ') : '';
+    setValue(this.readingProgress, 'hidden', false);
+    setValue(this.readingProgressBar.style, 'transform', `scaleX(${fraction.toFixed(4)})`);
+    this.readingProgress.toggleAttribute('data-details', !!(s.progressChapter || s.progressFloor || s.progressPercent || s.progressRemaining));
+    setValue(this.progressChapter, 'textContent', title);
+    setValue(this.progressMeta, 'textContent', meta);
+    const label = [title, meta, '打开章节目录'].filter(Boolean).join('，');
+    if (this.readingProgress.getAttribute('aria-label') !== label) this.readingProgress.setAttribute('aria-label', label);
   }
   updateControls(shared, scrolling = false) {
     if (!this.controls) return;
-    this.updateReadingProgress();
+    if (this.state.readingProgress && !shared && !this.isGenerating && !this.pager.editing) shared = this.resolveReadingPosition();
+    this.updateReadingProgress(shared, scrolling);
     if (this.isGenerating || this.editingMessage || this.pager.editing) this.setImmersiveUiHidden(false);
     const immersive = this.state.mode === 'immersive', pages = immersive && this.state.method === 'pages';
     if (!immersive) {
@@ -1502,14 +1574,18 @@ export class Reader {
     const rect = message.getBoundingClientRect(), chatRect = this.chat.getBoundingClientRect();
     this.setChatScrollTop(this.chat.scrollTop + rect.top - chatRect.top + anchor.ratio * rect.height); return true;
   }
-  capturePosition(anchor) {
+  capturePosition(anchor, leaving = false) {
     if (!this.active || !this.state.remember || this.chatDataPendingKey === this.chatKey) return;
-    if (!anchor && this.chatKey !== this.getChatKey()) return;
+    const context = leaving ? null : this.host.context();
+    if (!this.chatKey || (!leaving && this.chatKey !== this.getChatKey(context))) return;
     anchor ??= this.anchor(); if (!anchor) return;
     this.position = anchor;
-    const record = this.record();
-    if (record.id === anchor.id && record.ratio === anchor.ratio) return false;
-    this.writeRecord({ ...record, ...anchor }); this.saveDirty = true; return true;
+    if (!leaving) { this.pendingPosition = anchor; this.pendingPositionKey = this.chatKey; }
+    const record = this.record(), same = record.id === anchor.id && record.ratio === anchor.ratio;
+    // CHAT_CHANGED 结算上一本时，当前 DOM 已属于新聊天。
+    const endAt = leaving ? (same ? record.endAt : undefined) : this.progressEnd(context.chat?.length);
+    if (same && record.updatedAt && endAt === record.endAt) return false;
+    this.writeRecord({ ...record, ...anchor, endAt }); this.saveDirty = true; return true;
   }
   restorePosition() {
     // 书架模式沿用酒馆滚动。普通书架等待读取完成后由 openBook 单独定位。
@@ -1695,11 +1771,7 @@ export class Reader {
     const oldRows = new Map([...list.children].filter(node => node.classList.contains('fq-chapter')).map(node => [Number(node.firstChild?.dataset?.jump), node]));
     const nodes = ids.slice(this.tocOffset, this.tocOffset + 60).map(id => {
       const name = String(chat[id].name ?? '');
-      const excerpt = this.searchIndex.derive(chat, id, 'tocExcerpt', mes => {
-        const raw = mes.slice(0, 800);
-        const cleaned = raw.replace(/<style\b[^>]*>[\s\S]*?(?:<\/style>|$)/gi, ' ').replace(/<script\b[^>]*>[\s\S]*?(?:<\/script>|$)/gi, ' ');
-        return /^\s*<(?:style|script)\b/i.test(raw) ? '' : cleaned.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
-      }) ?? '';
+      const excerpt = this.chapterExcerpt(chat, id);
       const custom = titles[String(id)];
       const rowKey = [name, excerpt, custom?.title ?? '', custom?.tag ?? '', id === current, bookmarks.has(id)].join('\u0001'), old = oldRows.get(id);
       if (old?.fqRowKey === rowKey) return old;
@@ -1742,6 +1814,7 @@ export class Reader {
       else delete nextTitles[String(id)];
       this.writeRecord({ ...this.record(), titles: nextTitles });
       this.persist(); this.tocCache = null; this.renderToc(); this.enhancements.schedule(); close();
+      if (this.state.readingProgress && this.state.progressChapter) this.queueLayout(false);
       this.notice(title || tag ? `已更新第 ${id} 章标题。` : `已恢复第 ${id} 章默认标题。`);
     };
     const saveBtn = element('button', { type: 'button', class: 'fq-button fq-primary', text: '保存' });
@@ -2317,7 +2390,7 @@ export class Reader {
     this.originalStyles.clear();
     for (const url of [this.bgURL, this.thumbURL]) if (url) URL.revokeObjectURL(url);
     this.bgURL = this.thumbURL = null; this.bgSignature = null;
-    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.observedList = this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = null; this.observedMessages?.clear(); this.tocCache = null; this.tocMetaKeys = null; this.searchIndex.clear(); this.moodCache.clear(); this.firstLayoutPending = this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
+    this.applyFrame = this.layoutFrame = this.scrollFrame = this.draftFrame = 0; this.progressChat = this.progressId = this.observedList = this.messageNodes = this.messageIndex = this.controlNodes = this.sheld = this.containerSizes = this.pendingSettings = null; this.observedMessages?.clear(); this.tocCache = null; this.tocMetaKeys = null; this.searchIndex.clear(); this.moodCache.clear(); this.firstLayoutPending = this.layoutPending = this.scrollPending = false; this.tocFrame = this.viewportFrame = 0;
     closeAssetDatabase();
   }
 }

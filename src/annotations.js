@@ -389,10 +389,9 @@ export class ReaderAnnotations {
     this.observer.disconnect();
     try {
       this.clearDialogue();
-      if (this.reader.state.dialogueHighlight) {
-        for (const msg of this.reader.getMessages()) this.applyDialogue(msg);
-      }
     } finally { this.observe(); }
+    this.refreshAllDialogue = this.reader.state.dialogueHighlight;
+    if (this.refreshAllDialogue) this.render();
   }
 
   syncMarkIndex() {
@@ -506,7 +505,13 @@ export class ReaderAnnotations {
     if (this.reader.firstLayoutPending) return;
     if (this.refreshAllDialogue) {
       this.refreshAllDialogue = false;
-      if (this.reader.state.dialogueHighlight) for (const msg of this.reader.getMessages()) this.pending.add(msg);
+      if (this.reader.state.dialogueHighlight) {
+        const messages = this.reader.getMessages();
+        // 酒馆通常先显示末屏。先处理当前楼层，再从后往前补齐历史消息。
+        const current = this.reader.messageIndex?.get(this.reader.visibleChapterId);
+        if (current) this.pending.add(current);
+        for (let i = messages.length - 1; i >= 0; i--) this.pending.add(messages[i]);
+      }
     }
     this.syncMarkIndex();
     if (!this.pending.size && !this.markIndex.size && !this.reader.state.dialogueHighlight) return;
@@ -521,7 +526,13 @@ export class ReaderAnnotations {
       const started = perfStart();
       this.changed(this.observer.takeRecords()); this.observer.disconnect(); this.renderFrame = 0;
       try {
+        // 以整层为单位让出主线程，保留原有帧取消、切书清理和观察器边界。
+        const deadline = performance.now() + 4;
+        let processed = false;
         for (const message of this.pending) {
+          if (processed && performance.now() >= deadline) break;
+          processed = true;
+          this.pending.delete(message);
           if (!this.reader.chat.contains(message)) { this.cache.delete(message); continue; }
           const entries = this.markIndex.get(Number(message.getAttribute('mesid'))) ?? [];
           if (!entries.length) {
@@ -567,8 +578,11 @@ export class ReaderAnnotations {
           this.cache.set(message, { root });
           if (this.reader.state.dialogueHighlight) this.applyDialogue(message);
         }
-        this.pending.clear();
       } finally { this.observe(); perfEnd('chat.annotationsRender', started); }
+      if (this.pending.size) {
+        if (this.reader.isGenerating) this.deferredRender = true;
+        else this.render();
+      }
     });
   }
 

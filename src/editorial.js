@@ -86,12 +86,12 @@ export class ReaderEditorial {
     // CHAT_CHANGED 结算旧阅读时长时，酒馆上下文可能已是下一本。
     const chatFile = shelfContextFile(c);
     if (!chatFile || !c.chat?.length || r.chatKey !== r.getChatKey(c)) return;
-    const signature = JSON.stringify([r.chatKey, record.id, Math.floor((record.ratio || 0)*10), c.chat.length]);
+    const signature = JSON.stringify([r.chatKey, record.id, Math.floor((record.ratio || 0)*10), c.chat.length, record.endAt]);
     if (!force && this.shelfSignature === signature) return;
     if (force || this.shelfWords?.chat !== c.chat || this.shelfWords.length !== c.chat.length || this.shelfWords.revision !== r.tocRevision) {
       this.shelfWords = { chat: c.chat, length: c.chat.length, revision: r.tocRevision, count: c.chat.reduce((sum,m) => sum + String(m?.mes || '').length, 0) };
     }
-    upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId ?? null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: this.shelfWords.count }, force);
+    upsertShelfBook({ bookKey: r.chatKey, title: `${group?.name || char?.name || '未命名故事'} · ${chatFile}`, characterName: group?.name || char?.name || '', avatar: char?.avatar || '', groupId: c.groupId ?? null, chatFile: String(chatFile), currentId: record.id, ratio: record.ratio || 0, endAt: record.endAt, totalChapters: c.chat.length, coverUrl: !group && char?.avatar ? `/thumbnail?type=avatar&file=${encodeURIComponent(char.avatar)}` : '', wordCount: this.shelfWords.count }, force);
     this.shelfSignature = signature;
   }
   syncLibrary(enabled) {
@@ -429,8 +429,20 @@ export class ReaderEditorial {
     }
   }
   openShelf(tab = '书架') {
-    if (!this.library) return this.openSavedShelf();
     if (this.home) { this.home.navigate?.(tab); return this.home; }
+    // 用户可能在滚动停稳前就返回书架。读取一次当前位置，不触发任何滚动。
+    const r = this.reader, key = r.chatKey;
+    if (key && r.state.remember && !this.pendingDisplay && !r.isGenerating && !r.editingMessage && !r.pager?.editing && r.getChatKey() === key) {
+      if (r.chatDataPendingKey === key) {
+        const loading = r.chatDataLoading, anchor = r.anchor();
+        loading?.then(() => {
+          if (!anchor || !this.home || !r.active || r.chatDataLoading !== loading || r.chatKey !== key || r.getChatKey() !== key) return;
+          if (r.capturePosition(anchor)) r.persist();
+          this.home.refreshProgress?.();
+        });
+      } else if (r.capturePosition()) r.persist();
+    }
+    if (!this.library) return this.openSavedShelf();
     if (!this.toolsOpen()) this.expandTools(false);
     this.home = openLibraryHome(this, tab);
     if (this.home.page) this.syncHomeTools();
@@ -449,7 +461,7 @@ export class ReaderEditorial {
       if (r.chatKey && keys.includes(r.chatKey)) map.set(r.chatKey, { bookmarks: r.record().bookmarks?.length ?? 0, marks: r.annotations?.marks().length ?? 0 });
       return map;
     };
-    return openBookshelfDialog({ signal: this.session.signal, loadStats, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
+    return openBookshelfDialog({ signal: this.session.signal, loadStats, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length, this.reader.record().endAt]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
   }
   async openLore() {
     if (!this.reader.chatKey) return this.reader.notice('请先打开聊天。');

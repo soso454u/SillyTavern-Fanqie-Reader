@@ -45,6 +45,8 @@ const schema = {
     ['generationFollow', '生成时自动跟随最新正文', 'check'],
     ['immersiveAutoHide', '阅读时自动隐藏沉浸界面', 'check'],
     ['readingProgress', '显示轻量阅读进度条', 'check'],
+    ['progressChapter', '显示章节名', 'check'], ['progressFloor', '当前楼层 / 总楼层', 'check'],
+    ['progressPercent', '显示进度百分比', 'check'], ['progressRemaining', '显示剩余章节数', 'check'],
     ['tapZoneMode', '单手点击热区', options('edge:仅边缘翻页|onehand-right:右手单手|onehand-left:左手单手|swipe-only:仅滑动翻页')],
     ['desktopShortcuts', '启用桌面快捷键', 'check'],
     ['remember', '记忆阅读位置', 'check'],
@@ -123,7 +125,7 @@ export function bindReaderModal(node, close, signal, { escape = true } = {}) {
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。高频设置在前，细节与兼容选项默认折叠。
 const groups = {
   basic: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['文字与节奏', 'size leading paragraph font globalFont']],
-  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['阅读记忆', 'remember readingProgress']],
+  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['阅读记忆', 'remember readingProgress progressChapter progressFloor progressPercent progressRemaining']],
   personal: [['自定义字体', 'fontSource customFont fontURL fontAsset'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['氛围动效', 'ambientEffect'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   enhance: [['摘录与批注', 'selectionTools'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
   advanced: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts']],
@@ -141,7 +143,7 @@ const readerStyleNotes = { fanqie: '暖纸 · 连续书页', jjwxc: '晋江绿 �
 const searchAliases = {
   theme: '夜间 夜间模式 深色 暗色 配色', size: '字体大小 文字大小', leading: '行距 行高',
   generationFollow: '生成 跟随 最新正文 自动滚动', autoScrollSpeed: '自动阅读 滚动速度',
-  immersiveAutoHide: '沉浸 自动隐藏 工具栏 专注', readingProgress: '进度 百分比 阅读条',
+  immersiveAutoHide: '沉浸 自动隐藏 工具栏 专注', readingProgress: '进度 百分比 阅读条 章节名 楼层 剩余章节',
   customColors: '自定义颜色 DIY', eyeCareWarmth: '护眼 暖色 夜间', eyeCareDim: '护眼 亮度 夜间',
   commentApiMode: 'AI 接口 模型 段评', desktopShortcuts: '键盘 快捷键', remember: '进度 阅读位置',
 };
@@ -240,7 +242,7 @@ export function buildPanel(signal, onAction, onSetting) {
   panes.reading.querySelector('[data-group="画面与纸色"]').prepend(element('div', { class: 'fq-actions' }, [button('native-backgrounds', '从酒馆背景选择')]));
   panes.reading.querySelector('[data-group="自动滚屏"]').append(note('生成跟随只在非原生的上下滚动阅读中生效；主动向上阅读、选字和编辑时会暂停。'));
   panes.reading.querySelector('[data-group="沉浸辅助"]').append(note('默认关闭。向下阅读或翻页后隐藏工具区，向上回滚或轻点正文唤出；生成、编辑、选字、输入和弹窗期间始终保留。'));
-  panes.reading.querySelector('[data-group="阅读记忆"]').append(note('进度条显示当前已加载正文的滚动位置，只有 2px 高，不写入阅读记录。'));
+  panes.reading.querySelector('[data-group="阅读记忆"]').append(note('开启后默认只显示细线，轻点打开目录。楼层从 1 开始计数，百分比按全聊天楼层与层内位置估算。'));
   panes.personal.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
     element('input', { id: 'fq-theme-name', type: 'text', maxlength: '40', placeholder: '给主题起个名字', 'aria-label': '自定义主题名称' }), button('save-theme', '保存'),
   ]), element('select', { id: 'fq-saved-themes', 'aria-label': '已保存主题' }), element('div', { class: 'fq-actions' }, [
@@ -489,6 +491,7 @@ export function syncPanel(panel, state) {
   panel.querySelector('[data-field="colors.panel"]').hidden = !state.customColors || state.unified || state.surfaces !== 'manual';
   panel.querySelector('[data-group="翻页方式"]').hidden = state.mode !== 'immersive';
   panel.querySelector('[data-group="沉浸辅助"]').hidden = state.mode !== 'immersive';
+  for (const key of ['progressChapter', 'progressFloor', 'progressPercent', 'progressRemaining']) panel.querySelector(`[data-field="${key}"]`).hidden = !state.readingProgress;
   for (const key of ['animation', 'twoPage', 'pageSound', 'tapZoneMode']) panel.querySelector(`[data-field="${key}"]`).hidden = !paged;
   panel.querySelector('[data-group="自动滚屏"]').hidden = !scrollReading;
   panel.querySelector('[data-field="focusSpotlight"]').hidden = !scrollReading;
