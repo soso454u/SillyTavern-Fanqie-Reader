@@ -134,14 +134,22 @@ export function dismissOverlay(overlay, signal) {
   signal?.addEventListener('abort', remove, { once: true });
   fade.finished.then(remove, remove);
 }
-// 分组只组织控件；配置键、事件委托和保存入口保持统一。高频设置在前，细节与兼容选项默认折叠。
+// 分组只组织控件；配置键、事件委托和保存入口保持统一。同一主题的设置放在同一分类，互相联动的分组相邻。
 const groups = {
-  basic: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['文字与节奏', 'size leading paragraph font globalFont']],
-  reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['阅读记忆', 'remember readingProgress progressChapter progressFloor progressPercent progressRemaining']],
-  personal: [['自定义字体', 'fontSource customFont fontURL fontAsset'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['氛围动效', 'ambientEffect'], ['更多颜色', 'paperGrain unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
-  enhance: [['摘录与批注', 'selectionTools'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
-  advanced: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts']],
+  plan: [['阅读风格', 'readerStyle']],
+  color: [['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['更多颜色', 'paperGrain unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim']],
+  type: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
+  bg: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['氛围动效', 'ambientEffect']],
+  read: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['阅读记忆', 'remember readingProgress progressChapter progressFloor progressPercent progressRemaining'], ['专注与群像', 'dialogueTint focusSpotlight']],
+  tools: [['摘录与批注', 'selectionTools'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt']],
+  more: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts']],
 };
+// 「常用」不是独立分类，只从其他分类中挑出最常改的几项。
+const tabTitles = {
+  common: ['常用', '最常改的几项'], plan: ['方案', '一键换整套外观'], color: ['配色', '纸色、文字色、护眼'], type: ['文字', '字号、字体、排版'],
+  bg: ['背景', '图片、图库、动效'], read: ['阅读', '模式、翻页、进度'], tools: ['功能', '摘录、剧情、段评'], more: ['更多', '消息信息、备份、停用'],
+};
+const commonPanes = ['plan', 'color', 'type', 'bg', 'read'];
 const percentSettings = new Set(['bgOpacity', 'mask', 'paperOpacity', 'panelOpacity', 'eyeCareWarmth', 'eyeCareDim']);
 function formatSetting(key, value, unit = '', full = false) {
   if (percentSettings.has(key)) return `${Math.round(value * 100)}%`;
@@ -169,30 +177,29 @@ const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter'
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
   const note = text => element('p', { class: 'fq-note', text });
-  const folded = new Set(['更多颜色', '自定义字体', '我的主题', '更多排版', '铺设方式', '我的图库', '段评与 AI 书友', '专注与群像', '消息信息', '正文操作', '正文区分', '快捷键', '沉浸工具栏', '顶栏图标']);
+  const folded = new Set(['自定义字体', '我的图库', '沉浸工具栏', '段评与 AI 书友', '顶栏图标']);
   const group = (title, children = [], className = '') => element(folded.has(title) ? 'details' : 'section', { class: `fq-group ${folded.has(title) ? 'fq-disclosure' : ''} ${className}`, 'data-group': title }, [element(folded.has(title) ? 'summary' : 'h4', { text: title }), ...children]);
   const drawer = element('div', { id: 'fq-reader-drawer', class: 'drawer' });
   const toggle = element('div', { class: 'drawer-toggle drawer-header' }, [
     element('button', { type: 'button', class: 'drawer-icon fa-solid fa-book-open-reader fa-fw closedIcon', title: '书籍模式 · 外观与阅读', 'aria-label': '书籍模式 · 外观与阅读', 'aria-controls': 'fq-reader-panel', 'aria-expanded': 'false' }),
   ]);
   const panel = element('div', { id: 'fq-reader-panel', class: 'drawer-content closedDrawer', 'aria-label': '外观与阅读' });
-  panel.append(element('div', { class: 'fq-heading' }, [element('div', {}, [element('span', { class: 'fq-eyebrow', text: 'SELENE · READER' }), element('h3', { text: '外观与阅读' })]), button('close', '收起')]));
-  // 常用入口一步直达，复用已有 action。
-  const scope = element('div', { class: 'fq-choices fq-settings-scope', role: 'radiogroup', 'aria-label': '设置范围' },
-    [['common', '常用设置'], ['all', '全部设置']].map(([key, text]) => element('button', {
-      type: 'button', role: 'radio', 'data-scope': key, 'aria-checked': String(key === 'all'), tabindex: key === 'all' ? '0' : '-1', text,
-    })));
-  const search = element('input', { type: 'search', id: 'fq-settings-search', placeholder: '搜索全部设置，如 字号、夜间、背景', 'aria-label': '搜索全部设置', autocomplete: 'off', enterkeyhint: 'search' });
+  const heading = element('div', { class: 'fq-heading' }, [element('div', {}, [element('span', { class: 'fq-eyebrow', text: 'SELENE · READER' }), element('h3', { text: '外观与阅读' })]), button('close', '收起')]);
+  const search = element('input', { type: 'search', id: 'fq-settings-search', placeholder: '搜索设置，如 字号', 'aria-label': '搜索全部设置', autocomplete: 'off', enterkeyhint: 'search' });
   const quick = element('div', { class: 'fq-quick-actions', role: 'toolbar', 'aria-label': '常用操作' }, [button('directory', '目录'), button('excerpts', '摘录'), button('share', '分享'), button('latest', '最新'), element('button', { type: 'button', 'data-action': 'palette', text: '指令', title: '快捷指令' })]);
   const tabs = element('div', { class: 'fq-tabs', role: 'tablist', 'aria-label': '阅读设置分类' });
-  const titles = { basic: '基础', reading: '阅读', personal: '个性化', enhance: '增强', advanced: '高级' };
   const panes = {}, fields = {};
-  for (const [key, title] of Object.entries(titles)) {
-    tabs.append(element('button', { id: `fq-tab-${key}`, role: 'tab', type: 'button', 'data-tab': key, 'aria-controls': `fq-pane-${key}`, 'aria-selected': String(key === 'basic'), tabindex: key === 'basic' ? '0' : '-1', text: title }));
-    panes[key] = element('section', { id: `fq-pane-${key}`, role: 'tabpanel', 'aria-labelledby': `fq-tab-${key}`, 'data-title': title, ...(key !== 'basic' ? { hidden: '' } : {}) });
+  for (const [key, [title, hint]] of Object.entries(tabTitles)) {
+    const selected = key === 'common';
+    tabs.append(element('button', { id: `fq-tab-${key}`, role: 'tab', type: 'button', 'data-tab': key, 'aria-controls': selected ? commonPanes.map(name => `fq-pane-${name}`).join(' ') : `fq-pane-${key}`, 'aria-selected': String(selected), tabindex: selected ? '0' : '-1' }, [element('span', { text: title }), element('small', { text: hint })]));
+    if (!selected) panes[key] = element('section', { id: `fq-pane-${key}`, role: 'tabpanel', 'aria-labelledby': `fq-tab-${key}`, 'data-title': title });
   }
   const searchEmpty = element('p', { id: 'fq-search-empty', class: 'fq-note', role: 'status', hidden: '', text: '没有找到匹配的设置，换个关键词试试。' });
-  panel.append(scope, element('div', { class: 'fq-search-row' }, [search]), quick, tabs, searchEmpty, ...Object.values(panes));
+  // 窄屏时外层容器不生成盒子，内容仍按单列排布；宽屏时分为左侧导航和右侧内容。
+  const side = element('div', { class: 'fq-panel-side' }, [heading, element('div', { class: 'fq-search-row' }, [search]), quick, tabs]);
+  const headTitle = element('strong'), headHint = element('small');
+  const main = element('div', { class: 'fq-panel-main' }, [searchEmpty, ...Object.values(panes)]);
+  panel.append(side, element('div', { class: 'fq-panel-head', 'aria-hidden': 'true' }, [headTitle, headHint]), main);
   for (const entries of Object.values(schema)) for (const [key, title, kind, unit = ''] of entries) {
     const id = `fq-${key.replace('.', '-')}`, inlineChoice = interfaceChoices.includes(key), isChoice = inlineChoice || ['readerStyle', 'theme', 'mode', 'method', 'animation', 'indent', 'align', 'tapZoneMode', 'commentVibe'].includes(key);
     const label = element(isChoice ? 'div' : 'label', { ...(isChoice ? { id: `${id}-label` } : { for: id }), text: title });
@@ -223,13 +230,14 @@ export function buildPanel(signal, onAction, onSetting) {
     for (const key of keys.split(' ')) {
       if (key.startsWith('colors.')) {
         if (!colorGrid && colorFields.length) {
-          colorGrid = element('div', { class: `fq-color-grid${tab === 'theme' && title === '自己的配色' ? ' fq-primary-colors' : ''}` }, colorFields);
+          colorGrid = element('div', { class: 'fq-color-grid' }, colorFields);
           content.push(colorGrid);
         }
       } else content.push(fields[key]);
     }
-    panes[tab].append(group(title, content, tab === 'advanced' ? 'fq-compact-group' : ''));
+    panes[tab].append(group(title, content, tab === 'more' ? 'fq-compact-group' : ''));
   }
+  const section = title => Object.values(panes).map(pane => pane.querySelector(`[data-group="${title}"]`)).find(Boolean);
   const goto = (tab, groupName, text) => element('button', { type: 'button', class: 'fq-goto', 'data-goto': tab, 'data-goto-group': groupName, text });
   // 书页预览直接取当前配色与排版；只做展示，不参与读屏与搜索。
   const preview = element('div', { id: 'fq-preview', class: 'fq-preview', role: 'img', 'aria-label': '当前书页效果预览' }, [
@@ -240,34 +248,34 @@ export function buildPanel(signal, onAction, onSetting) {
     ]),
     element('small', { class: 'fq-preview-meta' }),
   ]);
+  const presetBar = element('div', { id: 'fq-preset-bar', class: 'fq-preset-bar', role: 'status', hidden: '' }, [element('span', { class: 'fq-preset-bar-text' }), button('preset-commit', '保留'), button('preset-cancel', '还原')]);
   const presets = group('阅读方案', [
-    element('div', { id: 'fq-preset-bar', class: 'fq-preset-bar', role: 'status', hidden: '' }, [element('span', { class: 'fq-preset-bar-text' }), button('preset-commit', '保留'), button('preset-cancel', '还原')]),
     element('div', { id: 'fq-preset-list', class: 'fq-preset-list' }),
     element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-preset-name', type: 'text', maxlength: '40', placeholder: '给当前外观起个方案名', 'aria-label': '阅读方案名称' }), button('preset-save', '保存为方案')]),
     note('方案只记录配色、字体排版、背景与阅读方式，不含聊天进度、主题库和功能开关。预览不会保存，点「保留」或改动任一设置后生效。'),
   ]);
-  const bookPreset = element('div', { id: 'fq-book-preset', class: 'fq-book-preset' }, [
+  const bookPreset = element('div', { id: 'fq-book-preset', class: 'fq-group fq-book-preset', 'data-group': '本书阅读方案' }, [
     element('div', { class: 'fq-book-preset-text' }, [element('strong', { text: '本书阅读方案' }), element('small', { text: '当前跟随全局设置。' })]),
     element('div', { class: 'fq-actions' }, [button('book-preset-toggle', '使用本书独立方案')]),
   ]);
-  panes.basic.prepend(note('书籍配色独立于酒馆主题；保留酒馆外观时，只用于本插件面板。'), bookPreset, presets);
-  searchEmpty.after(preview);
-  panes.basic.querySelector('[data-group="纸页配色"]').append(goto('personal', '自己的配色', '自定义配色与护眼 ›'));
-  panes.basic.querySelector('[data-group="文字与节奏"]').append(goto('personal', '自定义字体', '设置自定义字体 ›'), goto('personal', '更多排版', '更多排版 ›'));
-  panes.personal.querySelector('[data-group="自己的配色"]').append(note('开启后可调整纸页与文字颜色。点基础页的预设可一键切回。'));
-  panes.personal.querySelector('[data-group="自定义字体"]').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机字体名、字体直链、@font-face CSS 接口，或上传 WOFF2 / WOFF / TTF / OTF。最多 12 款，文件只存本设备。'));
-  panes.personal.querySelector('[data-group="更多排版"]').append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
-  panes.advanced.querySelector('[data-group="正文操作"]').append(note('楼层菜单包含编辑、复制、分支、翻译、朗读等这一层的全部操作。单击约 0.3 秒后确认；双击仍打开阅读设置，滑动和长按选字不触发。'));
-  panes.reading.querySelector('[data-group="画面与纸色"]').prepend(element('div', { class: 'fq-actions' }, [button('native-backgrounds', '从酒馆背景选择')]));
-  panes.reading.querySelector('[data-group="自动滚屏"]').append(note('生成跟随只在非原生的上下滚动阅读中生效；主动向上阅读、选字和编辑时会暂停。'));
-  panes.reading.querySelector('[data-group="沉浸辅助"]').append(note('默认关闭。向下阅读或翻页后隐藏工具区，向上回滚或轻点正文唤出；生成、编辑、选字、输入和弹窗期间始终保留。'));
-  panes.reading.querySelector('[data-group="阅读记忆"]').append(note('开启后默认只显示细线，轻点打开目录。楼层从 1 开始计数，百分比按全聊天楼层与层内位置估算。'));
-  panes.personal.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
+  searchEmpty.before(presetBar); searchEmpty.after(preview);
+  section('阅读风格').after(presets, bookPreset);
+  section('纸页配色').append(note('书籍配色独立于酒馆主题；保留酒馆外观时，只用于本插件面板。'), goto('color', '纸页配色', '更多配色设置 ›'));
+  section('文字与节奏').append(goto('type', '文字与节奏', '更多文字设置 ›'));
+  section('阅读记忆').append(goto('read', '阅读模式', '更多阅读设置 ›'));
+  section('自己的配色').append(note('开启后可调整纸页与文字颜色。点上方任一主题可一键切回。'));
+  section('自定义字体').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机字体名、字体直链、@font-face CSS 接口，或上传 WOFF2 / WOFF / TTF / OTF。最多 12 款，文件只存本设备。'));
+  section('更多排版').append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
+  section('正文操作').append(note('楼层菜单包含编辑、复制、分支、翻译、朗读等这一层的全部操作。单击约 0.3 秒后确认；双击仍打开阅读设置，滑动和长按选字不触发。'));
+  section('自动滚屏').append(note('生成跟随只在非原生的上下滚动阅读中生效；主动向上阅读、选字和编辑时会暂停。'));
+  section('沉浸辅助').append(note('默认关闭。向下阅读或翻页后隐藏工具区，向上回滚或轻点正文唤出；生成、编辑、选字、输入和弹窗期间始终保留。'));
+  section('阅读记忆').append(note('开启后默认只显示细线，轻点打开目录。楼层从 1 开始计数，百分比按全聊天楼层与层内位置估算。'));
+  panes.plan.append(group('我的主题', [note('保存喜欢的配色与排版，随时带回书页。'), element('div', { class: 'fq-actions' }, [
     element('input', { id: 'fq-theme-name', type: 'text', maxlength: '40', placeholder: '给主题起个名字', 'aria-label': '自定义主题名称' }), button('save-theme', '保存'),
   ]), element('select', { id: 'fq-saved-themes', 'aria-label': '已保存主题' }), element('div', { class: 'fq-actions' }, [
     ...[['load-theme', '应用'], ['delete-theme', '删除'], ['export', '导出'], ['import', '导入']].map(([a, text]) => button(a, text)),
   ]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import', hidden: '' })]));
-  panes.personal.append(group('顶栏图标', [note('给酒馆顶栏的每个按钮换成自己的图片。上传的图片会缩小后存进酒馆设置；也可以填写图片链接。'), element('div', { class: 'fq-top-icon-list', role: 'group', 'aria-label': '顶栏图标' }), element('div', { class: 'fq-actions' }, [element('button', { type: 'button', 'data-top-icon-op': 'reset-all', text: '全部恢复默认' })]), element('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', id: 'fq-top-icon-upload', hidden: '' })]));
+  panes.more.append(group('顶栏图标', [note('给酒馆顶栏的每个按钮换成自己的图片。上传的图片会缩小后存进酒馆设置；也可以填写图片链接。'), element('div', { class: 'fq-top-icon-list', role: 'group', 'aria-label': '顶栏图标' }), element('div', { class: 'fq-actions' }, [element('button', { type: 'button', 'data-top-icon-op': 'reset-all', text: '全部恢复默认' })]), element('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', id: 'fq-top-icon-upload', hidden: '' })]));
   const gallery = element('div', { class: 'fq-backgrounds' });
   for (const [key, title] of BACKGROUNDS) {
     const frame = element('span', { class: `fq-bg-preview fq-bg-${key}` });
@@ -276,32 +284,32 @@ export function buildPanel(signal, onAction, onSetting) {
     if (key === 'custom') frame.append(element('img', { id: 'fq-custom-thumb', alt: '', hidden: '' }));
     gallery.append(element('button', { type: 'button', 'data-background': key, 'aria-pressed': 'false' }, [frame, element('span', { class: 'fq-bg-name', text: key === 'native' ? '原生背景' : title })]));
   }
-  panes.reading.querySelector('[data-group="画面与纸色"]').before(group('书页背景', [note('保留酒馆外观时默认跟随酒馆背景，也可自行更换。全覆盖和书架共用另一套背景。'), gallery, goto('personal', '我的图库', '我的图库 ›')]));
-  panes.personal.querySelector('[data-group="我的主题"]').before(group('我的图库', [
+  section('画面与纸色').before(group('书页背景', [note('保留酒馆外观时默认跟随酒馆背景，也可自行更换。全覆盖和书架共用另一套背景。'), gallery, element('div', { class: 'fq-actions' }, [button('native-backgrounds', '从酒馆背景选择')]), goto('bg', '书页背景', '更多背景设置 ›')]), group('我的图库', [
     element('div', { id: 'fq-image-grid', class: 'fq-image-grid', role: 'group', 'aria-label': '已上传背景' }, [element('p', { class: 'fq-note', text: '正在读取图库…' })]),
     element('select', { id: 'fq-image-library', 'data-setting': 'customImage', 'aria-label': '选择之前上传的背景' }), note('支持 JPG、PNG、WebP。上传会保留旧图，可随时切换。'),
     element('p', { id: 'fq-library-info', class: 'fq-note' }), element('div', { class: 'fq-actions' }, [button('upload', '上传图片'), button('delete-image', '删除选中图片'), button('reset-background', '重置背景')]),
     element('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', id: 'fq-upload', hidden: '' }),
   ]));
-  panes.reading.querySelector('[data-group="阅读模式"]').append(note('沉浸模式：双击正文打开设置，底部笔形按钮展开输入；可在「高级 → 正文操作」改为输入框一直显示。'));
-  panes.reading.querySelector('[data-group="翻页方式"]').after(group('沉浸工具栏', [
+  section('阅读模式').append(note('沉浸模式：双击正文打开设置，底部笔形按钮展开输入；可在「更多 → 正文操作」改为输入框一直显示。'));
+  panes.read.append(group('沉浸工具栏', [
     note('沉浸模式右下角「···」菜单显示哪些项目、按什么顺序；未勾选的项目隐藏。全部隐藏时保留「阅读设置」。'),
     element('div', { id: 'fq-toolbar-editor', class: 'fq-toolbar-editor', role: 'group', 'aria-label': '菜单项目与顺序' }),
     element('div', { class: 'fq-actions' }, [element('button', { type: 'button', class: 'fq-toolbar-reset', 'data-reset': 'toolbar', text: '恢复默认菜单' })]),
   ]));
-  panes.reading.querySelector('[data-group="自动滚屏"]').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note('上下滑动时生效；触摸、滚轮或生成回复时自动暂停。'));
-  panes.enhance.querySelector('[data-group="摘录与批注"]').append(element('div', { class: 'fq-actions' }, [button('excerpts', '打开摘录本'), button('notebook', '名场面手账本'), button('export-notes', '导出摘录'), button('export-ebook', '导出电子书')]));
-  panes.enhance.querySelector('[data-group="段评与 AI 书友"]').append(
+  section('自动滚屏').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note('上下滑动时生效；触摸、滚轮或生成回复时自动暂停。'));
+  section('摘录与批注').append(element('div', { class: 'fq-actions' }, [button('excerpts', '打开摘录本'), button('notebook', '名场面手账本'), button('export-notes', '导出摘录'), button('export-ebook', '导出电子书')]));
+  section('段评与 AI 书友').append(
     element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),
     element('div', { id: 'fq-comment-api-actions', class: 'fq-actions' }, [button('save-comment-key', '保存 Key'), button('clear-comment-key', '清除 Key'), button('fetch-comment-models', '获取模型')]),
     note('默认关闭。「随正文生成」不额外请求，但会占用同次输出额度，格式不符时直接跳过；其他模式在点击生成时请求接口并消耗额度。书友与赞数均为虚构，修改口吻后需重新生成热评。自定义接口经酒馆代理访问，Key 只存本机，不进入酒馆设置、主题或备份。'));
   const modelPicker = element('select', { id: 'fq-comment-models' }, [element('option', { value: '', text: '请选择已获取的模型' })]);
   fields.commentApiModel.before(element('div', { id: 'fq-comment-model-picker', class: 'fq-field', hidden: '' }, [element('label', { for: 'fq-comment-models', text: '已获取的模型' }), modelPicker]));
   modelPicker.addEventListener('change', () => { if (modelPicker.value) onSetting('commentApiModel', modelPicker.value); }, { signal });
-  panes.enhance.querySelector('[data-group="剧情辅助"]').append(element('div', { class: 'fq-actions' }, [button('bookshelf', '我的书架'), button('lore-editor', '人物与词条'), button('text-replacer', '替换词典')]), note('默认关闭。词条读取已关联的角色 / 世界书，不发送 AI 请求；选字和划线时替换词恢复原文；卷首扉页显示在各卷标的首章。'));
-  panes.enhance.querySelector('[data-group="专注与群像"]').append(note('聚光灯仅在上下滑动时生效，点击普通段落聚焦，关闭后恢复原样。'));
-  panes.advanced.append(group('管理', [element('div', { class: 'fq-actions' }, [button('data-manager', '数据管理'), button('export-all-data', '备份全部数据'), button('import-all-data', '恢复全部数据'), button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import-all', hidden: '' }), note('备份包含主题、阅读方案、配色、排版、所有聊天的阅读进度、收藏、自定义章节名及划线批注；「数据管理」可查看占用并分类备份。恢复前会先预览内容。恢复默认保留图库、主题库、阅读方案、收藏与阅读位置。')]));
-  panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
+  section('剧情辅助').append(element('div', { class: 'fq-actions' }, [button('bookshelf', '我的书架'), button('lore-editor', '人物与词条'), button('text-replacer', '替换词典')]), note('默认关闭。词条读取已关联的角色 / 世界书，不发送 AI 请求；选字和划线时替换词恢复原文；卷首扉页显示在各卷标的首章。'));
+  section('专注与群像').append(note('聚光灯仅在上下滑动时生效，点击普通段落聚焦，关闭后恢复原样。'));
+  panes.more.append(group('管理', [element('div', { class: 'fq-actions' }, [button('data-manager', '数据管理'), button('export-all-data', '备份全部数据'), button('import-all-data', '恢复全部数据'), button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import-all', hidden: '' }), note('备份包含主题、阅读方案、配色、排版、所有聊天的阅读进度、收藏、自定义章节名及划线批注；「数据管理」可查看占用并分类备份。恢复前会先预览内容。恢复默认保留图库、主题库、阅读方案、收藏与阅读位置。')]));
+  const status = element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' });
+  panel.append(status);
   drawer.append(toggle, panel);
   // 折叠内容收进单一容器，展开动画只作用于容器高度。
   for (const box of panel.querySelectorAll('details.fq-disclosure')) box.append(element('div', { class: 'fq-disclosure-body' }, [...box.children].slice(1)));
@@ -312,29 +320,45 @@ export function buildPanel(signal, onAction, onSetting) {
   }
   gallery.closest('.fq-group').classList.add('fq-common');
   // 样张只在能改变纸色或排版的页面常驻。
-  let currentTab = 'basic';
-  const syncPreviewScope = () => { preview.hidden = !!search.value.trim() || !(panel.hasAttribute('data-fq-common') || ['basic', 'personal'].includes(currentTab)); };
-  const setScope = value => {
-    const common = value === 'common';
-    panel.toggleAttribute('data-fq-common', common); syncPreviewScope();
-    for (const item of scope.children) {
-      const selected = item.dataset.scope === value;
-      item.setAttribute('aria-checked', selected); item.tabIndex = selected ? 0 : -1;
-    }
-    if (search.value) { search.value = ''; runSearch(); }
-    if (common) onAction('images');
+  let currentTab = 'common';
+  const syncView = () => {
+    const searching = !!search.value.trim();
+    preview.hidden = searching || !['common', 'plan', 'color', 'type'].includes(currentTab);
+    [headTitle.textContent, headHint.textContent] = searching ? ['搜索结果', '来自全部分类'] : tabTitles[currentTab];
+  };
+  // 宽屏由右侧内容区滚动，窄屏由整个面板滚动。
+  const scroller = () => main.getClientRects().length ? main : panel;
+  const showTab = key => {
+    currentTab = key; panel.toggleAttribute('data-fq-common', key === 'common'); syncView();
+    [...tabs.children].forEach((tab, index) => {
+      const selected = tab.dataset.tab === key;
+      tab.setAttribute('aria-selected', selected); tab.tabIndex = selected ? 0 : -1;
+      if (selected) tabs.style.setProperty('--fq-seg-index', index);
+    });
+    for (const [name, pane] of Object.entries(panes)) pane.hidden = key === 'common' ? !commonPanes.includes(name) : name !== key;
   };
   const selectTab = key => {
     if (search.value) { search.value = ''; runSearch(); }
-    currentTab = key; syncPreviewScope();
-    for (const tab of tabs.children) { const selected = tab.dataset.tab === key; tab.setAttribute('aria-selected', selected); tab.tabIndex = selected ? 0 : -1; panes[tab.dataset.tab].hidden = !selected; }
-    if (key === 'reading' || key === 'personal') onAction('images');
+    showTab(key); status.textContent = '';
+    const box = scroller();
+    // 窄屏保持分类栏吸顶，只把内容拉回开头。
+    box.scrollTop = box === main ? 0 : Math.min(box.scrollTop, quick.offsetTop + quick.offsetHeight);
+    if (['common', 'bg'].includes(key)) onAction('images');
+  };
+  panel.fqGoto = (tab, name) => {
+    selectTab(tab);
+    const target = panes[tab]?.querySelector(`[data-group="${name}"]`);
+    if (!target || target.hidden) return;
+    if (target.tagName === 'DETAILS') target.open = true;
+    const box = scroller();
+    box.scrollTop += target.getBoundingClientRect().top - box.getBoundingClientRect().top - (parseFloat(getComputedStyle(box).scrollPaddingTop) || 0);
+    target.querySelector('summary, input, select, button')?.focus({ preventScroll: true });
   };
   // 搜索跨全部分类匹配字段、分组标题与按钮文字；不改动 hidden，以免与按状态显隐的字段冲突。
   const searchOpened = new Set();
   const runSearch = () => {
     const query = search.value.trim().toLowerCase();
-    panel.toggleAttribute('data-fq-searching', !!query); syncPreviewScope();
+    panel.toggleAttribute('data-fq-searching', !!query); syncView();
     if (!query) {
       for (const box of searchOpened) box.open = false;
       searchOpened.clear();
@@ -367,6 +391,7 @@ export function buildPanel(signal, onAction, onSetting) {
   };
   search.addEventListener('input', runSearch, { signal });
   search.addEventListener('keydown', event => { if (event.key === 'Escape' && search.value) { event.preventDefault(); event.stopPropagation(); search.value = ''; runSearch(); } }, { signal });
+  showTab('common');
   panel.fqRunSearch = () => { if (search.value) runSearch(); };
   const emitSetting = input => onSetting(input.dataset.setting, input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value);
   drawer.addEventListener('input', event => { const input = event.target.closest('[data-setting]'); if (input && input.type !== 'url') emitSetting(input); }, { signal });
@@ -411,18 +436,8 @@ export function buildPanel(signal, onAction, onSetting) {
       onSetting('toolbar', list); return;
     }
     if (btn.dataset.imageId) { onSetting('customImage', btn.dataset.imageId); return; }
-    if (btn.dataset.scope) { setScope(btn.dataset.scope); return; }
     if (btn.dataset.tab) selectTab(btn.dataset.tab);
-    if (btn.dataset.goto) {
-      if (panel.hasAttribute('data-fq-common')) setScope('all');
-      selectTab(btn.dataset.goto);
-      const target = panes[btn.dataset.goto]?.querySelector(`[data-group="${btn.dataset.gotoGroup}"]`);
-      if (target && !target.hidden) {
-        if (target.tagName === 'DETAILS') target.open = true;
-        target.scrollIntoView?.({ block: 'nearest' });
-        target.querySelector('summary, input, select, button')?.focus({ preventScroll: true });
-      }
-    }
+    if (btn.dataset.goto) panel.fqGoto(btn.dataset.goto, btn.dataset.gotoGroup);
     if (btn.dataset.choice) onSetting(btn.dataset.choice, btn.dataset.value);
     if (btn.dataset.reset) {
       const [key, sub] = btn.dataset.reset.split('.');
@@ -440,10 +455,10 @@ export function buildPanel(signal, onAction, onSetting) {
     }
   }, { signal });
   drawer.addEventListener('keydown', event => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
     const container = event.target.closest('[role="tablist"], [role="radiogroup"]'); if (!container) return;
     const list = [...container.children], index = list.indexOf(document.activeElement);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : (index + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : -1) + list.length) % list.length;
     event.preventDefault(); list[next].click(); list[next].focus();
   }, { signal });
   return { drawer, toggle, panel };
@@ -505,8 +520,6 @@ export function syncPanel(panel, state) {
   panel.querySelector('#fq-comment-api-key').parentElement.hidden = !customApi;
   panel.querySelector('#fq-comment-api-actions').hidden = !customApi;
   panel.querySelector('[data-group="自定义字体"]').hidden = state.font !== 'custom';
-  panel.querySelector('[data-goto-group="自定义字体"]').hidden = state.font !== 'custom';
-  panel.querySelector('[data-goto-group="更多排版"]').hidden = state.font === 'custom';
   for (const [key, source] of [['customFont', 'local'], ['fontURL', 'url'], ['fontAsset', 'upload']]) panel.querySelector(`[data-field="${key}"]`).hidden = state.fontSource !== source;
   panel.querySelector('[data-group="自己的配色"] .fq-color-grid').hidden = !state.customColors;
   panel.querySelector('[data-field="unified"]').hidden = !state.customColors;

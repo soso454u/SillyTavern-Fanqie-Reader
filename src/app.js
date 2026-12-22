@@ -1312,9 +1312,10 @@ export class Reader {
     if (directory) { await this.openDirectory(); return; }
     this.compose(false); this.showReaderTools(false);
     if (this.state.mode !== 'immersive') this.reveal(true);
-    this.panel.querySelector('[data-tab="basic"]')?.click();
+    const common = this.panel.querySelector('[data-tab="common"]');
+    common.click();
     if (!this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
-    this.panel.querySelector('#fq-size')?.focus();
+    common.focus({ preventScroll: true });
   }
   async openDirectory(currentId) {
     this.setImmersiveUiHidden(false);
@@ -2042,7 +2043,7 @@ export class Reader {
       loadUsage: () => this.storageUsage(),
       onExport: parts => this.exportAllData(parts),
       onImport: (data, parts, backupFirst) => this.applyBackup(data, new Set(parts), backupFirst),
-      onGotoImages: () => this.openReadingPanel(false).then(() => this.panel.querySelector('.fq-goto[data-goto-group="我的图库"]')?.click()).catch(error => this.notice(error.message)),
+      onGotoImages: () => this.openReadingPanel(false).then(() => this.panel.fqGoto('bg', '我的图库')).catch(error => this.notice(error.message)),
     });
   }
   openPalette() {
