@@ -133,15 +133,8 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
     for (const button of filters.children) button.setAttribute('aria-pressed', String(button.dataset.shelfFilter === filter));
     if (reloadStats) refreshStats(all);
     for (const book of books) {
-      const cover = element('button', { type: 'button', class: 'fq-shelf-cover', 'aria-label': `继续阅读：${book.title}` });
-      const url = book.customCoverUrl || book.coverUrl;
-      if (url) {
-        const image = element('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-        image.addEventListener('error', () => { image.remove(); cover.prepend(element('span', { text: book.title.slice(0, 18) })); }, { once: true }); cover.append(image);
-      } else cover.append(element('span', { text: book.title.slice(0, 18) }));
       const pct = shelfPercent(book), counts = stats.get(book.bookKey);
-      const progress = element('progress', { max: '100', value: String(pct), 'aria-label': `阅读进度 ${pct}%` });
-      cover.append(progress);
+      const cover = element('button', { type: 'button', class: 'fq-shelf-cover', 'aria-label': `继续阅读：${book.title}，已读 ${pct}%` }, [bookCover(book.customCoverUrl || book.coverUrl, book.characterName || book.title, pct, book.bookKey)]);
       cover.addEventListener('click', () => open(book, cover));
       const tools = element('div', { class: 'fq-shelf-tools' }, [
         editorialButton(book.pinned ? '取消置顶' : '置顶', () => dialog.run(() => { toggleShelfBookPin(book.bookKey); render(); })),
@@ -158,7 +151,7 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
       const meta = [counts ? `收藏 ${counts.bookmarks} · 摘录 ${counts.marks}` : '', shelfTime(book.lastReadAt)].filter(Boolean).join(' · ');
       list.append(element('article', { class: 'fq-shelf-book' }, [cover, element('strong', { text: `${book.pinned ? '★ ' : ''}${book.title}` }), element('small', { text: `${progressText(book)} · ${pct}%` }), ...(meta ? [element('small', { class: 'fq-shelf-meta', text: meta })] : []), tools]));
     }
-    if (!books.length) list.append(element('p', { class: 'fq-note', text: filter === 'marked' ? '还没有带收藏或摘录的书。' : '书架暂无匹配项，可加入当前聊天；开启自动记录后，读过的聊天会自动上架。' }));
+    if (!books.length) list.append(emptyArt(), element('p', { class: 'fq-note', text: filter === 'marked' ? '还没有带收藏或摘录的书。' : '书架暂无匹配项，可加入当前聊天；开启自动记录后，读过的聊天会自动上架。' }));
   };
   search.addEventListener('input', () => render(false));
   filters.addEventListener('click', event => { const button = event.target.closest('[data-shelf-filter]'); if (button) { filter = button.dataset.shelfFilter; render(false); } });
@@ -178,9 +171,20 @@ function coverHue(text) {
   for (const char of String(text)) hue = (hue * 31 + char.codePointAt(0)) % 360;
   return hue;
 }
+// 同一本书始终落在同一款封面；键取书架 bookKey 或角色头像文件名。
+function coverTemplate(key) {
+  let hash = 2166136261;
+  for (const char of String(key)) hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0;
+  return hash % 5 + 1;
+}
+function emptyArt() {
+  const art = element('span', { class: 'fq-empty-art', 'aria-hidden': 'true' });
+  art.innerHTML = '<svg viewBox="0 0 160 108" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M80 42C68 33 52 30 34 31v46c18-1 34 2 46 11 12-9 28-12 46-11V31c-18-1-34 2-46 11ZM80 42v46"/><path d="M44 43c9 0 17 2 25 6M44 54c9 0 17 2 25 6M116 43c-9 0-17 2-25 6" opacity=".45"/><path d="M104 32v17l5-4 5 4V31" class="fq-empty-accent"/><path d="M20 96h120M30 88v8M130 88v8" opacity=".6"/><path d="M122 12a8 8 0 1 0 8 10 7 7 0 0 1-8-10Z" class="fq-empty-accent"/><path d="M42 14v6M39 17h6M88 16v4M86 18h4" opacity=".55"/></svg>';
+  return art;
+}
 // 无图或图片失败时露出底层的书名封面，图片只叠在上方。
-function bookCover(url, title, percent = null) {
-  const cover = element('span', { class: 'fq-book-cover', style: `--fq-cover-hue:${coverHue(title)}` }, [element('span', { class: 'fq-book-cover-title', text: String(title || '未命名').slice(0, 8) })]);
+function bookCover(url, title, percent = null, key = title) {
+  const cover = element('span', { class: `fq-book-cover fq-cover-tpl-${coverTemplate(key)}`, style: `--fq-cover-hue:${coverHue(title)}` }, [element('span', { class: 'fq-book-cover-title', text: String(title || '未命名').slice(0, 8) })]);
   if (url) {
     const image = element('img', { src: url, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
     image.addEventListener('error', () => image.remove(), { once: true });
@@ -360,7 +364,8 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     const open = button('', () => openBook(latest, open));
     open.className = 'fq-lib-hero';
     open.setAttribute('aria-label', `继续阅读：${who}`);
-    open.append(bookCover(latest.customCoverUrl || latest.coverUrl, who), element('span', { class: 'fq-lib-hero-text' }, [
+    open.style.setProperty('--fq-cover-hue', coverHue(who));
+    open.append(bookCover(latest.customCoverUrl || latest.coverUrl, who, null, latest.bookKey), element('span', { class: 'fq-lib-hero-text' }, [
       element('small', { text: `继续阅读 · ${shelfTime(latest.lastReadAt)}` }),
       element('strong', { text: who }),
       element('span', { text: [who === when ? '' : when, progressText(latest)].filter(Boolean).join(' · ') }),
@@ -426,6 +431,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     dialog.report(matches.length ? `${matches.length} ${matches[0].character ? '位角色' : '本'}` :
       term || byTag || (favoritesOnly && !selected && view === '角色') ? '没有匹配项' : selected ? '未读到聊天记录，可在酒馆打开角色后重试。' :
       view === '收藏' ? '还没有收藏。进入角色，点聊天下方的 ☆ 即可收藏。' : view === '最近' ? '暂无酒馆最近聊天' : '暂无角色，请先在酒馆添加角色。');
+    if (!matches.length) grid.append(emptyArt());
     saved = matches[0]?.bookKey ? new Map(listShelfBooks().map(x => [x.bookKey, x])) : null;
     cursor = 0;
     appendBatch();
@@ -442,7 +448,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
       if (item.character) {
         open.dataset.avatarKey = item.character.avatar;
         if (organizing) open.setAttribute('aria-pressed', String(picked.has(item.character.avatar)));
-        open.append(bookCover(portrait(item.character.avatar), item.title), element('strong', { class: 'fq-book-title', text: item.title }));
+        open.append(bookCover(portrait(item.character.avatar), item.title, null, item.character.avatar), element('strong', { class: 'fq-book-title', text: item.title }));
         batch.append(element('article', {}, [open]));
         continue;
       }
@@ -450,7 +456,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
       const { name, when } = chatLabel(item.chatFile || item.title);
       const who = item.characterName || name;
       const percent = item.totalChapters && item.currentId != null ? shelfPercent(item) : null;
-      open.append(bookCover(book?.customCoverUrl || item.coverUrl, who || when, percent), element('strong', { class: 'fq-book-title', text: selected ? when : who || when }));
+      open.append(bookCover(book?.customCoverUrl || item.coverUrl, who || when, percent, item.bookKey), element('strong', { class: 'fq-book-title', text: selected ? when : who || when }));
       const meta = selected ? progressText(item) : [who ? when : '', item.lastReadAt ? shelfTime(item.lastReadAt) : ''].filter(Boolean).join(' · ');
       const star = button(book?.favorite ? '★' : '☆', () => {
         const book = saved.get(item.bookKey);

@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { bindReaderModal, fitReaderOverlay } from './ui.js';
+import { bindReaderModal, fitReaderOverlay, dismissOverlay } from './ui.js';
 
 let closeReadingReport = null;
 export class ReadingTimeTracker {
@@ -126,7 +126,7 @@ export function openReadingReportDialog({ bookTitle, messages, record, annotatio
   const close = document.createElement("button"); close.type = "button"; close.className = "fq-button"; close.textContent = "关闭";
   const save = document.createElement("button"); save.type = "button"; save.className = "fq-button fq-primary"; save.textContent = "保存纪念卡 PNG";
   let restoreViewport = () => {}, releaseModal = () => {};
-  const dismiss = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', dismiss); overlay.remove(); if (closeReadingReport === dismiss) closeReadingReport = null; };
+  const dismiss = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', dismiss); dismissOverlay(overlay, signal); if (closeReadingReport === dismiss) closeReadingReport = null; };
   closeReadingReport = dismiss;
   close.addEventListener("click", dismiss);
   overlay.addEventListener("click", event => { if (event.target === overlay) dismiss(); });

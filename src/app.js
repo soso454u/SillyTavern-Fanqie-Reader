@@ -3,9 +3,9 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { DEFAULTS, MARK_STYLES, READING_FONTS, TOOLBAR_ITEMS, BUILTIN_PRESETS, normalize, normalizeMarks, normalizeRecord, mergeRecords, mergeMarks, resolveColors, themeSnapshot, presetSnapshot, mergePreset, backgroundKey, effectiveBackground, imageKey, effectiveImage } from './config.js';
+import { DEFAULTS, MARK_STYLES, READING_FONTS, TOOLBAR_ITEMS, BUILTIN_PRESETS, normalize, normalizeMarks, normalizeRecord, mergeRecords, mergeMarks, resolveColors, themeSnapshot, presetSnapshot, mergePreset, backgroundKey, effectiveBackground, imageKey, effectiveImage, luminance } from './config.js';
 import { assetURL, imageStore, fontStore, prepareImage, chatDataStore, closeAssetDatabase } from './assets.js';
-import { buildPanel, syncPanel, syncTypographySlider, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal } from './ui.js';
+import { buildPanel, syncPanel, syncTypographySlider, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal, dismissOverlay } from './ui.js';
 import { openCommandPalette } from './command-palette.js';
 import { openDataManager, readBackupFile, formatBytes, BACKUP_PARTS } from './data-manager.js';
 import { ViewportPager } from './pager.js';
@@ -199,7 +199,7 @@ export class Reader {
       if (recordChanged && previousPreset !== JSON.stringify(record.bookPreset ?? null)) this.activateBookPreset();
       if (recordChanged) {
         this.restorePosition();
-        if (this.state.readingProgress && this.state.progressChapter) this.queueLayout(false);
+        if (this.showsChapterTitle()) this.queueLayout(false);
       }
       if (recordChanged || marksChanged) this.queueToc();
     } catch {}
@@ -339,6 +339,7 @@ export class Reader {
     this.drawerObserver.observe(ui.panel, { attributes: true, attributeFilter: ['class'] });
     this.readingBg = element('div', { id: 'fq-reading-background', class: 'fq-background', hidden: '', 'aria-hidden': 'true' });
     this.globalBg = element('div', { id: 'fq-global-background', class: 'fq-background', hidden: '', 'aria-hidden': 'true' });
+    this.paperTexture = element('div', { class: 'fq-paper-texture', 'aria-hidden': 'true' });
     this.eyeCareOverlay = element('div', { id: 'fq-eyecare-overlay', hidden: '', 'aria-hidden': 'true' });
     this.ambient = new AmbientEffects();
     this.autoScrollPill = element('div', { id: 'fq-autoscroll-pill', hidden: '', role: 'status', 'aria-label': '自动滚屏控制' }, [
@@ -351,7 +352,7 @@ export class Reader {
       element('button', { type: 'button', 'data-undo': 'run', text: '撤销' }),
       element('button', { type: 'button', 'data-undo': 'dismiss', text: '×', 'aria-label': '关闭提示' }),
     ]);
-    sheld.prepend(this.readingBg);
+    sheld.prepend(this.readingBg, this.paperTexture);
     sheld.append(this.autoScrollPill);
     document.body.prepend(this.globalBg);
     document.body.append(this.eyeCareOverlay, this.undoToast);
@@ -400,7 +401,10 @@ export class Reader {
       this.readerTitle, readerButton('exit', '退出沉浸'),
       element('div', { class: 'fq-top-side' }, [element('div', { class: 'fq-shortcuts-right' }), readerButton('library-mine', '我的')]),
     ]);
-    chat.before(this.readerTop, this.readingProgress);
+    this.runningBook = element('span', { class: 'fq-running-book' });
+    this.runningChapter = element('span', { class: 'fq-running-chapter' });
+    this.runningHead = element('div', { id: 'fq-running-head', hidden: '' }, [this.runningBook, this.runningChapter]);
+    chat.before(this.readerTop, this.runningHead, this.readingProgress);
     this.readingSheet = buildReadingSheet(signal, (key, value) => {
       if (key === 'theme') this.setting('customColors', false);
       this.setting(key, value);
@@ -906,6 +910,10 @@ export class Reader {
       this.style(document.documentElement, `--fq-${name}`, color);
     }
     this.style(document.documentElement, '--fq-on-accent', colors.onAccent);
+    // 深色纸页的颗粒略轻，暗部光影需要更浓才看得见。
+    const dark = luminance(colors.paper) < .18;
+    this.style(document.documentElement, '--fq-grain-opacity', dark ? '.03' : '.045');
+    this.style(document.documentElement, '--fq-shade', dark ? '4.5' : '1');
     // 原生主题变量由书籍外观的作用域 CSS 提供，不写入宿主内联变量。
     this.nativeUI?.sync(colors);
   }
@@ -929,7 +937,7 @@ export class Reader {
   applyTypography(s, appearance) {
     const vars = { 'reading-size': `${s.size}px`, leading: s.leading, 'paragraph-gap': `${s.paragraph}em`, letter: `${s.letter}px`, gutter: s.gutter ? `${s.gutter}px` : 'var(--fq-default-gutter)', 'floor-gap': `${s.floorGap}px`, indent: s.indent === 'two' ? '2em' : '0', align: s.align, 'text-width': s.width ? `${s.width}px` : '100%', 'reading-font': s.font === 'custom' ? this.customization.readingFamily() : s.font === 'system' && !appearance && !s.globalFont ? 'var(--mainFontFamily, system-ui)' : fonts[s.font] };
     for (const [name, value] of Object.entries(vars)) this.style(this.chat, `--fq-${name}`, String(value));
-    for (const node of [this.controls, this.readerTop]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(12px, 2vw, 24px)');
+    for (const node of [this.controls, this.readerTop, this.runningHead]) this.style(node, '--fq-gutter', s.gutter ? `${s.gutter}px` : 'clamp(12px, 2vw, 24px)');
     for (const [key, value] of [['gutter', s.gutter], ['width', s.width], ['gap', s.floorGap]]) {
       this.attribute(document.body, `data-fq-native-${key}`, !appearance && value > 0 ? '' : null);
     }
@@ -968,6 +976,7 @@ export class Reader {
     this.syncUserLabel();
     this.attribute(body, 'data-fq-hide-swipes', s.hideNonGreetingSwipes ? '' : null);
     this.attribute(body, 'data-fq-drop-cap', s.dropCap ? '' : null);
+    this.attribute(body, 'data-fq-paper-grain', s.paperGrain ? '' : null);
     this.attribute(body, 'data-fq-two-page', s.twoPage && s.mode === 'immersive' && s.method === 'pages' ? '' : null);
     this.attribute(body, 'data-fq-dialogue-hl', s.dialogueHighlight ? '' : null);
     this.attribute(body, 'data-fq-input-pinned', s.mode === 'immersive' && s.immersiveInput === 'pinned' ? '' : null);
@@ -1432,6 +1441,12 @@ export class Reader {
     const label = [title, meta, '打开章节目录'].filter(Boolean).join('，');
     if (this.readingProgress.getAttribute('aria-label') !== label) this.readingProgress.setAttribute('aria-label', label);
   }
+  showsChapterTitle() { return this.state.mode === 'immersive' || this.state.readingProgress && this.state.progressChapter; }
+  // 章名取目录里的自定义名称；楼层未变时不写 DOM。
+  updateRunningHead(id) {
+    const title = id == null ? '' : this.record().titles?.[String(id)]?.title || `第 ${id} 章`;
+    setValue(this.runningChapter, 'textContent', title);
+  }
   updateControls(shared, scrolling = false) {
     if (!this.controls) return;
     if (this.state.readingProgress && !shared && !this.isGenerating && !this.pager.editing) shared = this.resolveReadingPosition();
@@ -1439,7 +1454,7 @@ export class Reader {
     if (this.isGenerating || this.editingMessage || this.pager.editing) this.setImmersiveUiHidden(false);
     const immersive = this.state.mode === 'immersive', pages = immersive && this.state.method === 'pages';
     if (!immersive) {
-      setValue(this.controls, 'hidden', true); setValue(this.readerTop, 'hidden', true);
+      setValue(this.controls, 'hidden', true); setValue(this.readerTop, 'hidden', true); setValue(this.runningHead, 'hidden', true);
       if (!this.readingOptions.hidden) this.toggleReadingOptions(false); return;
     }
     this.controlNodes ??= new Map([...this.controls.querySelectorAll('[data-reader-action]')].map(node => [node.dataset.readerAction, node]));
@@ -1470,14 +1485,16 @@ export class Reader {
     setValue(this.footerPage, 'textContent', jjwxc && current != null ? `第 ${current} 章` : label); setValue(this.pageLabel, 'textContent', label);
     setValue(this.pageLabel, 'title', turning ? '当前已加载内容的估算页码' : label);
     if (current != null) this.visibleChapterId = current;
+    this.updateRunningHead(this.visibleChapterId);
     if (scrolling) return;
-    setValue(this.controls, 'hidden', false); setValue(this.readerTop, 'hidden', false);
+    setValue(this.controls, 'hidden', false); setValue(this.readerTop, 'hidden', false); setValue(this.runningHead, 'hidden', false);
     const library = this.state.appearancePolicy === 'library';
+    const context = this.host.context();
+    const name = context.groups?.find(group => String(group.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '';
+    setValue(this.runningBook, 'textContent', name);
     const visible = { prev: turning, next: turning, resume: pages && this.pager.fallback && !this.isGenerating,
       scroll: pages, pages: !pages, reveal: !library, exit: !library };
     if (library) {
-      const context = this.host.context();
-      const name = context.groups?.find(group => String(group.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '';
       setValue(this.readerTitle, 'textContent', name);
       setValue(this.readerTitle, 'disabled', !name);
       setValue(this.readerTitle, 'ariaLabel', `${name}，打开角色管理`);
@@ -1826,7 +1843,7 @@ export class Reader {
     const tagInput = element('input', { type: 'text', maxlength: '12', value: current.tag ?? '', placeholder: '剧情卷标（如：高甜 / 转折 / 番外）' });
     const overlay = element('div', { id: 'fq-chapter-rename-dialog', class: 'fq-ebook-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': '编辑章节名与卷标' });
     let releaseModal = () => {};
-    const close = () => { releaseModal(); this.abort.signal.removeEventListener('abort', close); overlay.remove(); if (this.closeRenameDialog === close) this.closeRenameDialog = null; };
+    const close = () => { releaseModal(); this.abort.signal.removeEventListener('abort', close); dismissOverlay(overlay, this.abort.signal); if (this.closeRenameDialog === close) this.closeRenameDialog = null; };
     this.closeRenameDialog = close;
     const save = () => {
       const nextTitles = { ...(this.record().titles ?? {}) };
@@ -1835,7 +1852,7 @@ export class Reader {
       else delete nextTitles[String(id)];
       this.writeRecord({ ...this.record(), titles: nextTitles });
       this.persist(); this.tocCache = null; this.renderToc(); this.enhancements.schedule(); close();
-      if (this.state.readingProgress && this.state.progressChapter) this.queueLayout(false);
+      if (this.showsChapterTitle()) this.queueLayout(false);
       this.notice(title || tag ? `已更新第 ${id} 章标题。` : `已恢复第 ${id} 章默认标题。`);
     };
     const saveBtn = element('button', { type: 'button', class: 'fq-button fq-primary', text: '保存' });
@@ -2396,7 +2413,7 @@ export class Reader {
     for (const url of this.gridURLs ?? []) URL.revokeObjectURL(url);
     this.gridURLs = []; this.gridSignature = null; this.toolbarSignature = null;
     this.pager?.destroy(); this.sheetAnimation?.cancel(); this.directoryAnimation?.cancel();
-    for (const node of [this.drawer, this.sheet, this.readingBg, this.globalBg, this.eyeCareOverlay, this.undoToast, this.autoScrollPill, this.controls, this.readerTop, this.readingProgress, this.readingSheet, this.composerHead, this.messageTools, this.directorySheet, this.directoryBackdrop, this.floorMenu, this.floorBackdrop]) node?.remove();
+    for (const node of [this.drawer, this.sheet, this.readingBg, this.paperTexture, this.globalBg, this.eyeCareOverlay, this.undoToast, this.autoScrollPill, this.controls, this.readerTop, this.runningHead, this.readingProgress, this.readingSheet, this.composerHead, this.messageTools, this.directorySheet, this.directoryBackdrop, this.floorMenu, this.floorBackdrop]) node?.remove();
     this.ambient?.destroy(); this.floorActive?.classList.remove('fq-floor-active'); this.floorActive = this.floorTargets = this.floorMessage = null;
     this.nativeEditTarget = null; this.nativeActionTargets = [];
     for (const [node, attributes] of this.originalAttributes) for (const [name, [original, applied]] of attributes) {

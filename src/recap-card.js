@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { element, fitReaderOverlay } from './ui.js';
+import { element, fitReaderOverlay, dismissOverlay } from './ui.js';
 
 function cleanPlainText(raw = '') {
     return String(raw || '')
@@ -50,7 +50,7 @@ export function openReaderRecap({ chat = [], record, signal, onJump, onToast }) 
     const jump = element('button', { type: 'button', class: 'fq-button fq-primary', text: '继续阅读' });
     let restoreViewport = () => {};
     const dismiss = () => {
-        restoreViewport(); signal?.removeEventListener('abort', dismiss); overlay.remove();
+        restoreViewport(); signal?.removeEventListener('abort', dismiss); dismissOverlay(overlay, signal);
         if (closeReaderRecap === dismiss) closeReaderRecap = null;
         if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };

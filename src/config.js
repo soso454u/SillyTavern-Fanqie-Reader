@@ -63,7 +63,7 @@ export const DEFAULT_TOOLBAR = Object.freeze(['directory', 'settings', 'share', 
 const toolbarIds = new Set(TOOLBAR_ITEMS.map(([id]) => id));
 // 阅读方案只含外观字段；聊天记录、主题库、图库与功能开关不在其中。
 export const PRESET_KEYS = Object.freeze([
-  'readerStyle', 'theme', 'customColors', 'colors', 'unified', 'surfaces', 'paperOpacity', 'panelOpacity', 'eyeCareWarmth', 'eyeCareDim',
+  'readerStyle', 'theme', 'customColors', 'colors', 'unified', 'surfaces', 'paperOpacity', 'panelOpacity', 'paperGrain', 'eyeCareWarmth', 'eyeCareDim',
   'size', 'leading', 'paragraph', 'letter', 'gutter', 'floorGap', 'indent', 'align', 'width', 'font', 'customFont', 'fontSource', 'fontURL', 'fontAsset', 'separator', 'dropCap', 'dialogueHighlight',
   'background', 'customImage', 'bgOpacity', 'mask', 'fit', 'attachment', 'bgScope', 'mode', 'method', 'animation', 'twoPage',
 ]);
@@ -72,6 +72,11 @@ export const BUILTIN_PRESETS = Object.freeze([
   { id: 'night', name: '夜间', note: '夜墨纸色 · 微暖', settings: { theme: 'night', customColors: false, eyeCareWarmth: 0.06, eyeCareDim: 0 } },
   { id: 'focus', name: '专注', note: '沉浸全屏 · 无背景', settings: { mode: 'immersive', background: 'none', dialogueHighlight: false, dropCap: false, leading: 2.05, paragraph: 1, width: 760 } },
   { id: 'mobile', name: '手机', note: '19px · 上下滑动', settings: { size: 19, leading: 1.9, paragraph: 0.8, letter: 0, gutter: 14, width: 0, method: 'scroll', animation: 'none', twoPage: false } },
+  // 成套预设会互相切换，未强调的排版项也写明中性值，避免残留上一套的缩进、留白或首字下沉。
+  { id: 'classic', name: '宋刻古籍', note: '宋体 · 首字下沉 · 章题', settings: { theme: 'apricot', customColors: false, eyeCareWarmth: 0, eyeCareDim: 0, font: 'song', leading: 2, paragraph: 0.6, letter: 0.5, gutter: 0, width: 0, indent: 'two', align: 'justify', separator: 'chapter', dropCap: true } },
+  { id: 'bunko', name: '文库本', note: '16px · 窄栏留白 · 细线', settings: { theme: 'white', customColors: false, eyeCareWarmth: 0, eyeCareDim: 0, size: 16, font: 'system', leading: 1.75, paragraph: 0.5, letter: 0, gutter: 32, width: 0, indent: 'two', align: 'left', separator: 'line', dropCap: false } },
+  { id: 'magazine', name: '现代杂志', note: '18px · 宽松段距 · 雾蓝', settings: { theme: 'blue', customColors: false, eyeCareWarmth: 0, eyeCareDim: 0, size: 18, font: 'system', leading: 2.1, paragraph: 1.2, letter: 0, gutter: 0, width: 820, indent: 'none', align: 'left', separator: 'ornament', dropCap: false } },
+  { id: 'nightread', name: '夜读', note: '夜墨 · 宋体 · 暖光', settings: { theme: 'night', customColors: false, eyeCareWarmth: 0.08, eyeCareDim: 0, size: 18, font: 'song', leading: 2, paragraph: 0.8, letter: 0, gutter: 0, width: 0, indent: 'none', align: 'left', separator: 'line', dropCap: false } },
 ]);
 export const DEFAULTS = Object.freeze({
   version: VERSION, enabled: true, nativeUI: true, readerStyle: 'fanqie', theme: 'auto', customColors: false, unified: true,
@@ -82,7 +87,7 @@ export const DEFAULTS = Object.freeze({
   appearancePolicy: 'full', fusionBackground: 'native', fusionCustomImage: 'custom', libraryReturnMode: '',
   mode: 'native', method: 'pages', animation: 'none', userStyle: 'line',
   avatar: 'auto', name: 'auto', time: 'auto', tokens: 'auto', timer: 'auto', chapter: 'auto', actions: 'auto', prompt: 'auto', modelIcon: 'auto',
-  textEdit: 'menu', immersiveInput: 'toggle', ambientEffect: 'off', selectionTools: true, paperOpacity: 1, panelOpacity: 1, surfaces: 'harmonious',
+  textEdit: 'menu', immersiveInput: 'toggle', ambientEffect: 'off', selectionTools: true, paperOpacity: 1, panelOpacity: 1, paperGrain: false, surfaces: 'harmonious',
   enableBookshelf: false, enableLorePopover: false, enableTextReplacer: false, enableVolumeFrontispiece: false, hideNonGreetingSwipes: false, enableMoodRibbon: false, enableParaComments: false, dialogueTint: false, focusSpotlight: false,
   commentApiMode: 'st-quiet', commentApiBaseUrl: '', commentApiModel: '', commentVibe: 'mixed', commentCustomPrompt: '',
   dialogueHighlight: false, dropCap: false, twoPage: false, pageSound: false,
@@ -188,7 +193,7 @@ export function normalize(input = {}, includeLibrary = true) {
   if (value.gutter > 0) value.gutter = Math.max(8, value.gutter);
   if (value.width > 0) value.width = Math.max(320, value.width);
   for (const [key, options] of Object.entries({ ...choices, prompt: ['auto', 'show', 'hide'], modelIcon: ['auto', 'show', 'hide'], textEdit: ['off', 'menu', 'immersive', 'all'], fontSource: ['local', 'url', 'upload'], surfaces: ['harmonious', 'manual'] })) if (options.includes(input[key])) value[key] = input[key];
-  for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'desktopShortcuts', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'twoPage', 'pageSound', 'generationFollow', 'immersiveAutoHide', 'readingProgress']) if (typeof input[key] === 'boolean') value[key] = input[key];
+  for (const key of ['enableBookshelf', 'enableLorePopover', 'enableTextReplacer', 'enableVolumeFrontispiece', 'hideNonGreetingSwipes', 'enableMoodRibbon', 'enableParaComments', 'dialogueTint', 'focusSpotlight', 'desktopShortcuts', 'enabled', 'nativeUI', 'remember', 'customColors', 'unified', 'selectionTools', 'globalFont', 'dialogueHighlight', 'dropCap', 'paperGrain', 'twoPage', 'pageSound', 'generationFollow', 'immersiveAutoHide', 'readingProgress']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['progressChapter', 'progressFloor', 'progressPercent', 'progressRemaining']) if (typeof input[key] === 'boolean') value[key] = input[key];
   for (const key of ['customImage', 'fusionCustomImage']) if (typeof input[key] === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(input[key])) value[key] = input[key];
   for (const key of ['commentApiModel', 'commentCustomPrompt']) if (typeof input[key] === 'string') value[key] = input[key].trim().slice(0, key === 'commentCustomPrompt' ? 1000 : 200);

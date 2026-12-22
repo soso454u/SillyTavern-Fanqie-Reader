@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { element, fitReaderOverlay, bindReaderModal } from './ui.js';
+import { element, fitReaderOverlay, bindReaderModal, dismissOverlay } from './ui.js';
 
 export const EDITORIAL_KEYS = { shelf: 'fq_v23_bookshelf_v1', shelfTags: 'fq_shelf_tags_v1', lore: 'fq_v23_custom_lore_v1', replacer: 'fq_v23_text_replacer_v1', epigraphs: 'fq_v23_volume_epigraphs_v1' };
 export function readEditorialStore(key, fallback) {
@@ -39,10 +39,10 @@ export function openEditorialDialog({ id, title, signal, page = false, onToast =
   const controller = new AbortController(), prior = document.activeElement;
   const overlay = element('div', { id, class: 'fq-ebook-overlay fq-editorial-overlay' });
   const card = element('section', { class: 'fq-ebook-card fq-editorial-card', ...(page ? { role: 'main' } : { role: 'dialog', 'aria-modal': 'true' }), 'aria-label': title });
-  const closeButton = element('button', { type: 'button', class: 'fq-button', text: '关闭' });
+  const closeButton = element('button', { type: 'button', class: 'fq-button fq-dialog-close', text: '关闭' });
   const body = element('div', { class: 'fq-editorial-body' });
   let restoreViewport = () => {}, releaseModal = () => {};
-  const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); controller.abort(); overlay.remove(); if (editorialDialogs.get(id) === close) editorialDialogs.delete(id); if (prior?.isConnected) prior.focus({ preventScroll: true }); };
+  const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); controller.abort(); if (page || id === 'fq-library-home') overlay.remove(); else dismissOverlay(overlay, signal); if (editorialDialogs.get(id) === close) editorialDialogs.delete(id); if (prior?.isConnected) prior.focus({ preventScroll: true }); };
   editorialDialogs.set(id, close);
   if (!page) closeButton.addEventListener('click', close);
   if (!page) overlay.addEventListener('click', e => { if (e.target === overlay) close(); });

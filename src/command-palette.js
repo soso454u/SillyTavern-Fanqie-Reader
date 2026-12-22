@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { element, bindReaderModal, fitReaderOverlay } from './ui.js';
+import { element, bindReaderModal, fitReaderOverlay, dismissOverlay } from './ui.js';
 
 // 快捷指令只列出已有操作；每条指令的 run 由调用方提供，面板本身不改配置。
 let closeCommandPalette = null;
@@ -34,7 +34,7 @@ export function openCommandPalette({ commands, signal, onError = () => {} }) {
   let visible = [], active = 0, release = () => {}, restoreViewport = () => {};
   const close = () => {
     if (closeCommandPalette !== close) return;
-    closeCommandPalette = null; release(); restoreViewport(); signal?.removeEventListener('abort', close); overlay.remove();
+    closeCommandPalette = null; release(); restoreViewport(); signal?.removeEventListener('abort', close); dismissOverlay(overlay, signal);
   };
   const run = command => {
     if (!command || command.disabled) return;

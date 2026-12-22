@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { fitReaderOverlay, bindReaderModal, confirmReader, element } from './ui.js';
+import { fitReaderOverlay, bindReaderModal, dismissOverlay, confirmReader, element } from './ui.js';
 
 /**
  * Fanqie Reader v2.2 补丁模块：跨角色「名场面手账本」
@@ -190,7 +190,7 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
     const close = () => {
         for (const [url, timer] of downloads) { clearTimeout(timer); URL.revokeObjectURL(url); }
         downloads.clear();
-        restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); backdrop.remove();
+        restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); dismissOverlay(backdrop, signal);
         if (closeNotebookDialog === close) closeNotebookDialog = null;
         if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
@@ -244,7 +244,7 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
-        closeBtn.className = 'fq-drawer-close';
+        closeBtn.className = 'fq-drawer-close fq-dialog-close';
         closeBtn.textContent = '关闭';
         closeBtn.addEventListener('click', close);
 
@@ -329,11 +329,11 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
 
                 const meta = document.createElement('div');
                 meta.className = 'fq-nb-meta';
-                const floorText = Number(item.mesId) >= 0 ? `#${Number(item.mesId)}` : '';
-                meta.textContent = chapter ? item.source : `${item.bookTitle} · ${item.character}${floorText ? ` · ${floorText}` : ''}`;
+                const floorText = Number(item.mesId) >= 0 ? `第 ${Number(item.mesId)} 章` : '';
+                meta.textContent = chapter ? item.source : [...new Set([item.character, item.bookTitle, floorText].filter(Boolean))].join(' · ');
 
                 const metaRow = document.createElement('div');
-                metaRow.className = 'fq-comment-head';
+                metaRow.className = 'fq-comment-head fq-nb-source';
                 metaRow.append(meta);
                 if (!chapter) {
                     const delBtn = element('button', { type: 'button', class: 'fq-comment-del', text: '移除' });
@@ -348,13 +348,14 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
                 quote.className = 'fq-nb-quote';
                 quote.textContent = item.text;
 
-                card.append(metaRow, quote);
+                card.append(quote);
                 if (item.note) {
                     const note = document.createElement('div');
                     note.className = 'fq-nb-note';
                     note.textContent = `批注：${item.note}`;
                     card.appendChild(note);
                 }
+                card.append(metaRow);
                 listBox.appendChild(card);
             }
         };

@@ -12,7 +12,7 @@ const schema = {
     ['readerStyle', '阅读风格', options('fanqie:番茄阅读|jjwxc:晋江文学城')],
     ['theme', '主题', [['auto', '跟随设备'], ...Object.entries(PALETTES).map(([k, v]) => [k, v[0]])]],
     ['nativeUI', '自动跟随页面顶部颜色（所有模式）', 'check'], ['customColors', '使用自己的配色', 'check'], ['unified', '面板与纸页同色', 'check'],
-    ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
+    ['paperGrain', '纸张颗粒', 'check'], ['paperOpacity', '纸页不透明度', [0, 1, .01]], ['panelOpacity', '面板不透明度', [0, 1, .01]],
     ['eyeCareWarmth', '暖色护眼', [0, 0.4, 0.02]], ['eyeCareDim', '柔光调暗', [0, 0.45, 0.02]],
     ['surfaces', '底色搭配', options('harmonious:自动柔和搭配|manual:分别设置颜色')],
     ...Object.entries({ paper: '阅读底色', ink: '正文文字', canvas: '全局底色', panel: '面板底色', accent: '界面强调', quote: '引用对话' }).map(([k, v]) => [`colors.${k}`, v, 'color']),
@@ -122,11 +122,23 @@ export function bindReaderModal(node, close, signal, { escape = true } = {}) {
   signal?.addEventListener('abort', release, { once: true });
   return release;
 }
+// 关闭时让自有弹窗淡出后移除。停用、减少动态效果或浏览器不支持时立即移除。
+export function dismissOverlay(overlay, signal) {
+  const card = overlay.firstElementChild;
+  if (signal?.aborted || !overlay.isConnected || typeof card?.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) { overlay.remove(); return; }
+  overlay.inert = true; overlay.style.pointerEvents = 'none';
+  const timing = { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' };
+  card.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], timing);
+  const fade = overlay.animate([{}, { backgroundColor: 'transparent' }], timing);
+  const remove = () => { signal?.removeEventListener('abort', remove); overlay.remove(); };
+  signal?.addEventListener('abort', remove, { once: true });
+  fade.finished.then(remove, remove);
+}
 // 分组只组织控件；配置键、事件委托和保存入口保持统一。高频设置在前，细节与兼容选项默认折叠。
 const groups = {
   basic: [['阅读风格', 'readerStyle'], ['纸页配色', 'theme'], ['文字与节奏', 'size leading paragraph font globalFont']],
   reading: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['阅读记忆', 'remember readingProgress progressChapter progressFloor progressPercent progressRemaining']],
-  personal: [['自定义字体', 'fontSource customFont fontURL fontAsset'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['氛围动效', 'ambientEffect'], ['更多颜色', 'unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
+  personal: [['自定义字体', 'fontSource customFont fontURL fontAsset'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim'], ['氛围动效', 'ambientEffect'], ['更多颜色', 'paperGrain unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   enhance: [['摘录与批注', 'selectionTools'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt'], ['专注与群像', 'dialogueTint focusSpotlight']],
   advanced: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts']],
 };
@@ -144,9 +156,15 @@ const searchAliases = {
   theme: '夜间 夜间模式 深色 暗色 配色', size: '字体大小 文字大小', leading: '行距 行高',
   generationFollow: '生成 跟随 最新正文 自动滚动', autoScrollSpeed: '自动阅读 滚动速度',
   immersiveAutoHide: '沉浸 自动隐藏 工具栏 专注', readingProgress: '进度 百分比 阅读条 章节名 楼层 剩余章节',
-  customColors: '自定义颜色 DIY', eyeCareWarmth: '护眼 暖色 夜间', eyeCareDim: '护眼 亮度 夜间',
+  customColors: '自定义颜色 DIY', paperGrain: '纸纹 纹理 质感 肌理 颗粒', eyeCareWarmth: '护眼 暖色 夜间', eyeCareDim: '护眼 亮度 夜间',
   commentApiMode: 'AI 接口 模型 段评', desktopShortcuts: '键盘 快捷键', remember: '进度 阅读位置',
 };
+// 主题以小书页呈现：纸色底、墨线与强调色圆点，仅作示意，不参与读屏。
+function themeSwatch(value) {
+  const palette = PALETTES[value];
+  return element('span', { class: `fq-swatch${palette ? '' : ' fq-swatch-auto'}`, 'aria-hidden': 'true', ...(palette ? { style: `--fq-swatch:${palette[1]};--fq-swatch-ink:${palette[4]};--fq-swatch-accent:${palette[7]}` } : {}) },
+    ['line', 'line', 'line', 'dot'].map(kind => element('i', { class: `fq-swatch-${kind}` })));
+}
 const interfaceChoices = ['avatar', 'name', 'time', 'tokens', 'timer', 'chapter', 'actions', 'modelIcon', 'prompt'];
 export function buildPanel(signal, onAction, onSetting) {
   const button = (action, text) => element('button', { type: 'button', 'data-action': action, text });
@@ -184,7 +202,7 @@ export function buildPanel(signal, onAction, onSetting) {
         const choice = element('button', { type: 'button', role: 'radio', 'aria-checked': 'false', tabindex: '-1', 'data-choice': key, 'data-value': value }, [element('span', { text: inlineChoice && value === 'auto' ? '自动' : text })]);
         if (key === 'mode') choice.append(element('small', { text: modeNotes[value] }));
         if (key === 'readerStyle') choice.append(element('small', { text: readerStyleNotes[value] }));
-        if (key === 'theme') choice.prepend(element('span', { class: `fq-swatch${value === 'auto' ? ' fq-swatch-auto' : ''}`, ...(PALETTES[value] ? { style: `--fq-swatch:${PALETTES[value][1]};--fq-swatch-ink:${PALETTES[value][4]}` } : {}), 'aria-hidden': 'true', text: '文' }));
+        if (key === 'theme') choice.prepend(themeSwatch(value));
         return choice;
       }));
     } else if (Array.isArray(kind) && typeof kind[0] === 'number') {
@@ -232,7 +250,8 @@ export function buildPanel(signal, onAction, onSetting) {
     element('div', { class: 'fq-book-preset-text' }, [element('strong', { text: '本书阅读方案' }), element('small', { text: '当前跟随全局设置。' })]),
     element('div', { class: 'fq-actions' }, [button('book-preset-toggle', '使用本书独立方案')]),
   ]);
-  panes.basic.prepend(note('书籍配色独立于酒馆主题；保留酒馆外观时，只用于本插件面板。'), preview, bookPreset, presets);
+  panes.basic.prepend(note('书籍配色独立于酒馆主题；保留酒馆外观时，只用于本插件面板。'), bookPreset, presets);
+  searchEmpty.after(preview);
   panes.basic.querySelector('[data-group="纸页配色"]').append(goto('personal', '自己的配色', '自定义配色与护眼 ›'));
   panes.basic.querySelector('[data-group="文字与节奏"]').append(goto('personal', '自定义字体', '设置自定义字体 ›'), goto('personal', '更多排版', '更多排版 ›'));
   panes.personal.querySelector('[data-group="自己的配色"]').append(note('开启后可调整纸页与文字颜色。点基础页的预设可一键切回。'));
@@ -284,15 +303,20 @@ export function buildPanel(signal, onAction, onSetting) {
   panes.advanced.append(group('管理', [element('div', { class: 'fq-actions' }, [button('data-manager', '数据管理'), button('export-all-data', '备份全部数据'), button('import-all-data', '恢复全部数据'), button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import-all', hidden: '' }), note('备份包含主题、阅读方案、配色、排版、所有聊天的阅读进度、收藏、自定义章节名及划线批注；「数据管理」可查看占用并分类备份。恢复前会先预览内容。恢复默认保留图库、主题库、阅读方案、收藏与阅读位置。')]));
   panel.append(element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' }));
   drawer.append(toggle, panel);
+  // 折叠内容收进单一容器，展开动画只作用于容器高度。
+  for (const box of panel.querySelectorAll('details.fq-disclosure')) box.append(element('div', { class: 'fq-disclosure-body' }, [...box.children].slice(1)));
   // 常用视图只筛选原控件，保留当前分类、方案预览和各项的条件显隐。
   for (const key of ['mode', 'theme', 'size', 'leading', 'font', 'method', 'remember']) {
     fields[key].classList.add('fq-common');
     fields[key].closest('.fq-group').classList.add('fq-common');
   }
   gallery.closest('.fq-group').classList.add('fq-common');
+  // 样张只在能改变纸色或排版的页面常驻。
+  let currentTab = 'basic';
+  const syncPreviewScope = () => { preview.hidden = !!search.value.trim() || !(panel.hasAttribute('data-fq-common') || ['basic', 'personal'].includes(currentTab)); };
   const setScope = value => {
     const common = value === 'common';
-    panel.toggleAttribute('data-fq-common', common);
+    panel.toggleAttribute('data-fq-common', common); syncPreviewScope();
     for (const item of scope.children) {
       const selected = item.dataset.scope === value;
       item.setAttribute('aria-checked', selected); item.tabIndex = selected ? 0 : -1;
@@ -302,6 +326,7 @@ export function buildPanel(signal, onAction, onSetting) {
   };
   const selectTab = key => {
     if (search.value) { search.value = ''; runSearch(); }
+    currentTab = key; syncPreviewScope();
     for (const tab of tabs.children) { const selected = tab.dataset.tab === key; tab.setAttribute('aria-selected', selected); tab.tabIndex = selected ? 0 : -1; panes[tab.dataset.tab].hidden = !selected; }
     if (key === 'reading' || key === 'personal') onAction('images');
   };
@@ -309,7 +334,7 @@ export function buildPanel(signal, onAction, onSetting) {
   const searchOpened = new Set();
   const runSearch = () => {
     const query = search.value.trim().toLowerCase();
-    panel.toggleAttribute('data-fq-searching', !!query);
+    panel.toggleAttribute('data-fq-searching', !!query); syncPreviewScope();
     if (!query) {
       for (const box of searchOpened) box.open = false;
       searchOpened.clear();
@@ -568,6 +593,8 @@ export function syncPreview(panel, state, colors = panel?.fqResolvedColors, fami
   };
   for (const [key, value] of Object.entries(vars)) if (node.style.getPropertyValue(key) !== value) node.style.setProperty(key, value);
   node.toggleAttribute('data-dialogue', !!state.dialogueHighlight);
+  node.toggleAttribute('data-drop-cap', !!state.dropCap);
+  node.toggleAttribute('data-grain', !!state.paperGrain);
   const meta = `${state.size}px · 行距 ${state.leading} · ${fontNames[state.font] ?? '系统字体'}${state.indent === 'two' ? ' · 首行缩进' : ''}`;
   const label = node.querySelector('.fq-preview-meta'); if (label.textContent !== meta) label.textContent = meta;
 }
@@ -585,7 +612,7 @@ export function confirmReader({ title, message, confirmText = '确定', danger =
       element('div', { class: 'fq-ebook-foot' }, [cancel, ok]),
     ]));
     let release = () => {}, restoreViewport = () => {};
-    const finish = value => { release(); restoreViewport(); signal?.removeEventListener('abort', onAbort); overlay.remove(); resolve(value); };
+    const finish = value => { release(); restoreViewport(); signal?.removeEventListener('abort', onAbort); dismissOverlay(overlay, signal); resolve(value); };
     const onAbort = () => finish(false);
     cancel.addEventListener('click', () => finish(false)); ok.addEventListener('click', () => finish(true));
     overlay.addEventListener('click', event => { if (event.target === overlay) finish(false); });

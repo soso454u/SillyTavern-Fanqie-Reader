@@ -3,7 +3,7 @@
  * 二改分享需注明原作者，禁止商用
  */
 
-import { bindReaderModal, fitReaderOverlay } from './ui.js';
+import { bindReaderModal, fitReaderOverlay, dismissOverlay } from './ui.js';
 import { sharePeople, privateTokens } from './share-privacy.js';
 import { generateEpubCoverBytes, injectEpubCover } from './epub-cover.js';
 
@@ -357,7 +357,7 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
   const dialog = el('div', { id: 'fq-ebook-dialog', className: 'fq-ebook-overlay', role: 'dialog', ariaModal: 'true', ariaLabel: '导出电子书' });
   const card = el('div', { className: 'fq-ebook-card' });
   let restoreViewport = () => {}, releaseModal = () => {};
-  const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); dialog.remove(); if (closeEbookDialog === close) closeEbookDialog = null; };
+  const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); dismissOverlay(dialog, signal); if (closeEbookDialog === close) closeEbookDialog = null; };
   closeEbookDialog = close;
 
   const titleInput = el('input', { className: 'fq-input', type: 'text', value: String(bookTitle || '未命名故事').slice(0, 60), maxLength: 60 });
@@ -428,7 +428,7 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
   card.append(
     el('div', { className: 'fq-ebook-head' },
       el('div', { className: 'fq-sheet-title', textContent: '导出整本电子书' }),
-      el('button', { className: 'fq-icon-button', type: 'button', textContent: '关闭', onclick: close }),
+      el('button', { className: 'fq-icon-button fq-dialog-close', type: 'button', textContent: '关闭', onclick: close }),
     ),
     el('div', { className: 'fq-ebook-body' },
       el('label', { className: 'fq-ebook-field' }, el('span', { textContent: '书名' }), titleInput),
