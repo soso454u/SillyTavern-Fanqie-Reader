@@ -457,7 +457,7 @@ export class Reader {
       if (action === 'more') { this.toggleReadingOptions(); return; }
       if (!action) return;
       this.toggleReadingOptions(false);
-      if (action === 'prev' || action === 'next') { this.pager.turn(action === 'next' ? 1 : -1); this.updateControls(); }
+      if (action === 'prev' || action === 'next') this.pager.turn(action === 'next' ? 1 : -1);
       else if (action === 'reveal') this.reveal(!document.body.hasAttribute('data-fq-revealed'));
       else if (action === 'exit') this.setting('mode', this.returnMode ?? 'standard');
       else if (action === 'library-character') this.enhancements.editorial.openCharacters('阅读', true).catch(error => this.notice(error.message));
@@ -1098,7 +1098,10 @@ export class Reader {
         background = { left: rect.left - parent.left, top: rect.top - parent.top, width: rect.width, height: rect.height };
       }
       const now = performance.now(), paged = this.pager.active();
-      if (paged) { if (scroll) this.pager.onScroll(); else if (layout) this.pager.layout(); }
+      if (paged) {
+        if (scroll) this.pager.onScroll(() => this.updateControls(undefined, true));
+        else if (layout) this.pager.layout();
+      }
       const needAnchor = scroll && this.anchorDue(now);
       const needControls = layout || scroll && (paged || this.controlsDue(now));
       const needProgress = needControls && this.state.readingProgress;
@@ -1393,13 +1396,13 @@ export class Reader {
         id: Number(topEntry.node.getAttribute('mesid')),
         ratio: Math.max(0, Math.min(1, (this.chat.scrollTop - topEntry.top) / Math.max(1, topEntry.bottom - topEntry.top))),
       } : null;
-      return { topEntry, midEntry: topEntry, anchor };
+      return { anchor };
     }
     const rect = this.chat.getBoundingClientRect();
     const midAnchor = needMiddle && this.state.mode === 'immersive' ? this.anchor(.5, rect) : null;
     // 中线所在楼层已越过视口顶部时，两处读到的是同一楼层。
     const anchor = !needTop && midAnchor ? null : midAnchor?.ratio > 0 ? midAnchor : this.anchor(0, rect);
-    return { topEntry: null, midEntry: null, anchor, midAnchor };
+    return { anchor, midAnchor };
   }
   chapterExcerpt(chat, id) {
     return this.searchIndex.derive(chat, id, 'tocExcerpt', mes => {
@@ -1462,21 +1465,21 @@ export class Reader {
     const resolved = shared ?? (this.isGenerating || this.pager.editing ? null : this.resolveReadingPosition(turning));
     // 上下滑动只更新进度，不重复读取角色、重算整套按钮。
     const progressOnly = scrolling && !pages && !this.isGenerating && !this.pager.editing;
-    if (progressOnly && (resolved?.midAnchor ?? resolved?.anchor)?.id === this.visibleChapterId) return;
+    const posId = (resolved?.midAnchor ?? resolved?.anchor)?.id;
+    if (progressOnly && posId === this.visibleChapterId) return;
     let label;
     if (this.isGenerating) label = '生成中';
     else if (this.pager.editing) label = '编辑中';
     else if (turning) label = this.pager.label();
     else {
       const nodes = this.getMessages(), total = Math.max(1, nodes.length);
-      const posId = (resolved?.midAnchor ?? resolved?.anchor)?.id;
       const node = posId != null ? this.messageIndex?.get(posId) : null;
       const idx = node ? nodes.indexOf(node) : -1;
       label = `${idx >= 0 ? idx + 1 : 1} / ${total}`;
     }
     const current = this.isGenerating || this.pager.editing
       ? (shared?.anchor ?? shared?.midAnchor ?? this.anchor(.5))?.id
-      : turning ? resolved?.topEntry?.node.getAttribute('mesid') : (resolved?.midAnchor ?? resolved?.anchor)?.id;
+      : posId;
     const jjwxc = this.state.readerStyle === 'jjwxc';
     if (!progressOnly) {
       const prevDisabled = !turning || this.chat.scrollTop <= 2, nextDisabled = !turning || this.pager.end >= (this.pager.contentEnd ?? this.chat.scrollHeight) - 2;

@@ -304,15 +304,23 @@ export class ViewportPager {
     const page = this.end >= this.contentEnd - 2 ? total : Math.min(total, Math.round(this.chat.scrollTop / height) + 1);
     return `${page} / ${total}`;
   }
-  onScroll() {
+  onScroll(onSettled) {
     const top = this.chat.scrollTop;
     if (!this.scrollSettleTimer && Math.abs(top - (this.expectedTop ?? top)) <= 2) { this.layout(); return; }
     // 手动纵向滑动期间先解除裁切，不逐帧调用 elementFromPoint / caretPositionFromPoint；停滑后再探测一次边界。
     this.starts = [top]; this.index = 0; this.expectedTop = top;
+    // 松开裁切后即使滑回原位也要重新裁切，不能继续沿用上一页的末页状态。
+    this.boundaryCache = null; this.end = 0;
     if (this.chat.style.getPropertyValue('--fq-page-clip') !== '0px') this.chat.style.setProperty('--fq-page-clip', '0px');
     clearTimeout(this.scrollSettleTimer);
     const scrollToken = this.scrollGuard.token?.();
-    this.scrollSettleTimer = setTimeout(() => { this.scrollSettleTimer = 0; if (this.active() && this.scrollGuard.canRestore?.(scrollToken) !== false) this.layout(); }, 130);
+    this.scrollSettleTimer = setTimeout(() => {
+      this.scrollSettleTimer = 0;
+      // 页边界可先测量。是否允许回写滚动位置仍由 metrics 中的 canRestore 判断。
+      if (this.signal.aborted || !this.active() || this.scrollGuard.token?.() !== scrollToken) return;
+      this.layout();
+      onSettled?.();
+    }, 130);
   }
   destroy() { clearTimeout(this.scrollSettleTimer); this.scrollSettleTimer = 0; this.gestureController?.abort(); this.gestureController = null; this.messages = this.topEntry = this.geometry = this.boundaryCache = null; this.clearTurnAnimation(); this.tail.remove(); this.chat.removeAttribute('data-fq-page-fallback'); for (const key of ['--fq-page-clip', '--fq-page-height']) this.chat.style.removeProperty(key); }
 }
