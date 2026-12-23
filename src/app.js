@@ -7,6 +7,8 @@ import { DEFAULTS, MARK_STYLES, READING_FONTS, TOOLBAR_ITEMS, BUILTIN_PRESETS, n
 import { assetURL, imageStore, fontStore, prepareImage, chatDataStore, closeAssetDatabase } from './assets.js';
 import { buildPanel, syncPanel, syncTypographySlider, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal, dismissOverlay } from './ui.js';
 import { openCommandPalette } from './command-palette.js';
+import { readBackupState, saveBackupState, personalData, backupDue, backupNotice, requestStoragePersistence } from './backup-reminder.js';
+import { ScreenAwake } from './screen-awake.js';
 import { openDataManager, readBackupFile, formatBytes, BACKUP_PARTS } from './data-manager.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
@@ -343,6 +345,7 @@ export class Reader {
     this.paperTexture = element('div', { class: 'fq-paper-texture', 'aria-hidden': 'true' });
     this.eyeCareOverlay = element('div', { id: 'fq-eyecare-overlay', hidden: '', 'aria-hidden': 'true' });
     this.ambient = new AmbientEffects();
+    this.screenAwake = new ScreenAwake(signal);
     this.autoScrollPill = element('div', { id: 'fq-autoscroll-pill', hidden: '', role: 'status', 'aria-label': '自动滚屏控制' }, [
       element('span', { class: 'fq-autoscroll-label', text: '自动滚屏中' }),
       element('button', { type: 'button', 'data-autoscroll': 'pause', text: '暂停' }),
@@ -359,8 +362,8 @@ export class Reader {
     document.body.append(this.eyeCareOverlay, this.undoToast);
     this.undoToast.addEventListener('click', event => {
       const kind = event.target.closest('[data-undo]')?.dataset.undo; if (!kind) return;
-      const undo = this.undoAction; this.dismissUndo();
-      if (kind === 'run' && undo) Promise.resolve().then(undo).then(() => this.notice('已撤销。'), error => this.notice(error.message));
+      const { run, done } = this.undoAction ?? {}; this.dismissUndo();
+      if (kind === 'run' && run) Promise.resolve().then(run).then(() => { if (done) this.notice(done); }, error => this.notice(error.message));
     }, { signal });
     this.autoScrollPill.addEventListener('click', e => {
       const act = e.target.closest('[data-autoscroll]')?.dataset.autoscroll;
@@ -661,7 +664,7 @@ export class Reader {
     this.onNative('GENERATION_ENDED', () => this.generating(false));
     this.onNative('GENERATION_STOPPED', () => this.generating(false));
     window.addEventListener('pagehide', () => { this.capturePosition(); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); }, { signal });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.capturePosition(); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); } }, { signal });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.capturePosition(); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); } else this.scheduleBackupCheck(); }, { signal });
     this.attribute(document.documentElement, 'data-fq-active', ''); this.attribute(document.body, 'data-fq-active', '');
     await this.migrateLegacyChatData().catch(() => {});
     this.activateBookPreset(false);
@@ -669,6 +672,8 @@ export class Reader {
     const nativeStop = document.getElementById('mes_stop');
     if (nativeStop && !nativeStop.hidden && getComputedStyle(nativeStop).display !== 'none') this.generating(true);
     document.fonts.addEventListener('loadingdone', () => this.queueLayout(true), { signal });
+    requestStoragePersistence().catch(() => {});
+    this.scheduleBackupCheck();
   }
   captureSwipeRestore(button) {
     if (!button || this.pager.active()) { this.swipeRestore = null; return; }
@@ -1663,13 +1668,17 @@ export class Reader {
     if (theme === 'night') this.dayTheme = this.state.theme;
     this.setting('customColors', false); this.setting('theme', theme);
   }
-  offerUndo(text, undo) {
+  offerUndo(text, undo) { this.offerAction(text, undo, { label: '撤销', done: '已撤销。' }); }
+  // 底部提示条：撤销、备份提醒等共用，后来的提示会替换前一条。
+  offerAction(text, run, { label = '', done = '', duration = 8000 } = {}) {
     if (!this.undoToast) return;
     clearTimeout(this.undoTimer);
-    this.undoAction = undo;
+    this.undoAction = { run, done };
     this.undoToast.querySelector('.fq-undo-text').textContent = text;
+    const button = this.undoToast.querySelector('[data-undo="run"]');
+    button.textContent = label; button.hidden = !label;
     this.undoToast.hidden = false;
-    this.undoTimer = setTimeout(() => this.dismissUndo(), 8000);
+    this.undoTimer = setTimeout(() => this.dismissUndo(), duration);
     this.notice(text);
   }
   dismissUndo() { clearTimeout(this.undoTimer); this.undoAction = null; if (this.undoToast) this.undoToast.hidden = true; }
@@ -1927,6 +1936,7 @@ export class Reader {
     this.updateAutoScrollUI();
   }
   updateAutoScrollUI() {
+    this.screenAwake?.set(this.autoScroll.active && !this.autoScroll.paused);
     if (this.autoScrollPill) {
       this.autoScrollPill.hidden = !this.autoScroll.active;
       const label = this.autoScrollPill.querySelector('.fq-autoscroll-label');
@@ -1937,6 +1947,35 @@ export class Reader {
     const panelBtn = this.panel?.querySelector('[data-action="toggle-autoscroll"]');
     if (panelBtn) panelBtn.textContent = this.autoScroll.active ? '停止自动滚屏' : '开启自动滚屏';
   }
+  // 本机数据库与尚未写入的内存数据合并，供备份、备份提醒和摘录回顾使用。
+  async collectChats() {
+    await this.flushPendingChatData();
+    const chats = {};
+    for (const item of await chatDataStore('list')) if (item?.key) chats[item.key] = { record: normalizeRecord({ ...(item.record ?? {}), updatedAt: item.record?.updatedAt ?? item.updatedAt }), annotations: normalizeMarks(item.annotations ?? []) };
+    for (const [key, rec] of Object.entries(this.state.records ?? {})) {
+      chats[key] = { ...(chats[key] ?? {}), record: mergeRecords(chats[key]?.record, rec) };
+    }
+    for (const [key, ann] of Object.entries(this.state.annotations ?? {})) {
+      chats[key] = { ...(chats[key] ?? {}), annotations: mergeMarks(chats[key]?.annotations, ann) };
+    }
+    return chats;
+  }
+  async readPersonalData(chats) {
+    return personalData({ chats: chats ?? await this.collectChats(), notebook: exportNotebookData(), comments: exportCommentData(), editorial: exportEditorialData() });
+  }
+  scheduleBackupCheck(delay = 8000) {
+    clearTimeout(this.backupTimer);
+    if (this.active) this.backupTimer = setTimeout(() => this.checkBackup().catch(() => { /* 本机存储不可用时不提醒。 */ }), delay);
+  }
+  async checkBackup() {
+    if (!this.active || document.visibilityState !== 'visible' || !backupDue(readBackupState(), this.state.backupReminder)) return;
+    // 生成、编辑、自动滚屏或分享时不打断，稍后再看。
+    if (this.isGenerating || this.editingMessage || this.autoScroll.active || !this.undoToast.hidden || document.querySelector('dialog[open]')) { this.scheduleBackupCheck(60000); return; }
+    const text = backupNotice(readBackupState(), await this.readPersonalData());
+    if (!text || !this.active) return;
+    saveBackupState({ remindedAt: Date.now() });
+    this.offerAction(text, () => this.exportAllData(), { label: '立即备份', duration: 20000 });
+  }
   async exportAllData(parts = BACKUP_PARTS.map(([id]) => id)) {
     const include = new Set(parts), full = BACKUP_PARTS.every(([id]) => include.has(id));
     this.flush();
@@ -1945,20 +1984,11 @@ export class Reader {
     if (include.has('settings')) Object.assign(payload, { settings: themeSnapshot(saved), themes: saved.themes ?? [], presets: saved.presets ?? [], toolbar: saved.toolbar });
     let chatCount = 0;
     if (include.has('chats')) {
-      let stored;
+      let chats;
       try {
-        await this.flushPendingChatData();
-        stored = await chatDataStore('list');
+        chats = await this.collectChats();
       } catch (cause) {
         throw new Error('无法完整备份阅读进度与摘录，请检查浏览器本机存储后重试。', { cause });
-      }
-      const chats = {};
-      for (const item of stored) if (item?.key) chats[item.key] = { record: normalizeRecord({ ...(item.record ?? {}), updatedAt: item.record?.updatedAt ?? item.updatedAt }), annotations: normalizeMarks(item.annotations ?? []) };
-      for (const [key, rec] of Object.entries(this.state.records ?? {})) {
-        chats[key] = { ...(chats[key] ?? {}), record: mergeRecords(chats[key]?.record, rec) };
-      }
-      for (const [key, ann] of Object.entries(this.state.annotations ?? {})) {
-        chats[key] = { ...(chats[key] ?? {}), annotations: mergeMarks(chats[key]?.annotations, ann) };
       }
       payload.chats = chats; chatCount = Object.keys(chats).length;
     }
@@ -1968,6 +1998,7 @@ export class Reader {
     const url = URL.createObjectURL(blob), link = element('a', { href: url, download: `${name}-${new Date().toISOString().slice(0, 10)}.json` });
     link.click(); this.downloads ??= new Map();
     this.downloads.set(url, setTimeout(() => { URL.revokeObjectURL(url); this.downloads.delete(url); }, 1500));
+    if (payload.chats && payload.readerExtras) saveBackupState({ at: Date.now(), sign: (await this.readPersonalData(payload.chats)).sign });
     const message = full ? `已导出全部阅读数据（含 ${chatCount} 个聊天的进度与摘录）。` : `已导出所选数据${include.has('chats') ? `（含 ${chatCount} 个聊天的进度与摘录）` : ''}。`;
     this.notice(message);
     return message;
@@ -1982,6 +2013,8 @@ export class Reader {
   async applyBackup(data, parts, backupFirst = false) {
     if (backupFirst) await this.exportAllData();
     if (!this.active) return '';
+    // 恢复前本机没有内容，或已先备份，恢复后的数据就都在备份文件里。
+    const covered = parts.has('chats') && parts.has('extras') && data.chats && data.readerExtras && (backupFirst || !(await this.readPersonalData().catch(() => null))?.count);
     const define = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
     const chats = parts.has('chats') && data.chats && typeof data.chats === 'object' && !Array.isArray(data.chats) ? data.chats : {};
     const bulk = [];
@@ -2015,6 +2048,7 @@ export class Reader {
     } else { this.state.records = nextRecords; this.state.annotations = nextAnnotations; }
     this.activateBookPreset(false);
     this.apply(); this.annotations.render(); this.persist(); this.queueToc();
+    if (covered) await this.readPersonalData().then(({ sign }) => saveBackupState({ at: Date.now(), sign }), () => {});
     const labels = BACKUP_PARTS.filter(([id]) => (id === 'settings' && settings) || (id === 'chats' && parts.has('chats') && data.chats) || (id === 'extras' && extras)).map(([, label]) => label);
     const message = `已恢复${labels.join('；') || '备份'}${bulk.length ? `（含 ${bulk.length} 个聊天的进度与摘录）` : ''}。`;
     this.notice(message);
@@ -2163,6 +2197,26 @@ export class Reader {
     this.notice(`已跳转到第${id}章。`);
     this.closeDirectory();
     if (this.panel.classList.contains('openDrawer')) await this.host.toggleDrawer(this.toggle);
+  }
+  // 摘录可能在尚未加载的历史楼层，按批加载到目标楼层为止。
+  async jumpToExcerpt(id, text) {
+    const chatKey = this.chatKey, first = () => Number(this.chat.querySelector(':scope > .mes[mesid]')?.getAttribute('mesid'));
+    if (id >= (this.host.context().chat?.length ?? 0)) { this.offerAction(`原文所在的第 ${id} 章已不存在`); return; }
+    for (let batch = 0; batch < 10; batch++) {
+      const before = first();
+      await this.jump(id);
+      if (!this.active || this.chatKey !== chatKey) return;
+      if (id >= first() || first() === before) break;
+    }
+    if (id < first()) { this.offerAction(`第 ${id} 章还没加载到`, () => this.jumpToExcerpt(id, text), { label: '继续加载' }); return; }
+    this.radarCleanup?.();
+    const line = text.split('\n').find(part => part.trim()) ?? '';
+    // 对白会被酒馆拆成单独的节点，整句找不到时改用其中最长的一段。
+    const longest = line.split(/[“”"「」『』]/).reduce((best, part) => part.trim().length > best.trim().length ? part : best, '');
+    for (const part of [line, longest, longest.trim().slice(0, 20)]) {
+      this.radarCleanup = highlightTempKeyword(this.chat, id, part.trim());
+      if (this.chat.querySelector('mark[data-fq-search-hit]')) break;
+    }
   }
   async showCustomThumbnail() {
     const signature = `${effectiveImage(this.state)}:${this.imageRevision ?? 0}`;
@@ -2394,7 +2448,7 @@ export class Reader {
     this.stopAutoScroll(); this.followGeneration = this.pageGenerationRestore = false; this.syncScrollOwner(false); this.capturePosition(); this.flush(); this.flushPendingChatData().catch(() => {}); this.active = false; this.bgToken++; this.thumbnailToken = (this.thumbnailToken ?? 0) + 1; this.thumbnailSignature = null;
     this.abort.abort(); this.drawerObserver?.disconnect(); this.resizeObserver?.disconnect(); this.messageResizeObserver?.disconnect();
     for (const unsubscribe of this.eventCleanup ?? []) unsubscribe();
-    for (const timer of [this.saveTimer, this.searchTimer, this.positionTimer, this.viewportSettleTimer, this.userScrollSettleTimer]) clearTimeout(timer);
+    for (const timer of [this.backupTimer, this.saveTimer, this.searchTimer, this.positionTimer, this.viewportSettleTimer, this.userScrollSettleTimer]) clearTimeout(timer);
     this.positionTimer = 0;
     for (const entry of this.chatDataTimers?.values() ?? []) clearTimeout(entry.timer);
     this.chatDataTimers?.clear();

@@ -12,12 +12,15 @@ import { loadFontResource } from './fonts.js';
 import { getTopCommentsForShare } from './para-comments.js';
 import { SHARE_FONTS, prepareShare, renderShareImage, safeShareScale, shareDecorationAnchor } from './share.js';
 
-export function openShareEditor(annotations, useSelection = false, { selection = annotations.selectionRange() } = {}) {
+// excerpt 为书架摘录：来自任意一本书，不依赖当前打开的聊天。
+export function openShareEditor(annotations, useSelection = false, { selection = annotations.selectionRange(), excerpt = null } = {}) {
   const reader = annotations.reader, selected = selection ? { ...selection } : null;
-  const messages = [...reader.chat.querySelectorAll(':scope > .mes[mesid]')];
-  if (!messages.length) { reader.notice('当前没有可以分享的章节。'); return; }
+  const messages = excerpt ? [] : [...reader.chat.querySelectorAll(':scope > .mes[mesid]')];
+  if (!messages.length && !excerpt) { reader.notice('当前没有可以分享的章节。'); return; }
   annotations.closeShare?.(); annotations.clearSelection({ native: true });
-  const controller = new AbortController(), signal = controller.signal, context = reader.host.context();
+  const controller = new AbortController(), signal = controller.signal, hostContext = reader.host.context();
+  const context = excerpt ? { ...hostContext, chat: [], groups: [], groupId: null, characterId: 0, characters: [{ name: excerpt.name, avatar: excerpt.avatar || 'excerpt' }] } : hostContext;
+  const bookKey = excerpt ? excerpt.bookKey : reader.chatKey;
   const library = readShareLibrary(); let settings = library.last, templates = library.templates;
   const backgroundByLayout = library.backgroundByLayout;
   const recentLayouts = library.recentLayouts.length ? [...library.recentLayouts] : [library.last.layout];
@@ -38,7 +41,7 @@ export function openShareEditor(annotations, useSelection = false, { selection =
   let people = sharePeople(context, messages), page = 0, model, timer, job = 0, closed = false, busy = false, outputURL, draggingCanvasItem = null;
   let restoreViewport = () => {}, releaseModal = () => {};
   let canvasFrame = 0, pendingDragPoint = null, stickerPreviewDirty = false, stickerBarSignature = '';
-  const privateKey = reader.chatKey ? `${shareStorageKey}:people:${reader.chatKey}` : '';
+  const privateKey = bookKey ? `${shareStorageKey}:people:${bookKey}` : '';
   let keepPeople = false, suppressed = [];
   const cleanPerson = p => ({ anonIndex: Number.isSafeInteger(p.anonIndex)&&p.anonIndex>=0 ? p.anonIndex : Math.max(-1,...people.map((person,i)=>person.anonIndex??i))+1, id: String(p.id || crypto.randomUUID()).slice(0,160), original: String(p.original || '').slice(0,100), aliases: String(p.aliases || '').slice(0,1500), custom: String(p.custom || '').slice(0,100), hiddenWord: String(p.hiddenWord || '某位人物').slice(0,100), ...safeSharePolicies([p])[0] });
   try {
@@ -77,17 +80,18 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     if(model)syncCanvasGestures();
   }
   const previous = btn('‹', () => changePage(-1), { 'aria-label': '上一张' }), next = btn('›', () => changePage(1), { 'aria-label': '下一张' });
-  const sources = [['chapter', '整章'], ['dialogue', '双人对话（多楼）']];
-  if (selected) sources.push(['selection', '选中文字']);
+  const sources = excerpt ? [] : [['chapter', '整章'], ['dialogue', '双人对话（多楼）']];
+  if (selected) sources.push(['selection', excerpt ? '今日摘录' : '选中文字']);
   sources.push(['paste', '粘贴摘录']);
   const source = make('select', { 'aria-label': '分享范围' }, sources.map(([value,text]) => make('option',{value,text})));
   source.value = useSelection && selected ? 'selection' : 'chapter';
-  const customTitles = reader.state.records?.[reader.chatKey]?.titles ?? {};
+  const customTitles = reader.state.records?.[bookKey]?.titles ?? {};
   const chapter = make('select', { 'aria-label': '分享章节' }, messages.map(m => {
     const id = m.getAttribute('mesid');
     const custom = customTitles[id]?.title;
     return make('option', { value: id, text: custom ? `第 ${id} 章 · ${custom}` : `第 ${id} 章 · ${m.getAttribute('is_user') === 'true' ? 'User' : '角色'}` });
   }));
+  if (excerpt) chapter.append(make('option', { value: String(excerpt.mesId), text: `第 ${excerpt.mesId} 章` }));
   chapter.value = String(selected?.id ?? (reader.pager.active() ? reader.pager.current()?.node.getAttribute('mesid') : reader.anchor(.5)?.id) ?? messages.at(-1).getAttribute('mesid'));
   const dialogueSpan = make('select', { 'aria-label': '连选楼层数', hidden: '' }, [2, 3, 4, 5, 6].map(n => make('option', { value: String(n), text: `连选 ${n} 层` })));
   dialogueSpan.value = '4';
@@ -679,6 +683,11 @@ export function openShareEditor(annotations, useSelection = false, { selection =
     return JSON.stringify(resource.family);
   }
   function content(){
+    if(excerpt){
+      lastBaseText=source.value==='paste'?'':excerpt.text;
+      if(!draftDirty&&document.activeElement!==draftBody&&draftBody.value!==lastBaseText)draftBody.value=lastBaseText;
+      return {text:draftDirty?draftBody.value:lastBaseText,marks:[],paragraphComments:'',title:customTitles[excerpt.mesId]?.title||excerpt.name,chapter:String(excerpt.mesId),role:'char',name:excerpt.name,time:'',avatar:excerpt.avatar?`/thumbnail?type=avatar&file=${encodeURIComponent(excerpt.avatar)}`:''};
+    }
     const message=messages.find(m=>m.getAttribute('mesid')===chapter.value)||messages.at(-1),root=message.querySelector('.mes_text'), role=message.getAttribute('is_user')==='true'?'user':'char';
     let baseText='';
     if(source.value==='paste') baseText='';

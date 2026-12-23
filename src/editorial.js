@@ -7,7 +7,9 @@ import { collectLoreEntries, annotateLoreTerms, clearLoreAnnotations, openLoreEd
 import { getReplacementRules, applyTextReplacements, restoreReplacedText, restoreReplacementSelection, openReplacerDialog } from './text-replacer.js';
 import { mountVolumeFrontispieces, clearVolumeFrontispieces } from './volume-frontispiece.js';
 import { perfStart, perfEnd } from './perf.js';
-import { renderLibraryShortcuts, upsertShelfBook, openBookshelfDialog, openLibraryHome, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
+import { exportNotebookData } from './notebook.js';
+import { collectExcerpts } from './daily-excerpt.js';
+import { renderLibraryShortcuts, upsertShelfBook, listShelfBooks, openBookshelfDialog, openLibraryHome, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
 import { element } from './ui.js';
 import { chatDataStore } from './assets.js';
 
@@ -438,6 +440,25 @@ export class ReaderEditorial {
       if (this.library && !r.getChatKey() && !this.home) this.syncLibraryPage();
     }
   }
+  async loadExcerpts() {
+    const r = this.reader;
+    if (!r.state.dailyExcerpt) return [];
+    const { characters, groups } = r.host.context();
+    // 数据库读取失败时仍可展示手账中的摘录。
+    return collectExcerpts({ chats: await r.collectChats().catch(() => ({})), notebook: exportNotebookData(), books: listShelfBooks(), characters: characters ?? [], groups: groups ?? [] });
+  }
+  shareExcerpt(item) {
+    return this.reader.annotations.openShare(true, { selection: { id: item.mesId, quote: item.text }, excerpt: item });
+  }
+  async openExcerpt(item, dialog) {
+    const r = this.reader;
+    await this.openBook(item.book, dialog);
+    if (this.signal.aborted || r.chatKey !== item.bookKey || r.getChatKey() !== item.bookKey) return;
+    await r.chatDataLoading;
+    if (this.signal.aborted || r.chatKey !== item.bookKey) return;
+    cancelAnimationFrame(r.restoreFrame);
+    await r.jumpToExcerpt(item.mesId, item.text);
+  }
   openShelf(tab = '书架') {
     if (this.home) { this.home.navigate?.(tab); return this.home; }
     // 用户可能在滚动停稳前就返回书架。读取一次当前位置，不触发任何滚动。
@@ -471,7 +492,8 @@ export class ReaderEditorial {
       if (r.chatKey && keys.includes(r.chatKey)) map.set(r.chatKey, { bookmarks: r.record().bookmarks?.length ?? 0, marks: r.annotations?.marks().length ?? 0 });
       return map;
     };
-    return openBookshelfDialog({ signal: this.session.signal, loadStats, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length, this.reader.record().endAt]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
+    const excerpts = { load: () => this.loadExcerpts(), share: item => this.shareExcerpt(item), open: (item, dialog) => this.openExcerpt(item, dialog) };
+    return openBookshelfDialog({ signal: this.session.signal, loadStats, excerpts, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length, this.reader.record().endAt]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
   }
   async openLore() {
     if (!this.reader.chatKey) return this.reader.notice('请先打开聊天。');

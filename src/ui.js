@@ -5,6 +5,7 @@
 
 import { DEFAULTS, COMMENT_VIBES, PALETTES, BACKGROUNDS, READING_FONTS, TOOLBAR_ITEMS, BUILTIN_PRESETS, effectiveBackground, effectiveImage } from './config.js';
 import { assetURL } from './assets.js';
+import { canKeepScreenAwake } from './screen-awake.js';
 
 const options = text => text.split('|').map(s => s.split(':'));
 const schema = {
@@ -65,7 +66,8 @@ const schema = {
   interface: [
     ...Object.entries({ avatar: '头像', name: '角色名称', time: '时间', tokens: 'Token', timer: '生成耗时', chapter: '章节编号', actions: '消息操作', modelIcon: '模型图标（问号）', prompt: '提示词查看按钮' }).map(([k, v]) => [k, v, options('auto:随模式及原生设置|show:显示|hide:隐藏')]),
     ['hideNonGreetingSwipes', '隐藏非开场白切换箭头', 'check'],
-    ['textEdit', '单击正文', options('off:不响应|menu:弹出楼层菜单（沉浸模式）|immersive:直接编辑（沉浸模式）|all:直接编辑（所有模式）')], ['immersiveInput', '沉浸模式输入框', options('toggle:点笔形按钮展开|pinned:一直显示')], ['selectionTools', '选字后显示划线与分享', 'check'],
+    ['textEdit', '单击正文', options('off:不响应|menu:弹出楼层菜单（沉浸模式）|immersive:直接编辑（沉浸模式）|all:直接编辑（所有模式）')], ['immersiveInput', '沉浸模式输入框', options('toggle:点笔形按钮展开|pinned:一直显示')], ['selectionTools', '选字后显示划线与分享', 'check'], ['dailyExcerpt', '在书架显示今日摘录', 'check'],
+    ['backupReminder', '多久没备份时提醒', options('off:不提醒|7:7 天|14:14 天|30:30 天')],
     ['userStyle', '用户消息样式', options('line:细竖线区分|unified:与正文统一')],
   ],
 };
@@ -141,8 +143,8 @@ const groups = {
   type: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   bg: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['氛围动效', 'ambientEffect']],
   read: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['阅读记忆', 'remember readingProgress progressChapter progressFloor progressPercent progressRemaining'], ['专注与群像', 'dialogueTint focusSpotlight']],
-  tools: [['摘录与批注', 'selectionTools'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt']],
-  more: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts']],
+  tools: [['摘录与批注', 'selectionTools dailyExcerpt'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt']],
+  more: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts'], ['备份提醒', 'backupReminder']],
 };
 // 「常用」不是独立分类，只从其他分类中挑出最常改的几项。
 const tabTitles = {
@@ -166,6 +168,7 @@ const searchAliases = {
   immersiveAutoHide: '沉浸 自动隐藏 工具栏 专注', readingProgress: '进度 百分比 阅读条 章节名 楼层 剩余章节',
   customColors: '自定义颜色 DIY', paperGrain: '纸纹 纹理 质感 肌理 颗粒', eyeCareWarmth: '护眼 暖色 夜间', eyeCareDim: '护眼 亮度 夜间',
   commentApiMode: 'AI 接口 模型 段评', desktopShortcuts: '键盘 快捷键', remember: '进度 阅读位置',
+  dailyExcerpt: '每日 随机 划线 手账 回顾', backupReminder: '备份 丢失 数据 导出',
 };
 // 主题以小书页呈现：纸色底、墨线与强调色圆点，仅作示意，不参与读屏。
 function themeSwatch(value) {
@@ -296,7 +299,7 @@ export function buildPanel(signal, onAction, onSetting) {
     element('div', { id: 'fq-toolbar-editor', class: 'fq-toolbar-editor', role: 'group', 'aria-label': '菜单项目与顺序' }),
     element('div', { class: 'fq-actions' }, [element('button', { type: 'button', class: 'fq-toolbar-reset', 'data-reset': 'toolbar', text: '恢复默认菜单' })]),
   ]));
-  section('自动滚屏').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note('上下滑动时生效；触摸、滚轮或生成回复时自动暂停。'));
+  section('自动滚屏').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note(`上下滑动时生效；触摸、滚轮或生成回复时自动暂停。${canKeepScreenAwake() ? '滚动时屏幕保持常亮，暂停后恢复。' : '当前浏览器或访问地址不支持屏幕常亮，通常需要 https 地址。'}`));
   section('摘录与批注').append(element('div', { class: 'fq-actions' }, [button('excerpts', '打开摘录本'), button('notebook', '名场面手账本'), button('export-notes', '导出摘录'), button('export-ebook', '导出电子书'), button('year-report', '年度阅读报告')]));
   section('段评与 AI 书友').append(
     element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),
@@ -307,6 +310,7 @@ export function buildPanel(signal, onAction, onSetting) {
   modelPicker.addEventListener('change', () => { if (modelPicker.value) onSetting('commentApiModel', modelPicker.value); }, { signal });
   section('剧情辅助').append(element('div', { class: 'fq-actions' }, [button('bookshelf', '我的书架'), button('lore-editor', '人物与词条'), button('text-replacer', '替换词典')]), note('默认关闭。词条读取已关联的角色 / 世界书，不发送 AI 请求；选字和划线时替换词恢复原文；卷首扉页显示在各卷标的首章。'));
   section('专注与群像').append(note('聚光灯仅在上下滑动时生效，点击普通段落聚焦，关闭后恢复原样。'));
+  section('备份提醒').append(note('有新的摘录、收藏、章节名、手账或段评，且超过所选天数没备份时提醒一次。备份时间按本浏览器记录。'));
   panes.more.append(group('管理', [element('div', { class: 'fq-actions' }, [button('data-manager', '数据管理'), button('export-all-data', '备份全部数据'), button('import-all-data', '恢复全部数据'), button('reset-all', '恢复全部默认'), button('disable', '停用书籍模式')]), element('input', { type: 'file', accept: '.json,application/json', id: 'fq-import-all', hidden: '' }), note('备份包含主题、阅读方案、配色、排版、所有聊天的阅读进度、收藏、自定义章节名及划线批注；「数据管理」可查看占用并分类备份。恢复前会先预览内容。恢复默认保留图库、主题库、阅读方案、收藏与阅读位置。')]));
   const status = element('p', { id: 'fq-status', class: 'fq-toast', role: 'status', 'aria-live': 'polite' });
   panel.append(status);

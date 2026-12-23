@@ -1,12 +1,12 @@
 {
   "name": "sillytavern-fanqie-reader",
-  "version": "2.10.2",
+  "version": "2.11.0",
   "author": "Selene海莉 | Discord: @beauty_co",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "python3 tools/build.py",
     "check": "node --check index.js",
-    "test": "node --test tests/config.test.mjs tests/cache.test.mjs tests/assets-db.test.mjs tests/perf.test.mjs tests/modal.test.mjs tests/stage5.test.mjs tests/year-report.test.mjs"
+    "test": "node --test tests/config.test.mjs tests/cache.test.mjs tests/assets-db.test.mjs tests/perf.test.mjs tests/modal.test.mjs tests/stage5.test.mjs tests/year-report.test.mjs tests/reminder.test.mjs"
   }
 }

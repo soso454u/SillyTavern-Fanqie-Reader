@@ -6,6 +6,7 @@
 import { perfStart, perfEnd } from './perf.js';
 import { topIconMap } from './top-icons.js';
 import { element } from './ui.js';
+import { mountDailyExcerpt } from './daily-excerpt.js';
 import { EDITORIAL_KEYS, readEditorialStore, saveEditorialStore, openEditorialDialog, editorialField, editorialButton } from './editorial-common.js';
 
 // 存档列表返回文件名，原生打开接口使用 file_id。只去掉文件本身的一层扩展名。
@@ -96,7 +97,7 @@ function shelfTime(at) {
   const clock = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return days <= 0 ? `今天 ${clock}` : days === 1 ? `昨天 ${clock}` : days < 7 ? `${days} 天前` : date.toLocaleDateString();
 }
-export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemoved, onToast, loadStats, onUndo }) {
+export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemoved, onToast, loadStats, onUndo, excerpts }) {
   const dialog = openEditorialDialog({ id: 'fq-bookshelf-dialog', title: '我的书架', signal, onToast });
   const search = element('input', { type: 'search', placeholder: '搜索书名或角色', 'aria-label': '搜索书架' });
   const list = element('div', { class: 'fq-shelf-grid' });
@@ -155,7 +156,8 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
   };
   search.addEventListener('input', () => render(false));
   filters.addEventListener('click', event => { const button = event.target.closest('[data-shelf-filter]'); if (button) { filter = button.dataset.shelfFilter; render(false); } });
-  dialog.body.append(resume, element('div', { class: 'fq-shelf-toolbar' }, [search, editorialButton('加入当前聊天', () => dialog.run(() => { onAddCurrent(); render(); }))]), filters, list); render(); return dialog;
+  const daily = mountDailyExcerpt({ load: excerpts.load, onShare: excerpts.share, onOpen: item => excerpts.open(item, dialog), run: dialog.run, signal: dialog.signal });
+  dialog.body.append(resume, daily.host, element('div', { class: 'fq-shelf-toolbar' }, [search, editorialButton('加入当前聊天', () => dialog.run(() => { onAddCurrent(); render(); }))]), filters, list); render(); daily.refresh(); return dialog;
 }
 
 // 角色列表只读宿主内存。进入角色后才请求该角色的存档元数据。
@@ -296,6 +298,10 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   });
   const search = element('input', { type: 'search', placeholder: '搜索角色', 'aria-label': '搜索角色或聊天', enterkeyhint: 'search' });
   const hero = element('div', { class: 'fq-lib-hero-slot' });
+  const daily = mountDailyExcerpt({
+    load: () => editorial.loadExcerpts(), onShare: item => editorial.shareExcerpt(item), onOpen: item => editorial.openExcerpt(item, dialog),
+    run: task => Promise.resolve().then(task).catch(error => dialog.report(error.message)), signal: dialog.signal,
+  });
   const views = element('div', { class: 'fq-lib-views', role: 'group', 'aria-label': '书架分类' });
   const favoriteFilter = element('button', { type: 'button', class: 'fq-lib-filter', 'aria-pressed': 'false', text: '只看收藏角色' });
   const crumb = element('div', { class: 'fq-lib-crumb', hidden: '' });
@@ -315,7 +321,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   const more = editorialButton('加载更多', () => appendBatch());
   more.classList.add('fq-library-more');
   more.hidden = true;
-  const shelfView = element('div', { class: 'fq-lib-shelf' }, [element('label', { class: 'fq-lib-search' }, [search]), hero, views, crumb, tagFilters, tagTools, grid, more]);
+  const shelfView = element('div', { class: 'fq-lib-shelf' }, [element('label', { class: 'fq-lib-search' }, [search]), hero, daily.host, views, crumb, tagFilters, tagTools, grid, more]);
   const mineStatus = element('div', { class: 'fq-library-status', role: 'status' });
   const mineView = element('div', { class: 'fq-lib-mine', hidden: '' });
   dialog.body.append(shelfView, mineView);
@@ -353,8 +359,8 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     finally { node.disabled = false; node.removeAttribute('aria-busy'); label.textContent = text; }
   };
   const renderHero = () => {
-    if (selected || view !== '角色' || search.value.trim()) { hero.hidden = true; return; }
-    hero.hidden = false;
+    hero.hidden = daily.host.hidden = !!selected || view !== '角色' || !!search.value.trim();
+    if (hero.hidden) return;
     if (hero.childElementCount) return;
     const latest = history()[0];
     if (!latest) return;
@@ -650,6 +656,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     heading.textContent = name;
     subheading.textContent = name === '书架' ? new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : '';
     if (name === '我的') renderMine();
+    else daily.refresh();
   }
   renderTagFilters();
   search.addEventListener('input', () => { picked.clear(); render(); });

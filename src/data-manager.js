@@ -5,6 +5,7 @@
 
 import { element } from './ui.js';
 import { openEditorialDialog, editorialButton } from './editorial-common.js';
+import { readBackupState, backupAgeText, storagePersistence, requestStoragePersistence } from './backup-reminder.js';
 
 // 备份分三类；完整备份仍是同一 fanqie-reader-backup v2 格式，缺少的分类在恢复时跳过。
 export const BACKUP_PARTS = Object.freeze([
@@ -62,6 +63,7 @@ export function openDataManager({ signal, loadUsage, onExport, onImport, onGotoI
     const parts = BACKUP_PARTS.map(([id]) => id).filter(id => exportChecks.querySelector(`[name="${id}"]`).checked);
     if (!parts.length) { toast('至少选择一类数据。'); return; }
     toast(await onExport(parts));
+    renderSafety();
   }));
   exportButton.classList.add('fq-primary');
   const file = element('input', { type: 'file', accept: '.json,application/json', hidden: '' });
@@ -79,7 +81,7 @@ export function openDataManager({ signal, loadUsage, onExport, onImport, onGotoI
       if (!parts.length) { toast('至少选择一类要恢复的数据。'); return; }
       const message = await onImport(data, parts, backupFirst.querySelector('input').checked);
       restore.replaceChildren(chooseButton); toast(message); onToast(message);
-      renderUsage();
+      renderUsage(); renderSafety();
     }));
     confirm.classList.add('fq-primary');
     restore.replaceChildren(
@@ -103,14 +105,28 @@ export function openDataManager({ signal, loadUsage, onExport, onImport, onGotoI
       ...(Number.isFinite(row.ratio) ? [element('progress', { max: '100', value: String(Math.round(Math.min(1, row.ratio) * 100)), 'aria-label': `${row.label}占用 ${Math.round(Math.min(1, row.ratio) * 100)}%` })] : []),
     ])));
   }, error => { if (!dialog.signal.aborted) usage.replaceChildren(element('p', { class: 'fq-note', text: `统计失败：${error.message}` })); });
+  const persistText = { granted: '已开启', prompt: '未开启', unsupported: '当前浏览器或访问地址不支持' };
+  const safety = element('div', { class: 'fq-data-usage' });
+  const persistButton = editorialButton('申请长期保存', () => busy(persistButton, async () => {
+    const state = await requestStoragePersistence(true);
+    toast(state === 'granted' ? '已开启长期保存，空间不足时浏览器不会自动清理。' : '浏览器没有批准。把酒馆添加到主屏幕或收藏后可再试，平时请定期备份。');
+    renderSafety();
+  }));
+  const safetyRow = (label, value) => element('div', { class: 'fq-data-row' }, [element('span', { class: 'fq-data-label', text: label }), element('span', { class: 'fq-data-value', text: value })]);
+  const renderSafety = () => storagePersistence().then(state => {
+    if (dialog.signal.aborted) return;
+    safety.replaceChildren(safetyRow('上次备份摘录与手账', backupAgeText(readBackupState())), safetyRow('浏览器长期保存', persistText[state]));
+    persistButton.parentElement.hidden = state !== 'prompt';
+  });
   dialog.card.classList.add('fq-data-card');
   dialog.body.append(
+    section('数据安全', [safety, element('div', { class: 'fq-data-actions', hidden: '' }, [persistButton]), element('p', { class: 'fq-note', text: '摘录、手账、段评和图库只存在这个浏览器里，清理网站数据会一并删除。备份不含背景图库和字体文件。' })]),
     section('本机占用', [usage, element('div', { class: 'fq-data-actions' }, [editorialButton('管理背景图库', () => { dialog.close(); onGotoImages(); })])]),
     section('分类备份', [exportChecks, element('div', { class: 'fq-data-actions' }, [exportButton])]),
     section('恢复备份', [restore, file]),
     status,
   );
-  renderUsage();
+  renderUsage(); renderSafety();
   if (pending?.data) { showPreview(pending.data, pending.name); toast('请确认要恢复的内容。'); }
   return dialog;
 }
