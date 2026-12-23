@@ -5,7 +5,7 @@
 
 import { perfCount } from "./perf.js";
 
-function cleanSearchText(raw = "") {
+export function cleanSearchText(raw = "") {
   let text = String(raw ?? "");
   for (const tag of ["think", "details", "style", "script"]) {
     const open = "<" + tag, close = "</" + tag + ">";

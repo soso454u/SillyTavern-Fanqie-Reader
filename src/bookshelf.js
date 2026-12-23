@@ -97,7 +97,13 @@ function shelfTime(at) {
   const clock = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return days <= 0 ? `今天 ${clock}` : days === 1 ? `昨天 ${clock}` : days < 7 ? `${days} 天前` : date.toLocaleDateString();
 }
-export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemoved, onToast, loadStats, onUndo, excerpts }) {
+// 书名搜不到时，可以把同一个词拿去搜全部聊天的正文。
+export function crossSearchEntry(query, open) {
+  const entry = element('button', { type: 'button', class: 'fq-cross-entry' }, [element('span', { text: `在所有聊天正文里搜「${query}」` })]);
+  entry.addEventListener('click', open);
+  return entry;
+}
+export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemoved, onToast, loadStats, onUndo, excerpts, onCrossSearch }) {
   const dialog = openEditorialDialog({ id: 'fq-bookshelf-dialog', title: '我的书架', signal, onToast });
   const search = element('input', { type: 'search', placeholder: '搜索书名或角色', 'aria-label': '搜索书架' });
   const list = element('div', { class: 'fq-shelf-grid' });
@@ -154,15 +160,20 @@ export function openBookshelfDialog({ signal, onOpenBook, onAddCurrent, onRemove
     }
     if (!books.length) list.append(emptyArt(), element('p', { class: 'fq-note', text: filter === 'marked' ? '还没有带收藏或摘录的书。' : '书架暂无匹配项，可加入当前聊天；开启自动记录后，读过的聊天会自动上架。' }));
   };
-  search.addEventListener('input', () => render(false));
+  const crossSlot = element('div', { class: 'fq-cross-slot' });
+  search.addEventListener('input', () => {
+    const query = search.value.trim();
+    crossSlot.replaceChildren(...(query ? [crossSearchEntry(query, () => onCrossSearch(query, dialog))] : []));
+    render(false);
+  });
   filters.addEventListener('click', event => { const button = event.target.closest('[data-shelf-filter]'); if (button) { filter = button.dataset.shelfFilter; render(false); } });
   const daily = mountDailyExcerpt({ load: excerpts.load, onShare: excerpts.share, onOpen: item => excerpts.open(item, dialog), run: dialog.run, signal: dialog.signal });
-  dialog.body.append(resume, daily.host, element('div', { class: 'fq-shelf-toolbar' }, [search, editorialButton('加入当前聊天', () => dialog.run(() => { onAddCurrent(); render(); }))]), filters, list); render(); daily.refresh(); return dialog;
+  dialog.body.append(resume, daily.host, element('div', { class: 'fq-shelf-toolbar' }, [search, editorialButton('加入当前聊天', () => dialog.run(() => { onAddCurrent(); render(); }))]), crossSlot, filters, list); render(); daily.refresh(); return dialog;
 }
 
 // 角色列表只读宿主内存。进入角色后才请求该角色的存档元数据。
 const SHELF_VIEWS = ['角色', '最近', '收藏'];
-function chatLabel(file) {
+export function chatLabel(file) {
   const match = String(file || '').match(/^(.*?) - (\d{4})-(\d\d)-(\d\d)@(\d\d)h(\d\d)m/);
   if (!match) return { name: '', when: String(file || '') };
   const [, name, year, month, day, hour, minute] = match;
@@ -297,6 +308,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     Promise.resolve().then(action).catch(error => dialog.report(error.message));
   });
   const search = element('input', { type: 'search', placeholder: '搜索角色', 'aria-label': '搜索角色或聊天', enterkeyhint: 'search' });
+  const crossSlot = element('div', { class: 'fq-cross-slot' });
   const hero = element('div', { class: 'fq-lib-hero-slot' });
   const daily = mountDailyExcerpt({
     load: () => editorial.loadExcerpts(), onShare: item => editorial.shareExcerpt(item), onOpen: item => editorial.openExcerpt(item, dialog),
@@ -321,7 +333,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   const more = editorialButton('加载更多', () => appendBatch());
   more.classList.add('fq-library-more');
   more.hidden = true;
-  const shelfView = element('div', { class: 'fq-lib-shelf' }, [element('label', { class: 'fq-lib-search' }, [search]), hero, daily.host, views, crumb, tagFilters, tagTools, grid, more]);
+  const shelfView = element('div', { class: 'fq-lib-shelf' }, [element('label', { class: 'fq-lib-search' }, [search]), crossSlot, hero, daily.host, views, crumb, tagFilters, tagTools, grid, more]);
   const mineStatus = element('div', { class: 'fq-library-status', role: 'status' });
   const mineView = element('div', { class: 'fq-lib-mine', hidden: '' });
   dialog.body.append(shelfView, mineView);
@@ -423,7 +435,8 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     updateSelection(false);
   }
   const render = () => {
-    const term = search.value.trim().toLowerCase();
+    const term = search.value.trim().toLowerCase(), query = search.value.trim();
+    crossSlot.replaceChildren(...(query ? [crossSearchEntry(query, () => editorial.openCrossSearch(query))] : []));
     const byTag = !selected && view === '角色' && (untagged || filters.size);
     matches = !term && !favoritesOnly ? items : items.filter(x => (!x.character || !favoritesOnly || String(x.character.fav ?? x.character.data?.extensions?.fav) === 'true') && `${x.title} ${x.characterName || ''}`.toLowerCase().includes(term));
     if (byTag) matches = matches.filter(item => {
@@ -498,7 +511,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     updateSelection(false);
     for (const node of views.querySelectorAll('[data-view]')) node.setAttribute('aria-pressed', String(node.dataset.view === view));
     more.hidden = true; grid.replaceChildren(); hero.replaceChildren();
-    search.value = '';
+    search.value = ''; crossSlot.replaceChildren();
     search.placeholder = char || view !== '角色' ? '搜索聊天记录' : '搜索角色';
     views.hidden = !!char; crumb.hidden = !char; favoriteFilter.hidden = view !== '角色';
     dialog.report('');
@@ -582,6 +595,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     const group = (title, rows) => element('section', { class: 'fq-mine-group' }, [element('h3', { text: title }), element('div', { class: 'fq-mine-list' }, rows)]);
     const readingGroup = group('阅读', [
       row('fa-solid fa-book-open-reader', '阅读设置', () => editorial.openReadingSettings(), '字体 · 配色 · 翻页', images['fq-reader-drawer']),
+      row('fa-solid fa-magnifying-glass', '跨书搜索', () => editorial.openCrossSearch(), '记得一句话 · 找出在哪本'),
       row('fa-solid fa-chart-simple', '年度阅读报告', () => r.action('year-report'), '看了多久 · 哪本最多'),
       row('fa-solid fa-layer-group', '管理书架', () => { if (!homepage) dialog.close(); editorial.openSavedShelf(); }, '置顶 · 封面 · 移出'),
     ]);

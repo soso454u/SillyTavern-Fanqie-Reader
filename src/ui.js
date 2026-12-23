@@ -142,7 +142,7 @@ const groups = {
   color: [['纸页配色', 'theme'], ['自己的配色', 'customColors colors.paper colors.ink colors.accent colors.quote paperOpacity'], ['更多颜色', 'paperGrain unified surfaces panelOpacity colors.panel colors.canvas nativeUI'], ['护眼遮罩', 'eyeCareWarmth eyeCareDim']],
   type: [['文字与节奏', 'size leading paragraph font globalFont'], ['自定义字体', 'fontSource customFont fontURL fontAsset'], ['更多排版', 'letter gutter width floorGap indent align dialogueHighlight dropCap separator']],
   bg: [['画面与纸色', 'bgOpacity mask'], ['铺设方式', 'fit attachment bgScope'], ['氛围动效', 'ambientEffect']],
-  read: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['阅读记忆', 'remember readingProgress progressChapter progressFloor progressPercent progressRemaining'], ['专注与群像', 'dialogueTint focusSpotlight']],
+  read: [['阅读模式', 'mode'], ['翻页方式', 'method animation twoPage pageSound tapZoneMode'], ['沉浸辅助', 'immersiveAutoHide'], ['自动滚屏', 'autoScrollSpeed generationFollow'], ['听书', ''], ['阅读记忆', 'remember readingProgress progressChapter progressFloor progressPercent progressRemaining'], ['专注与群像', 'dialogueTint focusSpotlight']],
   tools: [['摘录与批注', 'selectionTools dailyExcerpt'], ['剧情辅助', 'enableMoodRibbon enableBookshelf enableLorePopover enableTextReplacer enableVolumeFrontispiece'], ['段评与 AI 书友', 'enableParaComments commentApiMode commentVibe commentApiBaseUrl commentApiModel commentCustomPrompt']],
   more: [['消息信息', 'avatar name time tokens timer chapter actions modelIcon prompt'], ['正文操作', 'textEdit immersiveInput hideNonGreetingSwipes'], ['正文区分', 'userStyle'], ['快捷键', 'desktopShortcuts'], ['备份提醒', 'backupReminder']],
 };
@@ -300,6 +300,7 @@ export function buildPanel(signal, onAction, onSetting) {
     element('div', { class: 'fq-actions' }, [element('button', { type: 'button', class: 'fq-toolbar-reset', 'data-reset': 'toolbar', text: '恢复默认菜单' })]),
   ]));
   section('自动滚屏').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note(`上下滑动时生效；触摸、滚轮或生成回复时自动暂停。${canKeepScreenAwake() ? '滚动时屏幕保持常亮，暂停后恢复。' : '当前浏览器或访问地址不支持屏幕常亮，通常需要 https 地址。'}`));
+  section('听书').append(element('div', { class: 'fq-actions' }, [button('toggle-listen', '开始听书')]), note('用设备自带的语音，从当前位置往后连续朗读并标出正在读的段落。语速、定时停止和声音在朗读控制条里调。iPhone 锁屏或切到后台会停，回来后接着读。'));
   section('摘录与批注').append(element('div', { class: 'fq-actions' }, [button('excerpts', '打开摘录本'), button('notebook', '名场面手账本'), button('export-notes', '导出摘录'), button('export-ebook', '导出电子书'), button('year-report', '年度阅读报告')]));
   section('段评与 AI 书友').append(
     element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),
@@ -661,7 +662,7 @@ export function buildReadingSheet(signal, onSetting, onAction) {
     row('背景', [element('div', { class: 'fq-sheet-backgrounds' }, BACKGROUNDS.filter(([key]) => key !== 'custom').map(([value, title]) => element('button', { type: 'button', 'data-sheet-choice': 'background', 'data-value': value, 'aria-label': title, title, 'aria-pressed': 'false' }, ['none', 'native'].includes(value) ? [element('span', { text: value === 'native' ? '原生' : '无' })] : [element('img', { src: assetURL(value, true), alt: '', loading: 'lazy' })])))]),
     row('行距', [element('input', { type: 'range', min: '1.3', max: '3', step: '.05', 'data-sheet-setting': 'leading', 'aria-label': '行间距' }), element('output', { 'data-sheet-output': 'leading' })]),
     row('翻页', [choices('method', [['pages', '左右'], ['scroll', '上下']]), choices('animation', [['none', '无动画'], ['slide', '平移'], ['paper', '纸张']])]),
-    element('div', { class: 'fq-sheet-footer' }, [btn('directory', '目录'), btn('night', '夜间'), btn('advanced', '更多设置')]),
+    element('div', { class: 'fq-sheet-footer' }, [btn('directory', '目录'), btn('listen', '听书'), btn('night', '夜间'), btn('advanced', '更多设置')]),
   ]);
   sheet.addEventListener('input', event => {
     const input = event.target.closest('[data-sheet-setting]'); if (!input) return;
@@ -698,7 +699,7 @@ export function buildDirectorySheet(signal, onAction) {
       element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' }), button('annotations', '摘录本', { 'aria-pressed': 'false' }), button('volumes', '分卷', { 'aria-pressed': 'false' }), button('timeline', '时间线', { 'aria-pressed': 'false' }), button('radar', '检索雷达', { 'aria-pressed': 'false' })]),
       element('span', { id: 'fq-directory-total' }), button('toc-order', '倒序'),
     ]),
-    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('reading-recap', '前情定位'), button('bookshelf', '我的书架'), button('lore-editor', '词条'), button('text-replacer', '替换词典'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('year-report', '年度报告'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏')]),
+    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('reading-recap', '前情定位'), button('bookshelf', '我的书架'), button('lore-editor', '词条'), button('text-replacer', '替换词典'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('year-report', '年度报告'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏'), button('toggle-listen', '听书'), button('cross-search', '跨书搜索')]),
     element('div', { id: 'fq-directory-mood', hidden: '' }),
     element('p', { id: 'fq-directory-status', role: 'status', 'aria-live': 'polite' }),
     element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }),

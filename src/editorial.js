@@ -10,6 +10,7 @@ import { perfStart, perfEnd } from './perf.js';
 import { exportNotebookData } from './notebook.js';
 import { collectExcerpts } from './daily-excerpt.js';
 import { renderLibraryShortcuts, upsertShelfBook, listShelfBooks, openBookshelfDialog, openLibraryHome, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
+import { openCrossSearch } from './cross-search.js';
 import { element } from './ui.js';
 import { chatDataStore } from './assets.js';
 
@@ -459,6 +460,22 @@ export class ReaderEditorial {
     cancelAnimationFrame(r.restoreFrame);
     await r.jumpToExcerpt(item.mesId, item.text);
   }
+  // shelf 是发起搜索的书架窗口；书架首页始终可从 this.home 取得。
+  openCrossSearch(query = '', shelf = null) {
+    const r = this.reader, host = r.host, context = host.context(), headers = context.getRequestHeaders ?? host.core?.getRequestHeaders;
+    if (!headers) { r.notice('当前酒馆缺少读取聊天的接口。'); return; }
+    this.crossSearch ??= {};
+    openCrossSearch({ context, headers, signal: this.signal, saved: this.crossSearch, query, onToast: text => r.notice(text), onOpen: (item, dialog) => this.openCrossResult(item, dialog, shelf) });
+  }
+  async openCrossResult(item, dialog, shelf) {
+    const below = shelf && !shelf.signal.aborted ? shelf : this.home;
+    if (!below) return this.openExcerpt(item, dialog);
+    // 由下层书架负责打开聊天：打开后书架关闭，搜索窗口跟着关；失败则留在结果里显示原因。
+    const { report } = below;
+    below.signal.addEventListener('abort', dialog.close, { once: true, signal: dialog.signal });
+    below.report = dialog.report;
+    try { await this.openExcerpt(item, below); } finally { below.report = report; }
+  }
   openShelf(tab = '书架') {
     if (this.home) { this.home.navigate?.(tab); return this.home; }
     // 用户可能在滚动停稳前就返回书架。读取一次当前位置，不触发任何滚动。
@@ -493,7 +510,7 @@ export class ReaderEditorial {
       return map;
     };
     const excerpts = { load: () => this.loadExcerpts(), share: item => this.shareExcerpt(item), open: (item, dialog) => this.openExcerpt(item, dialog) };
-    return openBookshelfDialog({ signal: this.session.signal, loadStats, excerpts, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length, this.reader.record().endAt]); }, onOpenBook: (book, dialog) => this.openBook(book, dialog) });
+    return openBookshelfDialog({ signal: this.session.signal, loadStats, excerpts, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length, this.reader.record().endAt]); }, onCrossSearch: (query, dialog) => this.openCrossSearch(query, dialog), onOpenBook: (book, dialog) => this.openBook(book, dialog) });
   }
   async openLore() {
     if (!this.reader.chatKey) return this.reader.notice('请先打开聊天。');

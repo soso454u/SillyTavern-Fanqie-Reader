@@ -1,0 +1,225 @@
+/*
+ * 作者：Selene海莉 | Discord: @beauty_co
+ * 二改分享需注明原作者，禁止商用
+ */
+
+import { element } from './ui.js';
+import { openEditorialDialog, editorialButton } from './editorial-common.js';
+import { cleanSearchText } from './radar-timeline.js';
+import { shelfFileId, chatLabel } from './bookshelf.js';
+
+const CROSS_PAGE = 40, CROSS_PER_CHAT = 50, CROSS_CONTEXT = 32;
+const CROSS_CACHE_CHARS = 6e6;
+
+// 标点、空格和大小写不影响匹配；at 记录每个保留字在原文中的位置。
+export function foldSearchText(text) {
+  const at = [];
+  let plain = '', index = 0;
+  for (const char of text) {
+    if (/[\p{L}\p{N}]/u.test(char)) {
+      const lower = char.toLowerCase();
+      for (let i = 0; i < lower.length; i++) at.push(index);
+      plain += lower;
+    }
+    index += char.length;
+  }
+  return { plain, at };
+}
+const COMMON_SEARCH_CHARS = '的一是不了我你他她在有和就都不这中大为上个国时说也会着好要看想没很到之来去能还事如于而其所与及之者地得可年天心里后然对生多成方道无同已发当自子们我你他她它人么那这哪怎什为因所于以和其或但若并且然后现在已经正在将曾经又再只都也很最更非常较十分太挺极端非常0123456789etaoinshrdlucmfwypvbgkqjxz';
+// 每个词选一个较少见的字交给酒馆初筛。即使原文在词中夹了标点或标签，这个字也必定还在。
+export function parseCrossQuery(query) {
+  const words = String(query ?? '').trim().split(/\s+/);
+  const terms = [...new Set(words.map(word => foldSearchText(word).plain).filter(Boolean))];
+  const pieces = terms.map(term => [...term].reduce((best, char) => {
+    const rank = COMMON_SEARCH_CHARS.indexOf(char), bestRank = COMMON_SEARCH_CHARS.indexOf(best);
+    return !best || (rank < 0 ? -1000 : rank) < (bestRank < 0 ? -1000 : bestRank) ? char : best;
+  }, ''));
+  return { terms, pieces, server: pieces.join(' '), length: terms.join('').length };
+}
+export function searchChatMessages(messages, { terms, pieces }, limit = CROSS_PER_CHAT) {
+  const hits = [];
+  let total = 0;
+  const lead = terms.reduce((best, term) => term.length > best.length ? term : best, '');
+  messages.forEach((item, id) => {
+    const raw = item.mes.toLowerCase();
+    // 先做最便宜的判断，绝大多数楼层到此为止。
+    if (!pieces.every(piece => raw.includes(piece))) return;
+    const text = cleanSearchText(item.mes), { plain, at } = foldSearchText(text);
+    if (!terms.every(term => plain.includes(term))) return;
+    total++;
+    if (hits.length >= limit) return;
+    const found = plain.indexOf(lead), start = at[found], tail = at[found + lead.length - 1];
+    const end = tail + String.fromCodePoint(text.codePointAt(tail)).length, from = Math.max(0, start - CROSS_CONTEXT), to = Math.min(text.length, end + CROSS_CONTEXT);
+    hits.push({ id, speaker: item.name, before: (from ? '…' : '') + text.slice(from, start), match: text.slice(start, end), after: text.slice(end, to) + (to < text.length ? '…' : '') });
+  });
+  return { hits, total };
+}
+// 首行是聊天元数据，不占楼层号。只留检索要用的字段，不保留多条回复等大块内容。
+export function slimChatMessages(rows) {
+  if (!Array.isArray(rows)) return [];
+  const list = rows[0] && typeof rows[0].mes !== 'string' ? rows.slice(1) : rows;
+  return list.map(item => ({ name: String(item?.name ?? ''), mes: typeof item?.mes === 'string' ? item.mes : '' }));
+}
+export function crossTargets(context) {
+  const time = value => Number(value) || 0;
+  return [
+    // 酒馆已在角色列表里给出聊天总大小，没有聊天的角色不必询问。
+    ...(context.characters ?? []).filter(item => item?.avatar && item.chat_size !== 0).map(item => ({ key: `char:${item.avatar}`, avatar: item.avatar, name: item.name || '未命名角色', at: time(item.date_last_chat) })),
+    ...(context.groups ?? []).filter(item => item?.id && item.chats?.length).map(item => ({ key: `group:${item.id}`, avatar: '', groupId: item.id, name: item.name || '未命名群组', at: time(item.date_last_chat) })),
+  ].sort((a, b) => b.at - a.at);
+}
+
+// 逐本产出结果：由酒馆服务器筛出命中的存档，只下载这些；调用方不再取时，后面的请求也不会发出。
+export async function* crossSearchBooks({ context, headers, query, signal, cache, onProgress = () => {} }) {
+  const request = async (url, body) => {
+    const response = await fetch(url, { method: 'POST', headers: headers(), signal, cache: 'no-cache', body: JSON.stringify(body) });
+    if (response.status === 404) throw new Error('当前酒馆版本没有聊天搜索接口，请先更新酒馆。');
+    if (!response.ok) throw new Error('搜索聊天失败，请稍后重试。');
+    return response.json();
+  };
+  const targets = crossTargets(context), ahead = new Map();
+  const list = index => {
+    if (index >= targets.length || ahead.has(index)) return ahead.get(index);
+    const target = targets[index];
+    const task = request('/api/chats/search', target.groupId ? { query: query.server, group_id: target.groupId } : { query: query.server, avatar_url: target.avatar });
+    task.catch(() => {});
+    ahead.set(index, task);
+    return task;
+  };
+  let failed = 0;
+  for (let index = 0; index < targets.length; index++) {
+    signal.throwIfAborted();
+    onProgress(index, targets.length, failed);
+    for (let next = index; next < index + 4; next++) list(next);
+    const target = targets[index], seen = new Set();
+    let files;
+    try { files = await list(index); } catch (error) {
+      if (signal.aborted || /更新酒馆/.test(error.message)) throw error;
+      failed++; continue;
+    } finally { ahead.delete(index); }
+    if (!Array.isArray(files)) continue;
+    const order = file => Number(file.last_mes) || Date.parse(file.last_mes) || 0;
+    for (const file of files.sort((a, b) => order(b) - order(a))) {
+      signal.throwIfAborted();
+      const name = shelfFileId(file), cacheKey = [target.key, name, file.file_size, file.last_mes].join('\u0001');
+      let messages = cache.get(cacheKey);
+      if (!messages) {
+        try {
+          messages = slimChatMessages(target.groupId ? await request('/api/chats/group/get', { id: name })
+            : await request('/api/chats/get', { ch_name: target.name, file_name: name, avatar_url: target.avatar }));
+        } catch (error) { if (signal.aborted) throw error; failed++; continue; }
+        cache.set(cacheKey, messages);
+      }
+      const { hits, total } = searchChatMessages(messages, query);
+      // 分支和检查点会复制旧楼层，同一角色里相同的内容只列一次。
+      const fresh = hits.filter(hit => { const id = `${hit.id}\u0001${hit.before}${hit.match}${hit.after}`; if (seen.has(id)) return false; seen.add(id); return true; });
+      if (fresh.length) yield { book: { bookKey: `${target.key}:${name}`, avatar: target.avatar, groupId: target.groupId ?? null, characterName: target.name, chatFile: name, title: name }, hits: fresh, total: total - hits.length + fresh.length };
+    }
+  }
+  onProgress(targets.length, targets.length, failed);
+}
+// 按正文字数限量，先淘汰最久没用的聊天。
+export function createCrossCache(limit = CROSS_CACHE_CHARS) {
+  const map = new Map();
+  let size = 0;
+  const weigh = messages => messages.reduce((sum, item) => sum + item.mes.length, 0);
+  return {
+    get(key) { const entry = map.get(key); if (entry) { map.delete(key); map.set(key, entry); } return entry?.messages; },
+    set(key, messages) {
+      const weight = weigh(messages);
+      if (weight > limit / 2) return;
+      map.set(key, { messages, weight }); size += weight;
+      for (const [old, entry] of map) { if (size <= limit) break; map.delete(old); size -= entry.weight; }
+    },
+    get size() { return size; },
+  };
+}
+
+// saved 保留上次的词和结果，跳去看原文后回来不必重搜。
+export function openCrossSearch({ context, headers, signal, saved, query = '', onOpen, onToast }) {
+  const dialog = openEditorialDialog({ id: 'fq-cross-search', title: '跨书搜索', signal, onToast });
+  dialog.card.classList.add('fq-cross-card');
+  const input = element('input', { type: 'search', placeholder: '记得的一句话或几个词', 'aria-label': '搜索所有聊天的正文', enterkeyhint: 'search', autocomplete: 'off' });
+  const go = element('button', { type: 'submit', class: 'fq-button fq-primary', text: '搜索' });
+  const form = element('form', { class: 'fq-cross-form' }, [input, go]);
+  const status = element('p', { class: 'fq-cross-status', role: 'status' });
+  const list = element('div', { class: 'fq-cross-list' });
+  const more = editorialButton('继续往下找', () => resume?.()); more.classList.add('fq-cross-more'); more.hidden = true;
+  dialog.body.append(form, status, list, more);
+  const cache = createCrossCache();
+  let search = null, resume = null, shown = 0;
+  const say = text => { status.textContent = text; };
+  dialog.report = say;
+  const open = (book, hit, row) => dialog.run(async () => {
+    row.disabled = true; row.setAttribute('aria-busy', 'true');
+    saved.scroll = dialog.body.scrollTop;
+    try { await onOpen({ book, bookKey: book.bookKey, mesId: hit.id, text: hit.match }, dialog); }
+    finally { row.disabled = false; row.removeAttribute('aria-busy'); }
+  });
+  const hitRow = (book, hit) => {
+    const row = element('button', { type: 'button', class: 'fq-radar-result' }, [
+      element('span', { class: 'fq-radar-heading', text: `第 ${hit.id} 章${hit.speaker ? ` · ${hit.speaker}` : ''}` }),
+      element('span', { class: 'fq-radar-excerpt' }, [document.createTextNode(hit.before), element('mark', { text: hit.match }), document.createTextNode(hit.after)]),
+    ]);
+    row.addEventListener('click', () => open(book, hit, row));
+    return row;
+  };
+  const append = ({ book, hits, total }) => {
+    const { when } = chatLabel(book.chatFile), rows = hits.slice(0, 3).map(hit => hitRow(book, hit));
+    const card = element('section', { class: 'fq-cross-book' }, [
+      element('h4', {}, [element('strong', { text: book.characterName }), element('small', { text: `${when} · ${total} 章` })]), ...rows,
+    ]);
+    if (hits.length > 3) {
+      const rest = editorialButton(`展开其余 ${hits.length - 3} 章`, () => {
+        const nodes = hits.slice(3).map(hit => hitRow(book, hit));
+        rest.replaceWith(...nodes, ...(total > hits.length ? [element('small', { class: 'fq-cross-note', text: `本聊天共 ${total} 章命中，这里列出前 ${hits.length} 章。` })] : []));
+        nodes[0].focus({ preventScroll: true });
+      });
+      rest.classList.add('fq-cross-more'); card.append(rest);
+    }
+    list.append(card); shown += hits.length;
+  };
+  const run = async () => {
+    const parsed = parseCrossQuery(input.value);
+    if (parsed.length < 2) { say('至少输入两个字。'); return; }
+    search?.abort(); const mine = search = new AbortController();
+    const stop = () => mine.abort(); dialog.signal.addEventListener('abort', stop, { once: true });
+    Object.assign(saved, { query: input.value.trim(), results: [], status: '', scroll: 0, complete: false });
+    list.replaceChildren(); more.hidden = true; resume = null; shown = 0;
+    go.textContent = '停止';
+    let done = 0, count = 0, missed = 0, target = CROSS_PAGE;
+    const summary = tail => `${shown ? `找到 ${shown} 章，来自 ${saved.results.length} 个聊天` : '还没找到'}${tail}`;
+    const failed = () => missed ? `（${missed} 处读取失败）` : '';
+    try {
+      for await (const result of crossSearchBooks({ context, headers, query: parsed, signal: mine.signal, cache, onProgress: (at, total, lost) => { done = at; count = total; missed = lost; say(summary(` · 正在找第 ${Math.min(at + 1, total)} / ${total} 本`)); } })) {
+        append(result); saved.results.push(result);
+        if (shown < target) continue;
+        // 结果够看了就停下，不替用户把剩下的聊天全部下载。
+        target = shown + CROSS_PAGE;
+        say(summary(` · 已找 ${done + 1} / ${count} 本${failed()}`)); go.textContent = '搜索'; more.hidden = false;
+        await new Promise((resolve, reject) => { resume = resolve; mine.signal.addEventListener('abort', () => reject(mine.signal.reason), { once: true }); });
+        resume = null; more.hidden = true; go.textContent = '停止';
+      }
+      saved.complete = true;
+      say(shown ? summary(`，已全部找完${failed()}`) : `所有聊天里都没有找到${failed()}。换个更短的词试试。`);
+    } catch (error) {
+      if (search !== mine || dialog.signal.aborted) return;
+      say(mine.signal.aborted ? summary('，已停止') : error.message);
+    } finally {
+      dialog.signal.removeEventListener('abort', stop);
+      if (search === mine) { search = null; resume = null; more.hidden = true; go.textContent = '搜索'; saved.status = status.textContent; }
+    }
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (search && !resume && input.value.trim() === saved.query) { search.abort(); return; }
+    input.blur(); run();
+  });
+  if (query && query !== saved.query) { input.value = query; run(); }
+  else if (saved.query) {
+    input.value = saved.query; for (const result of saved.results) append(result);
+    say(saved.results.length ? `上次的搜索结果${saved.complete ? '' : '（没有找完，点「搜索」重新找）'}` : saved.status || '');
+    dialog.body.scrollTop = saved.scroll || 0;
+  } else { say('会搜索所有角色和群聊的正文，标点和空格不影响结果。多个词用空格隔开。'); input.focus({ preventScroll: true }); }
+  return dialog;
+}

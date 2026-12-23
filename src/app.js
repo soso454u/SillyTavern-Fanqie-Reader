@@ -8,6 +8,7 @@ import { assetURL, imageStore, fontStore, prepareImage, chatDataStore, closeAsse
 import { buildPanel, syncPanel, syncTypographySlider, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal, dismissOverlay } from './ui.js';
 import { openCommandPalette } from './command-palette.js';
 import { readBackupState, saveBackupState, personalData, backupDue, backupNotice, requestStoragePersistence } from './backup-reminder.js';
+import { BookListener } from './listen.js';
 import { ScreenAwake } from './screen-awake.js';
 import { openDataManager, readBackupFile, formatBytes, BACKUP_PARTS } from './data-manager.js';
 import { ViewportPager } from './pager.js';
@@ -26,7 +27,7 @@ import { ReaderCommentHook } from './comment-hook.js';
 import { fetchCommentModels } from './comment-api.js';
 import { exportCommentData, importCommentData } from './para-comments.js';
 import { exportNotebookData, importNotebookData } from './notebook.js';
-import { readingProgressInfo, shelfContextFile, shelfHasGroup } from './bookshelf.js';
+import { crossSearchEntry, readingProgressInfo, shelfContextFile, shelfHasGroup } from './bookshelf.js';
 import { ReaderEnhancements, loadCommentApiKey, saveCommentApiKey } from './enhancements.js';
 import { mountMoodRibbon, createMoodCache } from './mood-ribbon.js';
 import { openReaderRecap } from './recap-card.js';
@@ -392,6 +393,7 @@ export class Reader {
     this.penButton.setAttribute('aria-controls', 'form_sheld'); this.penButton.setAttribute('aria-expanded', 'false');
     this.controls.append(this.footerPage, this.pagerBar, this.penButton, this.readingOptions);
     chat.after(this.controls);
+    this.listener = new BookListener(this, signal);
     this.readerTitle = readerButton('library-character', '', '打开当前角色管理');
     this.readingProgress = readerButton('progress-directory', '', '打开章节目录');
     this.readingProgress.id = 'fq-reading-progress'; this.readingProgress.hidden = true;
@@ -416,6 +418,7 @@ export class Reader {
       if (action === 'close') this.showReaderTools(false);
       else if (action === 'smaller' || action === 'larger') this.setting('size', this.state.size + (action === 'larger' ? 1 : -1));
       else if (action === 'night') this.toggleNight();
+      else if (action === 'listen') this.toggleListening();
       else this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
     });
     sheld.append(this.readingSheet);
@@ -474,6 +477,7 @@ export class Reader {
         this.moreMessageButton.setAttribute('aria-expanded', String(!this.messageTools.hidden));
       }
       else if (action === 'native-message-action') this.invokeMessageAction(this.nativeActionTargets?.[Number(e.target.closest('[data-native-index]')?.dataset.nativeIndex)]);
+      else if (action === 'listen') this.toggleListening();
       else if (action === 'share') this.annotations.openShare().catch(error => this.notice(error.message));
       else if (action === 'progress-directory' && this.state.readingProgress) {
         clearTimeout(this.searchTimer);
@@ -615,7 +619,7 @@ export class Reader {
       this.closeFloorMenu(); this.syncUserLabel();
       this.enhancements?.editorial.syncLibraryPage();
       this.readingTracker?.stop(); this.readingTracker = null;
-      this.stopAutoScroll(); this.annotations.closeShare?.();
+      this.stopAutoScroll(); this.listener.stop(); this.annotations.closeShare?.();
       if (this.pendingPosition && this.pendingPositionKey === this.chatKey) this.capturePosition(this.pendingPosition, { leaving: true });
       if (this.saveDirty) this.flush();
       this.flushChatData(this.chatKey).catch(() => this.flushEntryFallback());
@@ -1726,6 +1730,7 @@ export class Reader {
       const hits = searchKeywordRadar(chat, query, 80, 34, this.searchIndex);
       perfEnd('search.radar', searchAt, chat.length);
       if (this.tocDescending) hits.reverse();
+      const everywhere = query ? [crossSearchEntry(query, () => this.enhancements.editorial.openCrossSearch(query))] : [];
       const rows = hits.map(hit => {
         const row = element('button', { type: 'button', class: 'fq-radar-result' });
         const heading = element('span', { class: 'fq-radar-heading', text: '#' + (hit.id + 1) + (hit.speaker ? ' · ' + hit.speaker : '') });
@@ -1737,7 +1742,7 @@ export class Reader {
         });
         return row;
       });
-      list.replaceChildren(...(rows.length ? rows : [element('p', { class: 'fq-excerpt-empty', text: query ? '没有找到匹配内容。' : '输入人物、地点或关键词，检索本书正文与伏笔。' })]));
+      list.replaceChildren(...(rows.length ? rows : [element('p', { class: 'fq-excerpt-empty', text: query ? '没有找到匹配内容。' : '输入人物、地点或关键词，检索本书正文与伏笔。' })]), ...everywhere);
       this.tocIds = hits.map(hit => hit.id); this.tocCount = hits.length; this.tocOffset = 0;
       this.directorySheet.querySelector('#fq-directory-total').textContent = hits.length ? '找到 ' + hits.length + ' 处（最多显示 80 处）' : '关键词检索';
       this.directorySheet.querySelector('#fq-toc-count').textContent = hits.length ? '最多显示 80 处' : '等待检索';
@@ -1891,6 +1896,7 @@ export class Reader {
   toggleAutoScroll() {
     if (this.autoScroll.active) { this.stopAutoScroll(); return; }
     if (this.pager?.active()) { this.notice('左右翻页模式不支持自动滚屏，请切换为上下滑动。'); return; }
+    this.listener.stop();
     this.autoScroll.active = true; this.autoScroll.paused = false; this.autoScroll.lastAt = performance.now();
     this.updateAutoScrollUI();
     // 浏览器可能把 scrollTop 取整，保留实际未滚完的距离，避免低速或高刷时停在原地。
@@ -1935,8 +1941,23 @@ export class Reader {
     this.autoScroll.step = null;
     this.updateAutoScrollUI();
   }
+  syncAwake() { this.screenAwake?.set((this.autoScroll.active && !this.autoScroll.paused) || this.listener?.status === 'playing'); }
+  // 直接在点击事件内开始，手机浏览器才允许发声；界面随后再收起。
+  toggleListening() {
+    if (this.listener.active) { this.listener.stop(); return; }
+    this.stopAutoScroll();
+    if (!this.listener.start()) return;
+    this.closeDirectory(); this.showReaderTools(false);
+    if (this.panel.classList.contains('openDrawer')) this.host.toggleDrawer(this.toggle).catch(error => this.notice(error.message));
+  }
+  syncListening() {
+    this.syncAwake();
+    const text = this.listener.active ? '停止听书' : '开始听书';
+    for (const button of [this.panel?.querySelector('[data-action="toggle-listen"]'), this.controlNodes?.get('listen')]) if (button) { button.textContent = text; button.setAttribute('aria-label', text); button.title = text; }
+    this.readingSheet.querySelector('[data-sheet-action="listen"]').textContent = this.listener.active ? '停止听书' : '听书';
+  }
   updateAutoScrollUI() {
-    this.screenAwake?.set(this.autoScroll.active && !this.autoScroll.paused);
+    this.syncAwake();
     if (this.autoScrollPill) {
       this.autoScrollPill.hidden = !this.autoScroll.active;
       const label = this.autoScrollPill.querySelector('.fq-autoscroll-label');
@@ -1970,7 +1991,7 @@ export class Reader {
   async checkBackup() {
     if (!this.active || document.visibilityState !== 'visible' || !backupDue(readBackupState(), this.state.backupReminder)) return;
     // 生成、编辑、自动滚屏或分享时不打断，稍后再看。
-    if (this.isGenerating || this.editingMessage || this.autoScroll.active || !this.undoToast.hidden || document.querySelector('dialog[open]')) { this.scheduleBackupCheck(60000); return; }
+    if (this.isGenerating || this.editingMessage || this.autoScroll.active || this.listener.active || !this.undoToast.hidden || document.querySelector('dialog[open]')) { this.scheduleBackupCheck(60000); return; }
     const text = backupNotice(readBackupState(), await this.readPersonalData());
     if (!text || !this.active) return;
     saveBackupState({ remindedAt: Date.now() });
@@ -2095,6 +2116,7 @@ export class Reader {
       command('阅读', '回到上次位置', act('position'), { keywords: '进度 继续阅读 书签' }),
       command('阅读', '前情定位', act('reading-recap'), { keywords: 'recap 回顾 前情' }),
       command('阅读', this.autoScroll.active ? '停止自动滚屏' : '开启自动滚屏', act('toggle-autoscroll'), { keywords: 'auto scroll 自动 滚动', ...(this.pager?.active() ? { disabled: '左右翻页时不可用' } : {}) }),
+      command('阅读', this.listener.active ? '停止听书' : '开始听书', () => this.toggleListening(), { keywords: 'listen tts 朗读 语音 听' }),
       command('阅读', '分享本章', act('share'), { keywords: 'share 分享图 截图' }),
       command('阅读', '打开阅读设置', () => this.openReadingPanel(false), { keywords: 'settings 设置 外观 面板' }),
       command('阅读', immersive ? '退出沉浸模式' : '进入沉浸模式', () => this.setting('mode', immersive ? this.returnMode ?? 'standard' : 'immersive'), { keywords: 'immersive 沉浸 全屏 模式' }),
@@ -2106,6 +2128,7 @@ export class Reader {
       command('外观', '从酒馆背景选择', act('native-backgrounds'), { keywords: 'background 背景 图片' }),
       command('外观', '重置背景', act('reset-background'), { keywords: 'background 背景 重置' }),
       command('书架', '我的书架', act('bookshelf'), { keywords: 'shelf 书架 继续阅读 最近' }),
+      command('书架', '跨书搜索', act('cross-search'), { keywords: 'search 搜索 全部聊天 正文 找一句话' }),
       command('书架', '名场面手账本', act('notebook'), { keywords: 'notebook 手账' }),
       command('书架', '人物与词条', act('lore-editor'), { keywords: 'lore 词条 人物 设定' }),
       command('书架', '替换词典', act('text-replacer'), { keywords: 'replace 替换' }),
@@ -2366,6 +2389,8 @@ export class Reader {
     }
     if (action === 'export-notes') this.annotations.exportAnnotationsMarkdown();
     if (action === 'toggle-autoscroll') this.toggleAutoScroll();
+    if (action === 'toggle-listen') this.toggleListening();
+    if (action === 'cross-search') this.enhancements.editorial.openCrossSearch();
     if (action === 'export-all-data') await this.exportAllData();
     if (action === 'import-all-data') this.panel.querySelector('#fq-import-all').click();
     if (action === 'native-backgrounds') await this.customization.backgroundGallery();
@@ -2445,7 +2470,7 @@ export class Reader {
     if (!this.active) return;
     this.readingTracker?.stop(); this.readingTracker = null; this.readingActivityBound = false;
     this.radarCleanup?.(); this.radarCleanup = null;
-    this.stopAutoScroll(); this.followGeneration = this.pageGenerationRestore = false; this.syncScrollOwner(false); this.capturePosition(); this.flush(); this.flushPendingChatData().catch(() => {}); this.active = false; this.bgToken++; this.thumbnailToken = (this.thumbnailToken ?? 0) + 1; this.thumbnailSignature = null;
+    this.stopAutoScroll(); this.listener.stop(); this.followGeneration = this.pageGenerationRestore = false; this.syncScrollOwner(false); this.capturePosition(); this.flush(); this.flushPendingChatData().catch(() => {}); this.active = false; this.bgToken++; this.thumbnailToken = (this.thumbnailToken ?? 0) + 1; this.thumbnailSignature = null;
     this.abort.abort(); this.drawerObserver?.disconnect(); this.resizeObserver?.disconnect(); this.messageResizeObserver?.disconnect();
     for (const unsubscribe of this.eventCleanup ?? []) unsubscribe();
     for (const timer of [this.backupTimer, this.saveTimer, this.searchTimer, this.positionTimer, this.viewportSettleTimer, this.userScrollSettleTimer]) clearTimeout(timer);
