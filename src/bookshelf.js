@@ -318,6 +318,8 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   const favoriteFilter = element('button', { type: 'button', class: 'fq-lib-filter', 'aria-pressed': 'false', text: '只看收藏角色' });
   const crumb = element('div', { class: 'fq-lib-crumb', hidden: '' });
   const status = element('div', { class: 'fq-library-status', role: 'status' });
+  const retry = button('重新加载', () => loadView('角色', selected));
+  retry.hidden = true;
   const grid = element('div', { class: 'fq-library-grid' });
   const tagFilters = element('div', { class: 'fq-tag-choices', role: 'group', 'aria-label': '角色标签筛选' });
   const organize = button('整理', () => { organizing = !organizing; picked.clear(); updateSelection(); });
@@ -329,7 +331,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   const editTags = button('设置标签', () => editShelfTags(dialog.signal, [...picked], next => {
     tags = next; organizing = false; picked.clear(); renderTagFilters(); render();
   }));
-  const tagTools = element('div', { class: 'fq-tag-tools' }, [status, pickAll, editTags, organize]);
+  const tagTools = element('div', { class: 'fq-tag-tools' }, [status, retry, pickAll, editTags, organize]);
   const more = editorialButton('加载更多', () => appendBatch());
   more.classList.add('fq-library-more');
   more.hidden = true;
@@ -447,8 +449,10 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     });
     grid.replaceChildren();
     renderHero();
-    dialog.report(matches.length ? `${matches.length} ${matches[0].character ? '位角色' : '本'}` :
-      term || byTag || (favoritesOnly && !selected && view === '角色') ? '没有匹配项' : selected ? '未读到聊天记录，可在酒馆打开角色后重试。' :
+    if (!editorial.openingBook) dialog.report(!retry.hidden ? '聊天记录加载失败，请检查连接后重试。' :
+      selected && !dialog.archive ? '正在读取聊天记录…' :
+      matches.length ? `${matches.length} ${matches[0].character ? '位角色' : '本'}` :
+      term || byTag || (favoritesOnly && !selected && view === '角色') ? '没有匹配项' : selected ? '还没有聊天记录，点「新建对话」开始吧。' :
       view === '收藏' ? '还没有收藏。进入角色，点聊天下方的 ☆ 即可收藏。' : view === '最近' ? '暂无酒馆最近聊天' : '暂无角色，请先在酒馆添加角色。');
     if (!matches.length) grid.append(emptyArt());
     saved = matches[0]?.bookKey ? new Map(listShelfBooks().map(x => [x.bookKey, x])) : null;
@@ -510,7 +514,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     tagFilters.hidden = !!char || view !== '角色';
     updateSelection(false);
     for (const node of views.querySelectorAll('[data-view]')) node.setAttribute('aria-pressed', String(node.dataset.view === view));
-    more.hidden = true; grid.replaceChildren(); hero.replaceChildren();
+    more.hidden = retry.hidden = true; grid.replaceChildren(); hero.replaceChildren();
     search.value = ''; crossSlot.replaceChildren();
     search.placeholder = char || view !== '角色' ? '搜索聊天记录' : '搜索角色';
     views.hidden = !!char; crumb.hidden = !char; favoriteFilter.hidden = view !== '角色';
@@ -518,14 +522,25 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     if (char) {
       const back = button('全部角色', () => loadView('角色'));
       back.className = 'fq-lib-back';
-      crumb.replaceChildren(back, element('h2', { text: char.name }));
+      const create = button('＋ 新建对话', async () => {
+        if (editorial.openingBook || token !== revision || dialog.signal.aborted) return;
+        create.disabled = true; create.setAttribute('aria-busy', 'true');
+        try { await editorial.openBook({ avatar: char.avatar }, dialog, { newChat: true }); }
+        finally { create.disabled = false; create.removeAttribute('aria-busy'); }
+      });
+      create.classList.add('fq-primary', 'fq-lib-new-chat');
+      crumb.replaceChildren(back, element('h2', { text: char.name }), create);
       dialog.report('正在读取聊天记录…');
       const id = r.host.context().characters.findIndex(c => c?.avatar === char.avatar);
-      if (id < 0 || !(r.host.core?.getPastCharacterChats ?? r.host.context().getPastCharacterChats)) throw new Error('角色不存在或当前酒馆不支持读取记录。');
+      if (id < 0) throw new Error('角色已不存在，请返回全部角色重新选择。');
       let rows;
-      try { rows = await readShelfHistory(r.host, id); }
-      catch (error) {
-        if (!dialog.signal.aborted && token === revision) dialog.report(error.message || '读取聊天记录失败');
+      try {
+        rows = await readShelfHistory(r.host, id);
+        if (!Array.isArray(rows)) throw new Error('聊天记录格式异常');
+      } catch {
+        if (dialog.signal.aborted || token !== revision) return;
+        retry.hidden = false;
+        render();
         return;
       }
       if (dialog.signal.aborted || token !== revision) return;

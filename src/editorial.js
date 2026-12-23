@@ -306,13 +306,64 @@ export class ReaderEditorial {
       const timer = setTimeout(() => finish(false, new Error('酒馆未确认目标聊天，请检查存档后重试。')), 8000);
     });
   }
-  async openBook(book, dialog) {
+  prepareChatSwitch() {
+    const r = this.reader;
+    if (r.chatKey) r.capturePosition();
+    r.pendingPosition = null;
+    r.flush();
+  }
+  async createCharacterChat(avatar, dialog, busy) {
+    const r = this.reader, { core, context } = r.host, c = context();
+    const id = c.characters?.findIndex(char => char?.avatar === avatar);
+    const owns = ctx => !shelfHasGroup(ctx.groupId) && ctx.characters?.[ctx.characterId]?.avatar === avatar;
+    const select = c.selectCharacterById ?? core?.selectCharacterById;
+    const create = core?.doNewChat ?? c.doNewChat;
+    if (!avatar || id == null || id < 0) throw new Error('角色已不存在，请返回全部角色重新选择。');
+    if (!create || (!owns(c) && !select)) throw new Error('当前酒馆缺少新建对话接口，请更新酒馆。');
+    if (core?.isChatSaving || core?.menu_type === 'create' || r.chatKey !== r.getChatKey(c)) throw new Error('酒馆正在忙，请稍后再新建对话。');
+    dialog.report('正在新建对话…');
+    this.prepareChatSwitch();
+    let previous;
+    if (!owns(c)) {
+      // 选角色时的默认存档不计入最近阅读。若它就是首聊，由 openBook 收尾时补读。
+      this.pendingDisplay = () => {
+        if (previous && owns(context()) && r.chatKey !== previous) this.pendingDisplay = null;
+      };
+      // 首次选中角色时酒馆会自动创建首聊。等原生事件确认，避免重复创建或误把旧聊天当新聊天。
+      const { eventSource, eventTypes, event_types } = c;
+      const created = (eventTypes ?? event_types)?.CHAT_CREATED;
+      const off = eventSource?.removeListener ?? eventSource?.off;
+      let freshKey;
+      const onCreated = () => { if (owns(context())) freshKey = r.getChatKey(); };
+      const listen = created && eventSource?.on && off;
+      if (listen) eventSource.on(created, onCreated);
+      try {
+        if (await select(id, { switchMenu: false }) === false) throw new Error('酒馆暂时无法切换角色。');
+        if (!await this.waitForChat(owns, dialog.signal)) return;
+      } finally {
+        if (listen) off.call(eventSource, created, onCreated);
+      }
+      if (dialog.signal.aborted || this.signal.aborted) return;
+      const current = context();
+      if (!owns(current) || r.chatKey !== r.getChatKey(current)) throw new Error('角色已切换，请重新选择。');
+      // 没有开场白时酒馆会保存空对话，但不会发出 CHAT_CREATED。
+      if (freshKey === r.chatKey || (dialog.archive?.size === 0 && current.chat?.length === 0)) return dialog.close();
+      if (busy()) throw new Error('请先结束正文生成或编辑，再新建对话。');
+    }
+    previous = r.chatKey;
+    await create({ deleteCurrentChat: false });
+    if (dialog.signal.aborted || this.signal.aborted) return;
+    const target = r.getChatKey();
+    if (!owns(context()) || !target || target === previous) throw new Error('酒馆未能新建对话，请检查连接后重试。');
+    if (await this.waitForChat(ctx => owns(ctx) && r.chatKey === target, dialog.signal)) dialog.close();
+  }
+  async openBook(book, dialog, { newChat = false } = {}) {
     const resume = !this.library;
     const r = this.reader, startKey = r.chatKey;
     const busy = () => r.isGenerating || r.editingMessage || r.pager?.editing || r.chat.querySelector('.edit_textarea');
     if (this.openingBook || dialog.signal.aborted) return;
     if (busy()) {
-      if (!resume && book.bookKey === startKey) return dialog.close();
+      if (!newChat && !resume && book.bookKey === startKey) return dialog.close();
       throw new Error('请先结束正文生成或编辑，再切换书架。');
     }
     const started = perfStart();
@@ -329,6 +380,7 @@ export class ReaderEditorial {
       });
     };
     try {
+      if (newChat) return await this.createCharacterChat(book.avatar, dialog, busy);
       const c = r.host.context();
       if (target !== startKey || target !== r.getChatKey(c)) {
         dialog.report?.('正在打开聊天…');
@@ -373,9 +425,7 @@ export class ReaderEditorial {
         if (r.chatKey !== startKey || r.getChatKey() !== startKey) throw new Error('聊天已切换，请重新选择存档。');
         if (busy()) throw new Error('请先结束正文生成或编辑，再切换书架。');
         if (dialog !== this.home) dialog.close();
-        if (startKey) r.capturePosition();
-        r.pendingPosition = null;
-        r.flush();
+        this.prepareChatSwitch();
         // 原生已打印目标正文时即可显示，不等后续插件监听器和角色保存完成。
         if (!resume) {
           r.firstLayoutPending = true;

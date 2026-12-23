@@ -3122,7 +3122,8 @@ body:has(> #fq-library-home.fq-library-page) :is(#sheld, #options) { visibility:
 #fq-library-home .fq-lib-filter::before { content: '☆ '; }
 #fq-library-home .fq-lib-filter[aria-pressed="true"] { color: var(--fq-ui-accent); }
 #fq-library-home .fq-lib-filter[aria-pressed="true"]::before { content: '★ '; }
-#fq-library-home .fq-lib-crumb { display: flex; align-items: baseline; gap: 12px; margin: 18px 0 2px; padding-bottom: 10px; border-bottom: 1px solid var(--fq-lib-hair); }
+#fq-library-home .fq-lib-crumb { display: flex; align-items: center; gap: 12px; margin: 18px 0 2px; padding-bottom: 10px; border-bottom: 1px solid var(--fq-lib-hair); }
+#fq-library-home .fq-lib-new-chat { flex: none; margin: 0 0 0 auto; padding: 7px 12px; min-height: 36px; font-size: 13px; white-space: nowrap; }
 #fq-library-home .fq-lib-crumb h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--fq-ui-ink); font: 600 20px/1.3 var(--fq-lib-serif); text-overflow: ellipsis; white-space: nowrap; }
 #fq-library-home .fq-lib-back { flex: 0 0 auto; margin: 0; padding: 4px 0; border: 0; background: transparent; box-shadow: none; color: var(--fq-muted); font-size: 13px; cursor: pointer; }
 #fq-library-home .fq-lib-back::before { content: '‹ '; font-size: 16px; }
