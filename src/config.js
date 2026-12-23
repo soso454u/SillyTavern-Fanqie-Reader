@@ -122,6 +122,12 @@ export function normalizeMarks(entries) {
       return clean;
     });
 }
+function normalizeReadingDays(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const days = Object.entries(value).filter(([day, seconds]) => /^\d{4}-\d\d-\d\d$/.test(day) && Number.isSafeInteger(seconds) && seconds > 0)
+    .sort(([a], [b]) => a < b ? -1 : 1).slice(-1100).map(([day, seconds]) => [day, Math.min(86400, seconds)]);
+  return days.length ? Object.fromEntries(days) : null;
+}
 export function normalizeRecord(record) {
   if (!record || typeof record !== 'object') return { id: 0, ratio: 0, readingSeconds: 0, bookmarks: [], titles: {} };
   const n = Number(record.id);
@@ -147,6 +153,8 @@ export function normalizeRecord(record) {
     readingSeconds: Number.isSafeInteger(record.readingSeconds) ? Math.max(0, Math.min(31536000, record.readingSeconds)) : 0,
     titles,
   };
+  const readingDays = normalizeReadingDays(record.readingDays);
+  if (readingDays) normalized.readingDays = readingDays;
   if (record.bookPreset && typeof record.bookPreset === 'object' && !Array.isArray(record.bookPreset)) {
     normalized.bookPreset = {
       active: record.bookPreset.active === true,
@@ -167,10 +175,14 @@ export function mergeRecords(primary, secondary) {
   const preferred = aTime !== bTime ? aTime > bTime ? a : b : a.id !== b.id ? a.id > b.id ? a : b : a.ratio !== b.ratio ? a.ratio > b.ratio ? a : b : a;
   const fallback = preferred === a ? b : a;
   if (!preferred.endAt) delete fallback.endAt;
+  const readingDays = a.readingDays || b.readingDays ? { ...b.readingDays } : null;
+  for (const [day, seconds] of Object.entries(a.readingDays ?? {})) readingDays[day] = Math.max(readingDays[day] ?? 0, seconds);
+  const mergedReadingDays = normalizeReadingDays(readingDays);
   return {
     ...fallback, ...preferred,
     bookmarks: [...new Set([...fallback.bookmarks, ...preferred.bookmarks])].slice(-500),
     readingSeconds: Math.max(a.readingSeconds, b.readingSeconds),
+    ...(mergedReadingDays ? { readingDays: mergedReadingDays } : {}),
     titles: { ...fallback.titles, ...preferred.titles },
   };
 }

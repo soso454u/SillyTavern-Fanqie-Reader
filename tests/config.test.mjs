@@ -9,7 +9,13 @@ import { NativeThemeIsolation, NativeUIColorBridge } from '../src/native-ui.js';
 import { resolveTapZone } from '../src/ergonomics.js';
 import { computeBookStats } from '../src/stats-card.js';
 import { normalize, normalizeRecord, mergeRecords, mergeMarks, resolveColors, contrast, themeSnapshot, effectiveBackground, effectiveImage } from '../src/config.js';
-import { normalizeShare, shareSnapshot } from '../src/share-settings.js';
+import { normalizeShare, shareSnapshot, SHARE_LAYOUTS, SHARE_LAYOUT_GROUPS } from '../src/share-settings.js';
+
+test('分享版式分类完整且互不重复', () => {
+  const categorized = SHARE_LAYOUT_GROUPS.filter(([id]) => !['recent', 'all'].includes(id)).flatMap(([, , keys]) => keys);
+  assert.equal(new Set(categorized).size, categorized.length);
+  assert.deepEqual([...categorized].sort(), Object.keys(SHARE_LAYOUTS).sort());
+});
 
 test('装饰位置按白名单保存并限制在画布百分比范围内', () => {
   const state = normalizeShare({
@@ -216,6 +222,14 @@ test('阅读时长记录兼容旧数据，并在聊天记录合并时保留较�
   assert.equal(stats.readingSeconds, 3661);
   assert.equal(stats.totalChapters, 2);
   assert.ok(stats.readChars > 0 && stats.readChars < stats.totalChars);
+});
+
+test('按日阅读时长随记录保存，合并时同一天取较大值', () => {
+  const a = normalizeRecord({ readingSeconds: 90, readingDays: { '2026-12-22': 30, '2026-12-23': 60, bad: 5, '2026-12-24': -1 } });
+  assert.deepEqual(a.readingDays, { '2026-12-22': 30, '2026-12-23': 60 });
+  assert.equal('readingDays' in normalizeRecord({ readingSeconds: 90 }), false);
+  assert.deepEqual(mergeRecords(a, { readingDays: { '2026-12-21': 15, '2026-12-23': 45 } }).readingDays, { '2026-12-21': 15, '2026-12-22': 30, '2026-12-23': 60 });
+  assert.deepEqual(mergeRecords({ id: 1 }, a).readingDays, a.readingDays);
 });
 
 test('单手翻页热区区分左右翻页、中间菜单与纯滑动模式', () => {

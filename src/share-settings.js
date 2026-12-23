@@ -19,12 +19,12 @@ export const SHARE_LAYOUTS = {
   typewriter: '打字机密函', starchart: '星象航海图', dialogue: '双人剧本',
 };
 export const SHARE_LAYOUT_GROUPS = Object.freeze([
+  ['recent', '最近', null],
   ['all', '全部', null],
-  ['featured', '精选', ['dialogue', 'vogue', 'kinfolk', 'brutalist', 'broadsheet', 'filmstrip', 'cinema-strip', 'lookbook', 'editorial', 'director', 'bauhaus', 'moonlit', 'polaroid', 'cinnabar', 'ticket', 'auroraglass', 'botanical', 'forestquote', 'inkletter', 'berlin', 'bookspread']],
-  ['magazine', '杂志', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'lookbook', 'editorial', 'bookspread', 'journal', 'clipping']],
-  ['literary', '书卷', ['dialogue', 'broadsheet', 'kinfolk', 'editorial', 'bauhaus', 'cinnabar', 'botanical', 'paper', 'journal', 'landscape', 'archive', 'inkletter', 'bookspread', 'airmail', 'vertical', 'library', 'typewriter']],
-  ['cinema', '光影', ['dialogue', 'filmstrip', 'cinema-strip', 'lookbook', 'vogue', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'berlin', 'cinema', 'starlight', 'vinyl', 'radio', 'starchart']],
-  ['cute', '手帐', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat', 'calendar', 'sticky', 'airmail']],
+  ['magazine', '杂志画报', ['vogue', 'kinfolk', 'brutalist', 'broadsheet', 'lookbook', 'editorial', 'berlin', 'bookspread', 'journal', 'clipping']],
+  ['literary', '书卷信笺', ['dialogue', 'bauhaus', 'cinnabar', 'botanical', 'inkletter', 'paper', 'landscape', 'archive', 'airmail', 'vertical', 'library', 'typewriter']],
+  ['cinema', '光影胶片', ['filmstrip', 'cinema-strip', 'director', 'moonlit', 'polaroid', 'ticket', 'auroraglass', 'forestquote', 'cinema', 'starlight', 'vinyl', 'radio', 'starchart']],
+  ['cute', '手帐可爱', ['chiikawa', 'christmas', 'diary', 'notebook', 'butterfly', 'cat', 'calendar', 'sticky']],
 ]);
 // 合并同题材重复模板与旧版移除键，确保用户已保存模板自动无缝映射。
 export const SHARE_LAYOUT_ALIASES = Object.freeze({
@@ -214,8 +214,9 @@ export function readShareLibrary() {
     }
     // 旧版只保存最后使用的参数，将它们归到当时所选的版式。
     if (data.last) backgroundByLayout[last.layout] = shareBackgroundValues(last);
-    return { last, backgroundByLayout, templates: Array.isArray(data.templates) ? data.templates.slice(0,50).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0,40), settings: shareSnapshot(t.settings), policies: safeSharePolicies(t.policies) })) : [] };
-  } catch { return { last: normalizeShare(), backgroundByLayout: {}, templates: [] }; }
+    const recentLayouts = Array.isArray(data.recentLayouts) ? [...new Set(data.recentLayouts.filter(key => Object.hasOwn(SHARE_LAYOUTS, key)))].slice(0, 6) : [];
+    return { last, backgroundByLayout, recentLayouts, templates: Array.isArray(data.templates) ? data.templates.slice(0,50).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0,40), settings: shareSnapshot(t.settings), policies: safeSharePolicies(t.policies) })) : [] };
+  } catch { return { last: normalizeShare(), backgroundByLayout: {}, recentLayouts: [], templates: [] }; }
 }
 export function safeSharePolicies(people = []) {
   return (Array.isArray(people)?people:[]).slice(0,100).filter(p=>p&&typeof p==='object').map(p => ({ role: ['char','user','npc'].includes(p.role) ? p.role : 'npc', mode: ['original','hidden','anonymous','custom'].includes(p.mode) ? p.mode : 'original', color: /^#[\da-f]{6}$/i.test(p.color) ? p.color : '#7c8273' }));

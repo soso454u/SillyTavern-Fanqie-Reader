@@ -576,6 +576,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     const group = (title, rows) => element('section', { class: 'fq-mine-group' }, [element('h3', { text: title }), element('div', { class: 'fq-mine-list' }, rows)]);
     const readingGroup = group('阅读', [
       row('fa-solid fa-book-open-reader', '阅读设置', () => editorial.openReadingSettings(), '字体 · 配色 · 翻页', images['fq-reader-drawer']),
+      row('fa-solid fa-chart-simple', '年度阅读报告', () => r.action('year-report'), '看了多久 · 哪本最多'),
       row('fa-solid fa-layer-group', '管理书架', () => { if (!homepage) dialog.close(); editorial.openSavedShelf(); }, '置顶 · 封面 · 移出'),
     ]);
     if (editorial.library) {

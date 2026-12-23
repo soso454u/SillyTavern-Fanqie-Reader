@@ -18,6 +18,7 @@ import { ReaderAnnotations } from './annotations.js';
 import { NativeUIColorBridge, NativeThemeIsolation } from './native-ui.js';
 import { openEbookDialog } from './ebook.js';
 import { ReadingTimeTracker, openReadingReportDialog } from './stats-card.js';
+import { openYearReport, readingDayKey } from './year-report.js';
 import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword, createSearchIndex } from './radar-timeline.js';
 import { ReaderCommentHook } from './comment-hook.js';
 import { fetchCommentModels } from './comment-api.js';
@@ -1681,8 +1682,8 @@ export class Reader {
     this.readingTracker?.stop();
     this.readingTracker = new ReadingTimeTracker(seconds => {
       if (!this.active || !this.chatKey || seconds <= 0) return;
-      const record = this.record();
-      this.writeRecord({ ...record, readingSeconds: Math.min(31536000, (record.readingSeconds || 0) + seconds) });
+      const record = this.record(), day = readingDayKey();
+      this.writeRecord({ ...record, readingSeconds: Math.min(31536000, (record.readingSeconds || 0) + seconds), readingDays: { ...record.readingDays, [day]: (record.readingDays?.[day] || 0) + seconds } });
     });
     this.readingTracker.start();
     if (!this.readingActivityBound) {
@@ -2075,6 +2076,7 @@ export class Reader {
       command('书架', '人物与词条', act('lore-editor'), { keywords: 'lore 词条 人物 设定' }),
       command('书架', '替换词典', act('text-replacer'), { keywords: 'replace 替换' }),
       command('书架', '阅读统计', act('reading-stats'), { keywords: 'stats 统计 报告' }),
+      command('书架', '年度阅读报告', act('year-report'), { keywords: 'year 年度 统计 报告 时长 时间 排行' }),
       command('数据', '数据管理', act('data-manager'), { keywords: 'storage 存储 占用 备份 恢复' }),
       command('数据', '备份全部数据', act('export-all-data'), { keywords: 'backup export 导出 备份' }),
       command('数据', '恢复备份…', act('import-all-data'), { keywords: 'restore import 导入 恢复' }),
@@ -2296,6 +2298,7 @@ export class Reader {
     if (action === 'toc-next') { this.tocOffset = Math.min(Math.max(0, this.tocCount - 1), this.tocOffset + 60); this.renderToc(); }
     if (action === 'toc-prev') { this.tocOffset = Math.max(0, this.tocOffset - 60); this.renderToc(); }
     if (action === 'share') await this.annotations.openShare();
+    if (action === 'year-report') openYearReport(this);
     if (action === 'reading-stats') {
       const context = this.host.context();
       const bookTitle = context.groups?.find(g => String(g.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '未命名故事';

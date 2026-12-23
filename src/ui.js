@@ -221,7 +221,7 @@ export function buildPanel(signal, onAction, onSetting) {
     if (!isChoice) control.dataset.setting = key;
     const [rootKey, subKey] = key.split('.'), base = subKey ? null : DEFAULTS[rootKey];
     const resetTitle = Array.isArray(kind) && typeof kind[0] === 'number' ? `恢复${title}默认值（${formatSetting(key, base, unit)}）` : `恢复${title}默认值`;
-    fields[key] = element('div', { class: `fq-field${isChoice ? inlineChoice ? ' fq-inline-choice' : ' fq-choice-field' : ''}${kind === 'check' ? ' fq-switch-field' : ''}`, 'data-field': key }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: resetTitle, 'aria-label': resetTitle, text: '↺' })]);
+    fields[key] = element('div', { class: `fq-field${isChoice ? inlineChoice ? ' fq-inline-choice' : ` fq-choice-field${choiceLayout[key] ?? ''}` : ''}${kind === 'check' ? ' fq-switch-field' : ''}`, 'data-field': key }, [label, control, element('button', { type: 'button', class: 'fq-reset', 'data-reset': key, title: resetTitle, 'aria-label': resetTitle, text: '↺' })]);
   }
   for (const [tab, entries] of Object.entries(groups)) for (const [title, keys] of entries) {
     const content = [];
@@ -297,7 +297,7 @@ export function buildPanel(signal, onAction, onSetting) {
     element('div', { class: 'fq-actions' }, [element('button', { type: 'button', class: 'fq-toolbar-reset', 'data-reset': 'toolbar', text: '恢复默认菜单' })]),
   ]));
   section('自动滚屏').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note('上下滑动时生效；触摸、滚轮或生成回复时自动暂停。'));
-  section('摘录与批注').append(element('div', { class: 'fq-actions' }, [button('excerpts', '打开摘录本'), button('notebook', '名场面手账本'), button('export-notes', '导出摘录'), button('export-ebook', '导出电子书')]));
+  section('摘录与批注').append(element('div', { class: 'fq-actions' }, [button('excerpts', '打开摘录本'), button('notebook', '名场面手账本'), button('export-notes', '导出摘录'), button('export-ebook', '导出电子书'), button('year-report', '年度阅读报告')]));
   section('段评与 AI 书友').append(
     element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),
     element('div', { id: 'fq-comment-api-actions', class: 'fq-actions' }, [button('save-comment-key', '保存 Key'), button('clear-comment-key', '清除 Key'), button('fetch-comment-models', '获取模型')]),
@@ -471,6 +471,13 @@ export function setCommentModels(panel, models = []) {
   const customApi = !panel.querySelector('[data-field="commentApiBaseUrl"]').hidden;
   panel.querySelector('#fq-comment-model-picker').hidden = !customApi || !models.length;
 }
+const choiceLayout = { theme: ' fq-choice-cards fq-choice-full', mode: ' fq-choice-cards fq-choice-full', readerStyle: ' fq-choice-cards fq-choice-full', commentVibe: ' fq-choice-full' };
+function markSegment(list, attribute) {
+  const buttons = [...list.children], at = buttons.findIndex(button => button.getAttribute(attribute) === 'true');
+  list.style.setProperty('--fq-seg-count', buttons.length);
+  list.style.setProperty('--fq-seg-index', Math.max(0, at));
+  list.style.setProperty('--fq-seg-on', at < 0 ? 0 : 1);
+}
 // 连续拖动排版滑块时，主面板和阅读浮层只需同步同一项。
 export function syncTypographySlider(panel, sheet, state, key) {
   const field = panel.querySelector(`[data-field="${key}"]`);
@@ -497,6 +504,7 @@ export function syncPanel(panel, state) {
     if (button.getAttribute('aria-checked') !== String(selected)) button.setAttribute('aria-checked', String(selected));
     button.tabIndex = (key === 'theme' ? match : selected) ? 0 : -1;
   }
+  for (const list of panel.querySelectorAll('.fq-choices:not(.fq-choices-mode, .fq-choices-theme, .fq-choices-commentVibe)')) markSegment(list, 'aria-checked');
   for (const output of panel.querySelectorAll('[data-output]')) { const text = formatSetting(output.dataset.output, state[output.dataset.output], output.dataset.unit, true); if (output.value !== text) output.value = text; }
   for (const reset of panel.querySelectorAll('[data-reset]')) {
     const [key] = reset.dataset.reset.split('.');
@@ -669,6 +677,7 @@ export function syncReadingSheet(sheet, state) {
     const key = button.dataset.sheetChoice, pressed = key === 'theme' ? !state.customColors && state.theme === button.dataset.value : (key === 'background' ? effectiveBackground(state) : state[key]) === button.dataset.value;
     button.setAttribute('aria-pressed', String(pressed));
   }
+  for (const list of sheet.querySelectorAll('.fq-sheet-segment')) markSegment(list, 'aria-pressed');
   sheet.querySelector('[data-sheet-action="night"]').textContent = state.theme === 'night' ? '日间' : '夜间';
 }
 
@@ -685,7 +694,7 @@ export function buildDirectorySheet(signal, onAction) {
       element('div', { class: 'fq-directory-tabs', role: 'group', 'aria-label': '章节范围' }, [button('all-chapters', '目录', { 'aria-pressed': 'true' }), button('bookmarks', '收藏', { 'aria-pressed': 'false' }), button('annotations', '摘录本', { 'aria-pressed': 'false' }), button('volumes', '分卷', { 'aria-pressed': 'false' }), button('timeline', '时间线', { 'aria-pressed': 'false' }), button('radar', '检索雷达', { 'aria-pressed': 'false' })]),
       element('span', { id: 'fq-directory-total' }), button('toc-order', '倒序'),
     ]),
-    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('reading-recap', '前情定位'), button('bookshelf', '我的书架'), button('lore-editor', '词条'), button('text-replacer', '替换词典'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏')]),
+    element('div', { class: 'fq-directory-shortcuts' }, [button('latest', '最新章节'), button('position', '上次位置'), button('reading-recap', '前情定位'), button('bookshelf', '我的书架'), button('lore-editor', '词条'), button('text-replacer', '替换词典'), button('export-ebook', '导出本书'), button('export-notes', '导出摘录'), button('reading-stats', '阅读统计'), button('year-report', '年度报告'), button('notebook', '手账本'), button('toggle-autoscroll', '自动滚屏')]),
     element('div', { id: 'fq-directory-mood', hidden: '' }),
     element('p', { id: 'fq-directory-status', role: 'status', 'aria-live': 'polite' }),
     element('div', { id: 'fq-toc', class: 'fq-toc', 'aria-label': '章节列表' }),
