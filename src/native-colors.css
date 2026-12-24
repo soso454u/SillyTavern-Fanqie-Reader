@@ -129,6 +129,27 @@ body .fq-native-ui input[type="checkbox"]:not(#chat .mes_text *)::before {
   box-shadow: inset 1em 1em var(--fq-on-accent);
 }
 
+/* 标签补全菜单可挂在角色面板外。仅在对应输入框聚焦时接管，避免影响其他补全菜单。 */
+body:has(:is(#tagInput, #groupTagInput):focus) .ui-autocomplete.ui-widget-content {
+  background: var(--fq-panel) !important;
+  color: var(--fq-ui-ink, var(--fq-ink)) !important;
+  border-color: var(--fq-line) !important;
+  text-shadow: none;
+}
+body:has(:is(#tagInput, #groupTagInput):focus) .ui-autocomplete .ui-menu-item {
+  opacity: 1;
+  color: inherit;
+}
+body:has(:is(#tagInput, #groupTagInput):focus) .ui-autocomplete .ui-menu-item:is(:hover, :active, .ui-state-active, :has(.ui-state-active)) {
+  background: var(--fq-selection);
+  color: var(--fq-selection-ink);
+}
+body:has(:is(#tagInput, #groupTagInput):focus) .ui-autocomplete .ui-menu-item-wrapper {
+  background: transparent;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+}
+
 /* Select2 会自行绘制背景，需要与普通下拉框分开覆盖。 */
 body .fq-native-ui .select2-container :is(.select2-selection--single, .select2-selection--multiple),
 body .fq-native-ui .select2-dropdown,
