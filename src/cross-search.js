@@ -10,6 +10,8 @@ import { shelfFileId, chatLabel } from './bookshelf.js';
 
 const CROSS_PAGE = 40, CROSS_PER_CHAT = 50, CROSS_CONTEXT = 32;
 const CROSS_CACHE_CHARS = 6e6;
+const CROSS_SEARCH_URL = '/api/chats/search';
+const CROSS_MAX_PARALLEL = 3, CROSS_SLOW_MS = 1500;
 
 // 标点、空格和大小写不影响匹配；at 记录每个保留字在原文中的位置。
 export function foldSearchText(text) {
@@ -69,7 +71,7 @@ export function crossTargets(context) {
   ].sort((a, b) => b.at - a.at);
 }
 
-// 初筛和读取正文共用限流窗口。一次只请求一本，分页等待和停止后都没有预取任务。
+// 初筛和读取正文共用限流窗口。
 async function fetchCrossRows(url, body, headers, signal) {
   const controller = new AbortController();
   let timer, cancel;
@@ -77,7 +79,7 @@ async function fetchCrossRows(url, body, headers, signal) {
   const interrupted = new Promise((_, reject) => {
     cancel = () => { reject(signal.reason ?? new Error('请求超时')); controller.abort(); };
     signal.addEventListener('abort', cancel, { once: true });
-    timer = setTimeout(cancel, url === '/api/chats/search' ? 12000 : 30000);
+    timer = setTimeout(cancel, url === CROSS_SEARCH_URL ? 12000 : 30000);
   });
   try {
     const response = await Promise.race([fetch(url, {
@@ -104,35 +106,51 @@ function crossDelay(ms, signal) {
 
 export async function* crossSearchBooks({ context, headers, query, signal, cache, onProgress = () => {}, onWait = () => {}, throttle = {} }) {
   const targets = crossTargets(context);
+  let parallel = 1, recoveryBatches = 0;
   let failed = 0, consecutive = 0;
-  const request = async (url, body) => {
+  const waitForWindow = async () => {
+    signal.throwIfAborted();
+    const delay = (throttle.until || 0) - Date.now();
+    if (delay <= 0) return;
+    if (delay > 8000) throw new Error(`请求受限，请 ${Math.ceil(delay / 1000)} 秒后再搜索。`);
+    onWait(`请求受限，${Math.ceil(delay / 1000)} 秒后重试`);
+    signal.throwIfAborted();
+    await crossDelay(delay, signal);
+  };
+  const read = async (url, body, retry = false) => {
+    signal.throwIfAborted();
+    const started = performance.now();
+    let result;
+    try { result = await fetchCrossRows(url, body, headers, signal); }
+    catch { signal.throwIfAborted(); result = { status: 0 }; }
+    signal.throwIfAborted();
+    if (!Array.isArray(result.rows) || performance.now() - started >= CROSS_SLOW_MS) {
+      parallel = 1; recoveryBatches = 2;
+    }
+    const { status, retryAfter } = result;
+    if (status === 429 || (status === 503 && retryAfter)) {
+      const wait = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+      const ms = Math.max(retry ? 4000 : 1000, Number.isFinite(wait) ? wait : 0);
+      // 同批响应可能乱序，较短的 Retry-After 不能覆盖更长的等待。
+      throttle.until = Math.max(throttle.until || 0, Date.now() + ms);
+      result.limited = true;
+    }
+    return result;
+  };
+  const request = async (url, body, result) => {
     // 仅对短暂故障重试原请求一次。切换关键词或重新打开搜索也遵守服务器的等待时间。
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
-      const delay = (throttle.until || 0) - Date.now();
-      if (delay > 0) {
-        if (delay > 8000) throw new Error(`请求受限，请 ${Math.ceil(delay / 1000)} 秒后再搜索。`);
-        onWait(`请求受限，${Math.ceil(delay / 1000)} 秒后重试`);
-        signal.throwIfAborted();
-        await crossDelay(delay, signal);
-        signal.throwIfAborted();
+      if (!result || attempt) {
+        await waitForWindow();
+        result = await read(url, body, attempt > 0);
       }
-      let result;
-      try { result = await fetchCrossRows(url, body, headers, signal); }
-      catch {
-        signal.throwIfAborted();
-        result = { status: 0 };
-      }
-      signal.throwIfAborted();
-      const { rows, status, retryAfter } = result;
+      const { rows, status, limited } = result;
       if (Array.isArray(rows)) { consecutive = 0; return rows; }
-      if (status === 404 && url === '/api/chats/search') throw new Error('当前酒馆版本没有聊天搜索接口，请先更新酒馆。');
+      if (status === 404 && url === CROSS_SEARCH_URL) throw new Error('当前酒馆版本没有聊天搜索接口，请先更新酒馆。');
       if (status === 401 || status === 403) throw new Error('酒馆拒绝了搜索请求，请检查登录状态。');
-      if (status === 429 || (status === 503 && retryAfter)) {
-        const wait = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
-        const ms = Math.max(attempt ? 4000 : 1000, Number.isFinite(wait) ? wait : 0);
-        throttle.until = Date.now() + ms;
-        if (attempt) throw new Error(`请求受限，请 ${Math.ceil(ms / 1000)} 秒后再搜索。`);
+      if (limited) {
+        if (attempt) throw new Error(`请求受限，请 ${Math.ceil((throttle.until - Date.now()) / 1000)} 秒后再搜索。`);
         continue;
       }
       const transient = status === 0 || status === 408 || status >= 500;
@@ -148,11 +166,25 @@ export async function* crossSearchBooks({ context, headers, query, signal, cache
       return null;
     }
   };
+  let batch = [];
   for (let index = 0; index < targets.length; index++) {
     signal.throwIfAborted();
     onProgress(index, targets.length, failed);
     const target = targets[index], seen = new Set();
-    const files = await request('/api/chats/search', target.groupId ? { query: query.server, group_id: target.groupId } : { query: query.server, avatar_url: target.avatar });
+    if (!batch.length) {
+      // 只并发初筛。收齐本批再按书架顺序处理，重试、下载正文和分页等待期间不预取下一批。
+      await waitForWindow();
+      const connection = globalThis.navigator?.connection;
+      if (connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)) parallel = 1;
+      batch = await Promise.all(targets.slice(index, index + parallel).map(async item => {
+        const body = item.groupId ? { query: query.server, group_id: item.groupId } : { query: query.server, avatar_url: item.avatar };
+        return { body, result: await read(CROSS_SEARCH_URL, body) };
+      }));
+      if (recoveryBatches) recoveryBatches--;
+      else parallel = Math.min(CROSS_MAX_PARALLEL, parallel + 1);
+    }
+    const { body, result } = batch.shift();
+    const files = await request(CROSS_SEARCH_URL, body, result);
     if (!files) continue;
     const order = file => Number(file.last_mes) || Date.parse(file.last_mes) || 0;
     for (const file of files.sort((a, b) => order(b) - order(a))) {
