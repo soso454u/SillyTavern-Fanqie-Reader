@@ -69,45 +69,102 @@ export function crossTargets(context) {
   ].sort((a, b) => b.at - a.at);
 }
 
-// 逐本产出结果：由酒馆服务器筛出命中的存档，只下载这些；调用方不再取时，后面的请求也不会发出。
-export async function* crossSearchBooks({ context, headers, query, signal, cache, onProgress = () => {} }) {
+// 初筛和读取正文共用限流窗口。一次只请求一本，分页等待和停止后都没有预取任务。
+async function fetchCrossRows(url, body, headers, signal) {
+  const controller = new AbortController();
+  let timer, cancel;
+  // 超时覆盖响应体读取；即使手机浏览器未及时中止网络，也不再等待或使用迟到的结果。
+  const interrupted = new Promise((_, reject) => {
+    cancel = () => { reject(signal.reason ?? new Error('请求超时')); controller.abort(); };
+    signal.addEventListener('abort', cancel, { once: true });
+    timer = setTimeout(cancel, url === '/api/chats/search' ? 12000 : 30000);
+  });
+  try {
+    const response = await Promise.race([fetch(url, {
+      method: 'POST', headers: headers(), signal: controller.signal, cache: 'no-cache', body: JSON.stringify(body),
+    }), interrupted]);
+    if (!response.ok) {
+      controller.abort();
+      return { status: response.status, retryAfter: response.headers?.get?.('Retry-After') };
+    }
+    const rows = await Promise.race([response.json(), interrupted]);
+    return { rows };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+  }
+}
+function crossDelay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); resolve(); }, ms);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+export async function* crossSearchBooks({ context, headers, query, signal, cache, onProgress = () => {}, onWait = () => {}, throttle = {} }) {
+  const targets = crossTargets(context);
+  let failed = 0, consecutive = 0;
   const request = async (url, body) => {
-    const response = await fetch(url, { method: 'POST', headers: headers(), signal, cache: 'no-cache', body: JSON.stringify(body) });
-    if (response.status === 404) throw new Error('当前酒馆版本没有聊天搜索接口，请先更新酒馆。');
-    if (!response.ok) throw new Error('搜索聊天失败，请稍后重试。');
-    return response.json();
+    // 仅对短暂故障重试原请求一次。切换关键词或重新打开搜索也遵守服务器的等待时间。
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      const delay = (throttle.until || 0) - Date.now();
+      if (delay > 0) {
+        if (delay > 8000) throw new Error(`请求受限，请 ${Math.ceil(delay / 1000)} 秒后再搜索。`);
+        onWait(`请求受限，${Math.ceil(delay / 1000)} 秒后重试`);
+        signal.throwIfAborted();
+        await crossDelay(delay, signal);
+        signal.throwIfAborted();
+      }
+      let result;
+      try { result = await fetchCrossRows(url, body, headers, signal); }
+      catch {
+        signal.throwIfAborted();
+        result = { status: 0 };
+      }
+      signal.throwIfAborted();
+      const { rows, status, retryAfter } = result;
+      if (Array.isArray(rows)) { consecutive = 0; return rows; }
+      if (status === 404 && url === '/api/chats/search') throw new Error('当前酒馆版本没有聊天搜索接口，请先更新酒馆。');
+      if (status === 401 || status === 403) throw new Error('酒馆拒绝了搜索请求，请检查登录状态。');
+      if (status === 429 || (status === 503 && retryAfter)) {
+        const wait = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+        const ms = Math.max(attempt ? 4000 : 1000, Number.isFinite(wait) ? wait : 0);
+        throttle.until = Date.now() + ms;
+        if (attempt) throw new Error(`请求受限，请 ${Math.ceil(ms / 1000)} 秒后再搜索。`);
+        continue;
+      }
+      const transient = status === 0 || status === 408 || status >= 500;
+      if (transient && !attempt) {
+        onWait('连接不稳定，正在重试');
+        signal.throwIfAborted();
+        await crossDelay(500, signal);
+        continue;
+      }
+      failed++;
+      consecutive = transient ? consecutive + 1 : 0;
+      if (consecutive >= 2) throw new Error('连续读取失败，请检查网络后重试。');
+      return null;
+    }
   };
-  const targets = crossTargets(context), ahead = new Map();
-  const list = index => {
-    if (index >= targets.length || ahead.has(index)) return ahead.get(index);
-    const target = targets[index];
-    const task = request('/api/chats/search', target.groupId ? { query: query.server, group_id: target.groupId } : { query: query.server, avatar_url: target.avatar });
-    task.catch(() => {});
-    ahead.set(index, task);
-    return task;
-  };
-  let failed = 0;
   for (let index = 0; index < targets.length; index++) {
     signal.throwIfAborted();
     onProgress(index, targets.length, failed);
-    for (let next = index; next < index + 4; next++) list(next);
     const target = targets[index], seen = new Set();
-    let files;
-    try { files = await list(index); } catch (error) {
-      if (signal.aborted || /更新酒馆/.test(error.message)) throw error;
-      failed++; continue;
-    } finally { ahead.delete(index); }
-    if (!Array.isArray(files)) continue;
+    const files = await request('/api/chats/search', target.groupId ? { query: query.server, group_id: target.groupId } : { query: query.server, avatar_url: target.avatar });
+    if (!files) continue;
     const order = file => Number(file.last_mes) || Date.parse(file.last_mes) || 0;
     for (const file of files.sort((a, b) => order(b) - order(a))) {
       signal.throwIfAborted();
       const name = shelfFileId(file), cacheKey = [target.key, name, file.file_size, file.last_mes].join('\u0001');
       let messages = cache.get(cacheKey);
       if (!messages) {
-        try {
-          messages = slimChatMessages(target.groupId ? await request('/api/chats/group/get', { id: name })
-            : await request('/api/chats/get', { ch_name: target.name, file_name: name, avatar_url: target.avatar }));
-        } catch (error) { if (signal.aborted) throw error; failed++; continue; }
+        const rows = target.groupId ? await request('/api/chats/group/get', { id: name })
+          : await request('/api/chats/get', { ch_name: target.name, file_name: name, avatar_url: target.avatar });
+        signal.throwIfAborted();
+        if (!rows) continue;
+        messages = slimChatMessages(rows);
         cache.set(cacheKey, messages);
       }
       const { hits, total } = searchChatMessages(messages, query);
@@ -116,6 +173,7 @@ export async function* crossSearchBooks({ context, headers, query, signal, cache
       if (fresh.length) yield { book: { bookKey: `${target.key}:${name}`, avatar: target.avatar, groupId: target.groupId ?? null, characterName: target.name, chatFile: name, title: name }, hits: fresh, total: total - hits.length + fresh.length };
     }
   }
+  signal.throwIfAborted();
   onProgress(targets.length, targets.length, failed);
 }
 // 按正文字数限量，先淘汰最久没用的聊天。
@@ -147,6 +205,7 @@ export function openCrossSearch({ context, headers, signal, saved, query = '', o
   const more = editorialButton('继续往下找', () => resume?.()); more.classList.add('fq-cross-more'); more.hidden = true;
   dialog.body.append(form, status, list, more);
   const cache = createCrossCache();
+  const throttle = saved.throttle ??= {};
   let search = null, resume = null, shown = 0;
   const say = text => { status.textContent = text; };
   dialog.report = say;
@@ -180,34 +239,51 @@ export function openCrossSearch({ context, headers, signal, saved, query = '', o
     list.append(card); shown += hits.length;
   };
   const run = async () => {
+    search?.abort();
+    search = resume = null; more.hidden = true; go.textContent = '搜索';
     const parsed = parseCrossQuery(input.value);
     if (parsed.length < 2) { say('至少输入两个字。'); return; }
-    search?.abort(); const mine = search = new AbortController();
+    const mine = search = new AbortController();
     const stop = () => mine.abort(); dialog.signal.addEventListener('abort', stop, { once: true });
     Object.assign(saved, { query: input.value.trim(), results: [], status: '', scroll: 0, complete: false });
-    list.replaceChildren(); more.hidden = true; resume = null; shown = 0;
+    list.replaceChildren(); shown = 0;
     go.textContent = '停止';
     let done = 0, count = 0, missed = 0, target = CROSS_PAGE;
     const summary = tail => `${shown ? `找到 ${shown} 章，来自 ${saved.results.length} 个聊天` : '还没找到'}${tail}`;
     const failed = () => missed ? `（${missed} 处读取失败）` : '';
     try {
-      for await (const result of crossSearchBooks({ context, headers, query: parsed, signal: mine.signal, cache, onProgress: (at, total, lost) => { done = at; count = total; missed = lost; say(summary(` · 正在找第 ${Math.min(at + 1, total)} / ${total} 本`)); } })) {
+      const results = crossSearchBooks({
+        context, headers, query: parsed, signal: mine.signal, cache, throttle,
+        onWait: text => say(summary(` · ${text}`)),
+        onProgress: (at, total, lost) => {
+          done = at; count = total; missed = lost;
+          say(summary(` · 正在找第 ${Math.min(at + 1, total)} / ${total} 本`));
+        },
+      });
+      for await (const result of results) {
+        mine.signal.throwIfAborted();
         append(result); saved.results.push(result);
         if (shown < target) continue;
         // 结果够看了就停下，不替用户把剩下的聊天全部下载。
         target = shown + CROSS_PAGE;
         say(summary(` · 已找 ${done + 1} / ${count} 本${failed()}`)); go.textContent = '搜索'; more.hidden = false;
-        await new Promise((resolve, reject) => { resume = resolve; mine.signal.addEventListener('abort', () => reject(mine.signal.reason), { once: true }); });
+        await new Promise(resolve => {
+          resume = () => { mine.signal.removeEventListener('abort', resume); resolve(); };
+          mine.signal.addEventListener('abort', resume, { once: true });
+        });
+        mine.signal.throwIfAborted();
         resume = null; more.hidden = true; go.textContent = '停止';
       }
-      saved.complete = true;
-      say(shown ? summary(`，已全部找完${failed()}`) : `所有聊天里都没有找到${failed()}。换个更短的词试试。`);
+      mine.signal.throwIfAborted();
+      saved.complete = !missed;
+      if (missed) say(summary(`，部分聊天未能检索${failed()}`));
+      else say(shown ? summary('，已全部找完') : '所有聊天里都没有找到。换个更短的词试试。');
     } catch (error) {
       if (search !== mine || dialog.signal.aborted) return;
-      say(mine.signal.aborted ? summary('，已停止') : error.message);
+      say(mine.signal.aborted ? summary('，已停止') : summary(`，搜索未完成。${error.message}`));
     } finally {
       dialog.signal.removeEventListener('abort', stop);
-      if (search === mine) { search = null; resume = null; more.hidden = true; go.textContent = '搜索'; saved.status = status.textContent; }
+      if (search === mine && !dialog.signal.aborted) { search = null; resume = null; more.hidden = true; go.textContent = '搜索'; saved.status = status.textContent; }
     }
   };
   form.addEventListener('submit', event => {

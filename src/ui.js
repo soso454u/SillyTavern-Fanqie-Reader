@@ -300,7 +300,11 @@ export function buildPanel(signal, onAction, onSetting) {
     element('div', { class: 'fq-actions' }, [element('button', { type: 'button', class: 'fq-toolbar-reset', 'data-reset': 'toolbar', text: '恢复默认菜单' })]),
   ]));
   section('自动滚屏').append(element('div', { class: 'fq-actions' }, [button('toggle-autoscroll', '开启自动滚屏')]), note(`上下滑动时生效；触摸、滚轮或生成回复时自动暂停。${canKeepScreenAwake() ? '滚动时屏幕保持常亮，暂停后恢复。' : '当前浏览器或访问地址不支持屏幕常亮，通常需要 https 地址。'}`));
-  section('听书').append(element('div', { class: 'fq-actions' }, [button('toggle-listen', '开始听书')]), note('从当前位置连续朗读。点「音色」可试听，给旁白、角色台词和自己的消息分别选声，也能调整语速和定时。联网声音会将朗读文字交给语音服务商处理。iPhone 切到后台可能暂停。'));
+  section('听书').append(
+    element('label', { class: 'fq-field fq-switch-field', text: '仅本机朗读' }, [element('input', { id: 'fq-listen-local-only', type: 'checkbox' })]),
+    element('div', { class: 'fq-actions' }, [button('toggle-listen', '开始听书')]),
+    note('点「音色」可试听、分角色选声、调整语速和定时。联网声音会将文字交给语音服务商处理。仅本机模式只用浏览器标为本机的声音，找不到时暂停。iPhone 切到后台可能暂停。'),
+  );
   section('摘录与批注').append(element('div', { class: 'fq-actions' }, [button('excerpts', '打开摘录本'), button('notebook', '名场面手账本'), button('export-notes', '导出摘录'), button('export-ebook', '导出电子书'), button('year-report', '年度阅读报告')]));
   section('段评与 AI 书友').append(
     element('label', { class: 'fq-field', text: 'API Key（仅保存在本机）' }, [element('input', { id: 'fq-comment-api-key', type: 'password', autocomplete: 'off', placeholder: '无密钥的本地接口可留空' })]),

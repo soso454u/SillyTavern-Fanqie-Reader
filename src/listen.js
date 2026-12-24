@@ -8,15 +8,19 @@ import { element } from './ui.js';
 const LISTEN_STORE = 'fq_listen_v1';
 const LISTEN_RATES = [0.6, 0.8, 0.9, 0.95, 1, 1.05, 1.1, 1.2, 1.35, 1.5, 1.75, 2];
 const LISTEN_ROLES = { voice: '旁白', dialogue: '角色台词', user: '我的消息' };
+const LISTEN_LANGS = { zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR', en: 'en-US' };
 const LISTEN_TIMERS = [['0', '不定时'], ['15', '15 分钟'], ['30', '30 分钟'], ['60', '60 分钟'], ['chapter', '读完本章']];
 const LISTEN_BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,td,th,dt,dd,figcaption,div,section,article';
 const LISTEN_SKIP = 'script,style,pre,details,button,select,textarea,svg,math,rt,rp,[hidden],[aria-hidden="true"]';
 const LISTEN_CHUNK = 100;
 
 export const canListen = () => typeof window.speechSynthesis?.speak === 'function' && typeof window.SpeechSynthesisUtterance === 'function';
-function listenVoices() {
+function listenVoices(localOnly = false) {
   // 部分手机内置浏览器能播放默认语音，但不提供音色列表。
-  try { return window.speechSynthesis.getVoices?.() ?? []; } catch { return []; }
+  try {
+    const voices = window.speechSynthesis.getVoices?.() ?? [];
+    return localOnly ? voices.filter(v => v.localService === true) : voices;
+  } catch { return []; }
 }
 
 // 等长替换不念的符号，朗读进度才能对应回原文位置。
@@ -65,7 +69,7 @@ function speechQuality(voice) {
 }
 function speechScore(voice) {
   const mandarin = /^(zh[-_](cn|hans)|cmn)/i.test(voice.lang);
-  return (mandarin ? 32 : 0) + (voice.localService ? 16 : 0) + speechQuality(voice) * 2 + (voice.default ? 1 : 0);
+  return (voice.localService === true ? 32 : 0) + (mandarin ? 10 : 0) + speechQuality(voice) * 2 + (voice.default ? 1 : 0);
 }
 export function pickSpeechVoice(voices, language, preferred = '') {
   const chosen = preferred && voices.find(voice => voice.voiceURI === preferred);
@@ -73,10 +77,17 @@ export function pickSpeechVoice(voices, language, preferred = '') {
   return voices.filter(voice => voice.lang?.toLowerCase().startsWith(language) || (language === 'zh' && /^cmn/i.test(voice.lang)))
     .reduce((best, voice) => !best || speechScore(voice) > speechScore(best) ? voice : best, null);
 }
+function roleSpeechVoice(voices, language, prefs, role, value = prefs[role]) {
+  if (role !== 'voice' && value) {
+    const chosen = voices.find(v => v.voiceURI === value);
+    if (chosen) return chosen;
+  }
+  return pickSpeechVoice(voices, language, role === 'voice' ? value : prefs.voice);
+}
 function readListenPrefs() {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(LISTEN_STORE)); } catch { /* 使用默认值 */ }
-  const prefs = { rate: LISTEN_RATES.includes(saved?.rate) ? saved.rate : 1 };
+  const prefs = { rate: LISTEN_RATES.includes(saved?.rate) ? saved.rate : 1, localOnly: saved?.localOnly === true };
   for (const key of Object.keys(LISTEN_ROLES)) prefs[key] = typeof saved?.[key] === 'string' ? saved[key] : '';
   return prefs;
 }
@@ -132,6 +143,16 @@ export class BookListener {
   constructor(reader, signal) {
     this.reader = reader; this.chat = reader.chat; this.signal = signal;
     this.status = 'off'; this.prefs = readListenPrefs();
+    const localOnly = reader.panel.querySelector('#fq-listen-local-only');
+    localOnly.checked = this.prefs.localOnly;
+    localOnly.addEventListener('change', () => {
+      if (this.previewing) this.cancelSpeech();
+      this.prefs.localOnly = localOnly.checked; this.fallback = false;
+      // 关闭限制时不自动把正在朗读的文字切到此前保存的联网声音。
+      if (!localOnly.checked) this.pause();
+      this.savePrefs();
+      if (!this.options.hidden) this.fillVoices();
+    }, { signal });
     this.token = 0; this.timer = '0'; this.deadline = 0; this.failures = 0; this.touched = this.detached = false;
     const button = (action, text, label) => element('button', { type: 'button', 'data-listen': action, text, 'aria-label': label, title: label });
     const select = (key, label, options) => element('label', {}, [element('span', { text: label }), element('select', { 'data-listen-setting': key }, options.map(([value, text]) => element('option', { value: String(value), text })))]);
@@ -217,7 +238,7 @@ export class BookListener {
   fillVoices(keepDraft = false) {
     const select = this.voiceSelect, saved = this.prefs[this.role];
     const value = keepDraft && !this.applyVoice.disabled ? select.value : saved;
-    const voices = listenVoices().slice().sort((a, b) => speechScore(b) - speechScore(a));
+    const voices = listenVoices(this.prefs.localOnly).slice().sort((a, b) => speechScore(b) - speechScore(a));
     const chinese = voices.filter(v => /^(zh|cmn|yue)/i.test(v.lang));
     const group = (label, list) => list.length ? [element('optgroup', { label }, list.map(v => {
       const name = v.name.replace(/^Microsoft (.+?) Online \(Natural\) - Chinese .*/, '$1')
@@ -234,13 +255,16 @@ export class BookListener {
     this.updateVoiceHint();
   }
   draftVoice() {
-    const preferred = this.voiceSelect.value || (this.role === 'voice' ? '' : this.prefs.voice);
-    return pickSpeechVoice(listenVoices(), 'zh', preferred);
+    const value = this.voiceSelect.value;
+    const localOnly = this.prefs.localOnly || (this.fallback && value === this.prefs[this.role]);
+    return roleSpeechVoice(listenVoices(localOnly), this.language, this.prefs, this.role, value);
   }
   updateVoiceHint() {
     const voice = this.draftVoice();
+    this.previewButton.disabled = this.prefs.localOnly && voice?.localService !== true;
     this.applyVoice.disabled = this.prefs[this.role] === this.voiceSelect.value && !this.fallback;
-    this.voiceHint.textContent = voice && !voice.localService ? '联网音色会将朗读文字交给语音服务商处理。' :
+    this.voiceHint.textContent = this.previewButton.disabled ? '仅本机已开启，未找到对应的本机声音。可手动选声或稍后重试。' :
+      voice && !voice.localService ? '联网音色会将朗读文字交给语音服务商处理。' :
       voice ? `本机 · ${voice.name}` : '使用系统默认声音，音色取决于设备和浏览器。';
     if (!this.applyVoice.disabled) this.voiceHint.textContent += ' 点「应用」后生效。';
   }
@@ -254,7 +278,8 @@ export class BookListener {
     if (this.previewing) { this.cancelSpeech(); return; }
     if (this.status === 'playing') this.pause();
     const voice = this.draftVoice(), token = ++this.token;
-    const lang = voice?.lang ?? 'zh-CN';
+    if (this.prefs.localOnly && voice?.localService !== true) { this.updateVoiceHint(); return; }
+    const lang = voice?.lang ?? LISTEN_LANGS[this.language];
     const sample = /^en/i.test(lang) ? 'The rain stopped. Shall we walk home together?' :
       /^ja/i.test(lang) ? '雨がやんだね。一緒に帰ろうか。' : /^ko/i.test(lang) ? '비가 그쳤네요. 같이 돌아갈까요?' :
       this.role === 'voice' ? '雨停了，月光穿过树梢，轻轻落在她的肩上。' :
@@ -309,6 +334,11 @@ export class BookListener {
   }
   enter(message, blocks, index, offset = 0) {
     this.isUser = message.getAttribute('is_user') === 'true';
+    this.spoken = speakableText(blocks[index].text);
+    const language = speechLanguage(this.spoken);
+    const changed = this.language !== language;
+    this.language = language;
+    if (changed && !this.options.hidden) this.updateVoiceHint();
     this.mesId = Number(message.getAttribute('mesid')); this.blocks = blocks; this.index = index; this.offset = offset; this.parts = null;
     this.mark(blocks[index].host);
   }
@@ -346,17 +376,11 @@ export class BookListener {
     if (!block) { this.advance(); return; }
     const token = this.token;
     if (!this.parts) {
-      const voices = listenVoices();
-      const available = this.fallback ? voices.filter(v => v.localService) : voices;
-      this.spoken = speakableText(block.text);
-      const language = speechLanguage(this.spoken);
-      this.lang = ({ zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR', en: 'en-US' })[language];
-      const narrator = pickSpeechVoice(available, language, this.prefs.voice);
-      const role = this.isUser ? 'user' : 'dialogue';
-      const other = this.prefs[role] ? available.find(v => v.voiceURI === this.prefs[role]) ?? narrator : narrator;
-      const main = this.isUser ? other : narrator;
+      const voices = listenVoices(this.prefs.localOnly || this.fallback);
+      const main = roleSpeechVoice(voices, this.language, this.prefs, this.isUser ? 'user' : 'voice');
+      const other = this.isUser ? main : roleSpeechVoice(voices, this.language, this.prefs, 'dialogue');
       this.parts = speechParts(this.spoken, main, other, this.prefs.rate);
-      if (voices.length && !main && !this.warned) {
+      if (voices.length && !main && !this.warned && !this.prefs.localOnly) {
         this.warned = true;
         this.reader.offerAction('这台设备没有对应语言的朗读声音，可在系统设置中下载');
       }
@@ -364,12 +388,18 @@ export class BookListener {
     const part = this.parts.find(item => item.to > this.offset);
     if (!part) { this.advance(); return; }
     const { voice, to } = part, from = Math.max(part.from, this.offset);
+    // 不指定 voice 会交给系统自行选择，无法保证在本机合成。
+    if (this.prefs.localOnly && voice?.localService !== true) {
+      this.parts = null;
+      this.fail('仅本机模式下找不到可用声音，请选本机音色或等声音加载后点继续');
+      return;
+    }
     this.offset = from; this.range = [from, to];
     // 无句末标点的中文段落补一个收尾，长句中间的切片不补。原文和定位范围不变。
     let text = this.spoken.slice(from, to);
     if (to === this.spoken.length && /[\u3400-\u9fff]\s*$/.test(text)) text += '。';
     const speech = this.speech = new SpeechSynthesisUtterance(text);
-    speech.rate = this.prefs.rate; speech.lang = voice?.lang ?? this.lang;
+    speech.rate = this.prefs.rate; speech.lang = voice?.lang ?? LISTEN_LANGS[this.language];
     if (voice) speech.voice = voice;
     speech.onboundary = event => { if (token === this.token && event.charIndex > 0) this.offset = Math.min(to, from + event.charIndex); };
     speech.onend = () => {
@@ -390,8 +420,7 @@ export class BookListener {
   retry() {
     const voice = this.speech?.voice;
     if (voice && !voice.localService && !this.fallback) {
-      const local = listenVoices().filter(v => v.localService);
-      if (pickSpeechVoice(local, speechLanguage(this.spoken))) {
+      if (pickSpeechVoice(listenVoices(true), this.language)) {
         this.fallback = true; this.parts = null;
         this.reader.offerAction('联网声音暂不可用，本次改用本机声音');
         if (!this.options.hidden) this.updateVoiceHint();
