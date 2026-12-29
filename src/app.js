@@ -419,6 +419,7 @@ export class Reader {
       if (action === 'close') this.showReaderTools(false);
       else if (action === 'smaller' || action === 'larger') this.setting('size', this.state.size + (action === 'larger' ? 1 : -1));
       else if (action === 'night') this.toggleNight();
+      else if (action === 'palette') this.openPalette();
       else if (action === 'listen') this.toggleListening();
       else if (action.startsWith('preset:')) this.action('preset', { op: 'apply', id: action.slice(7) }).catch(error => this.notice(error.message));
       else this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
@@ -2138,18 +2139,29 @@ export class Reader {
   }
   paletteCommands() {
     const s = this.state, immersive = s.mode === 'immersive', act = name => () => this.action(name);
+    const editorial = this.enhancements.editorial;
+    const settings = () => {
+      this.closeDirectory();
+      return editorial.home ? editorial.openReadingSettings() : this.openReadingPanel(false);
+    };
     const command = (group, label, run, extra = {}) => ({ group, label, run, ...extra });
+    const book = (group, label, run, extra) => command(group, label, () => {
+      if (editorial.home && !editorial.home.page) editorial.home.close();
+      this.closeDirectory();
+      this.showReaderTools(false);
+      return run();
+    }, editorial.home?.page ? { ...extra, disabled: '请先打开一本书' } : extra);
     return [
-      command('阅读', '章节目录', act('directory'), { keywords: 'toc 目录 章节 跳转' }),
-      command('阅读', '摘录本', act('excerpts'), { keywords: '划线 批注 摘录' }),
-      command('阅读', '跳到最新章节', act('latest'), { keywords: 'latest 最新' }),
-      command('阅读', '回到上次位置', act('position'), { keywords: '进度 继续阅读 书签' }),
-      command('阅读', '前情定位', act('reading-recap'), { keywords: 'recap 回顾 前情' }),
-      command('阅读', this.autoScroll.active ? '停止自动滚屏' : '开启自动滚屏', act('toggle-autoscroll'), { keywords: 'auto scroll 自动 滚动', ...(this.pager?.active() ? { disabled: '左右翻页时不可用' } : {}) }),
-      command('阅读', this.listener.active ? '停止听书' : '开始听书', () => this.toggleListening(), { keywords: 'listen tts 朗读 语音 听' }),
-      command('阅读', '分享本章', act('share'), { keywords: 'share 分享图 截图' }),
-      command('阅读', '打开阅读设置', () => this.openReadingPanel(false), { keywords: 'settings 设置 外观 面板' }),
-      command('阅读', immersive ? '退出沉浸模式' : '进入沉浸模式', () => this.setting('mode', immersive ? this.returnMode ?? 'standard' : 'immersive'), { keywords: 'immersive 沉浸 全屏 模式' }),
+      book('阅读', '章节目录', act('directory'), { keywords: 'toc 目录 章节 跳转' }),
+      book('阅读', '摘录本', act('excerpts'), { keywords: '划线 批注 摘录' }),
+      book('阅读', '跳到最新章节', act('latest'), { keywords: 'latest 最新' }),
+      book('阅读', '回到上次位置', act('position'), { keywords: '进度 继续阅读 书签' }),
+      book('阅读', '前情定位', act('reading-recap'), { keywords: 'recap 回顾 前情' }),
+      book('阅读', this.autoScroll.active ? '停止自动滚屏' : '开启自动滚屏', act('toggle-autoscroll'), { keywords: 'auto scroll 自动 滚动', ...(this.pager?.active() ? { disabled: '左右翻页时不可用' } : {}) }),
+      book('阅读', this.listener.active ? '停止听书' : '开始听书', () => this.toggleListening(), { keywords: 'listen tts 朗读 语音 听' }),
+      book('阅读', '分享本章', act('share'), { keywords: 'share 分享图 截图' }),
+      command('阅读', '打开阅读设置', settings, { keywords: 'settings 设置 外观 面板' }),
+      command('阅读', immersive ? '退出沉浸模式' : '进入沉浸模式', () => this.setting('mode', immersive ? this.returnMode ?? 'standard' : 'immersive'), { keywords: 'immersive 沉浸 全屏 模式', disabled: editorial.library ? '书架模式固定沉浸' : '' }),
       command('阅读', s.method === 'pages' ? '改为上下滑动' : '改为左右翻页', () => this.setting('method', s.method === 'pages' ? 'scroll' : 'pages'), { keywords: '翻页 滑动 阅读方式', ...(immersive ? {} : { hint: '沉浸模式下生效' }) }),
       command('外观', s.theme === 'night' ? '切换到日间' : '切换到夜间', () => this.toggleNight(), { keywords: 'night day 夜间 日间 深色 护眼' }),
       command('外观', '字号调大', () => this.setting('size', s.size + 1), { keywords: 'font size 字号 大', hint: `当前 ${s.size}px` }),
@@ -2158,17 +2170,22 @@ export class Reader {
       command('外观', '从酒馆背景选择', act('native-backgrounds'), { keywords: 'background 背景 图片' }),
       command('外观', '重置背景', act('reset-background'), { keywords: 'background 背景 重置' }),
       command('书架', '我的书架', act('bookshelf'), { keywords: 'shelf 书架 继续阅读 最近' }),
+      ...(editorial.library ? [command('书架', '管理书架', () => {
+        if (editorial.home && !editorial.home.page) editorial.home.close();
+        return editorial.openSavedShelf();
+      }, { keywords: '封面 置顶 改名 备注 移出' })] : []),
       command('书架', '跨书搜索', act('cross-search'), { keywords: 'search 搜索 全部聊天 正文 找一句话' }),
       command('书架', '名场面手账本', act('notebook'), { keywords: 'notebook 手账' }),
-      command('书架', '人物与词条', act('lore-editor'), { keywords: 'lore 词条 人物 设定' }),
+      book('书架', '人物与词条', act('lore-editor'), { keywords: 'lore 词条 人物 设定' }),
       command('书架', '替换词典', act('text-replacer'), { keywords: 'replace 替换' }),
-      command('书架', '阅读统计', act('reading-stats'), { keywords: 'stats 统计 报告' }),
-      command('书架', '年度阅读报告', act('year-report'), { keywords: 'year 年度 统计 报告 时长 时间 排行' }),
+      book('书架', '阅读统计', act('reading-stats'), { keywords: 'stats 统计 报告' }),
+      command('书架', '年度阅读报告', act('year-report'), { keywords: 'year 年度 年度报告 统计 报告 时长 时间 排行' }),
       command('数据', '数据管理', act('data-manager'), { keywords: 'storage 存储 占用 备份 恢复' }),
       command('数据', '备份全部数据', act('export-all-data'), { keywords: 'backup export 导出 备份' }),
       command('数据', '恢复备份…', act('import-all-data'), { keywords: 'restore import 导入 恢复' }),
-      command('数据', '导出电子书', act('export-ebook'), { keywords: 'epub txt ebook 导出' }),
-      command('数据', '导出摘录', act('export-notes'), { keywords: 'markdown notes 导出' }),
+      book('数据', '导出电子书', act('export-ebook'), { keywords: 'epub txt ebook 导出本书 下载 小说' }),
+      book('数据', '导出摘录', act('export-notes'), { keywords: 'markdown notes 导出' }),
+      ...this.panel.fqSettingCommands(settings),
     ];
   }
   findPreset(id) { return BUILTIN_PRESETS.find(preset => preset.id === id) ?? this.state.presets.find(preset => preset.id === id); }

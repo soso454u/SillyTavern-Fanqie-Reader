@@ -186,8 +186,7 @@ export class ReaderEditorial {
     if (this.library && !this.toolsOpen()) this.closeTools();
   }
   syncHomeTools() {
-    if (!this.home?.page) return;
-    this.home.overlay.classList.toggle('fq-tools-visible', !!this.library?.expanded);
+    if (this.home?.page) this.home.overlay.classList.toggle('fq-tools-visible', !!this.library?.expanded);
     this.reader.nativeUI.sync();
   }
   setToolsExpanded(expanded) {
@@ -196,6 +195,7 @@ export class ReaderEditorial {
     library.expanded = expanded;
     document.body.toggleAttribute('data-fq-native-tools', expanded);
     this.syncToolPage();
+    this.syncHomeTools();
   }
   resetToolsTimer() {
     clearTimeout(this.toolsTimer);
@@ -204,11 +204,9 @@ export class ReaderEditorial {
     // 切换抽屉时会短暂全部关闭，稍等再收起，避免顶栏闪动。
     else if (this.library.expanded) this.toolsTimer = setTimeout(() => { if (this.library && !this.toolsOpen()) this.closeTools(); }, 700);
     this.syncToolPage();
-    this.syncHomeTools();
   }
   closeTools() {
     this.setToolsExpanded(false);
-    this.syncHomeTools();
     const origin = this.toolOrigin;
     this.toolOrigin = null;
     if (origin && origin !== '阅读' && !this.home && this.library) this.openShelf(origin);
@@ -556,8 +554,7 @@ export class ReaderEditorial {
     if (!this.library) return this.openSavedShelf();
     if (!this.toolsOpen()) this.expandTools(false);
     this.home = openLibraryHome(this, tab);
-    if (this.home.page) this.syncHomeTools();
-    else this.reader.nativeUI.sync();
+    this.syncHomeTools();
     this.home.signal.addEventListener('abort', () => {
       this.home = null;
       this.reader.nativeUI.sync();

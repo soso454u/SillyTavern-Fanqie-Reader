@@ -163,6 +163,39 @@ test('全覆盖切换原生主题不读写原生颜色选择器、不改变书�
 });
 
 
+test('书架、工具页与阅读页切换时，手机顶部跟随当前页面并在关闭时恢复', () => {
+  const previousDoc = globalThis.document, previousObserver = globalThis.MutationObserver;
+  const meta = mockElement({ content: '#123456' });
+  const root = mockElement();
+  root.toggleAttribute = (key, on) => on ? root.setAttribute(key, '') : root.removeAttribute(key);
+  globalThis.document = { documentElement: root, body: { hasAttribute: () => true }, head: {}, querySelectorAll: () => [meta] };
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
+  try {
+    const state = normalize({ mode: 'immersive', appearancePolicy: 'library', theme: 'apricot' });
+    const editorial = { home: {}, library: { expanded: false } };
+    const controller = new AbortController();
+    const bridge = new NativeUIColorBridge({ state, enhancements: { editorial } }, controller.signal);
+    const check = (expected, panel) => {
+      bridge.sync(resolveColors(state, false));
+      assert.equal(meta.getAttribute('content'), expected);
+      assert.equal(root.getAttribute('data-fq-panel-top'), panel ? '' : null);
+    };
+    check('#fbf7ef', true);
+    editorial.home = null;
+    check('#f6f0e3', false);
+    editorial.library.expanded = true;
+    state.theme = 'night';
+    check('#2b2d29', true);
+    editorial.library.expanded = false;
+    check('#242523', false);
+    state.nativeUI = false;
+    check('#123456', false);
+    controller.abort();
+  } finally {
+    globalThis.document = previousDoc; globalThis.MutationObserver = previousObserver;
+  }
+});
+
 test('晋江阅读风格可选，旧配置继续默认番茄且自动配色正确', () => {
   assert.equal(normalize().readerStyle, 'fanqie');
   assert.equal(normalize({ readerStyle: 'unknown' }).readerStyle, 'fanqie');

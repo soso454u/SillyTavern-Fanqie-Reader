@@ -56,7 +56,7 @@ export const READING_FONTS = {
 };
 // 沉浸模式「···」菜单的可选项；toolbar 数组即显示顺序，未列出的项目隐藏。
 export const TOOLBAR_ITEMS = [
-  ['directory', '章节目录'], ['settings', '阅读设置'], ['share', '分享本章'], ['listen', '听书'], ['excerpts', '摘录本'], ['palette', '快捷指令'], ['bookshelf', '我的书架'],
+  ['directory', '章节目录'], ['settings', '阅读设置'], ['share', '分享本章'], ['listen', '听书'], ['excerpts', '摘录本'], ['palette', '全部功能'], ['bookshelf', '我的书架'],
   ['scroll', '连续滑动'], ['pages', '左右翻页'], ['resume', '恢复翻页'], ['reveal', '唤出顶栏'], ['exit', '退出沉浸'],
 ];
 export const DEFAULT_TOOLBAR = Object.freeze(['directory', 'settings', 'share', 'listen', 'scroll', 'pages', 'resume', 'reveal', 'exit']);

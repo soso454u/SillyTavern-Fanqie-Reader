@@ -909,6 +909,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
     };
     const group = (title, rows) => element('section', { class: 'fq-mine-group' }, [element('h3', { text: title }), element('div', { class: 'fq-mine-list' }, rows)]);
     const readingGroup = group('阅读', [
+      row('fa-solid fa-compass', '全部功能', () => r.openPalette(), '按分类浏览 · 搜功能和设置'),
       row('fa-solid fa-book-open-reader', '阅读设置', () => editorial.openReadingSettings(), '字体 · 配色 · 翻页', images['fq-reader-drawer']),
       row('fa-solid fa-magnifying-glass', '跨书搜索', () => editorial.openCrossSearch(), '记得一句话 · 找出在哪本'),
       row('fa-solid fa-book-bookmark', '名场面手账本', () => r.action('notebook'), '摘抄 · 批注 · 回看原文'),

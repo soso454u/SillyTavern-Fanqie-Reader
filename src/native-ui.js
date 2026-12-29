@@ -16,16 +16,19 @@ export class NativeUIColorBridge {
     if (!colors || this.signal.aborted) return;
     const { state } = this.reader;
     if (!state.nativeUI) return this.restore();
-    if (state.mode === 'native' || state.appearancePolicy === 'fusion') {
+    const library = state.appearancePolicy === 'library' && state.mode === 'immersive';
+    const editorial = this.reader.enhancements?.editorial;
+    // 书架与整页工具共用面板色。阅读页隐藏酒馆顶栏，不能沿用之前的展开状态。
+    const panelTop = library && !!(editorial?.home || editorial?.library?.expanded);
+    document.documentElement?.toggleAttribute('data-fq-panel-top', panelTop);
+    const reading = state.mode === 'immersive' && (library ? !panelTop : !document.body?.hasAttribute('data-fq-revealed'));
+    if (state.mode === 'native' || state.appearancePolicy === 'fusion' || (reading && state.background === 'native')) {
       if (!document.body) return this.restore();
       this.followHost();
       return;
     }
     this.stopFollowingHost();
-    const home = state.appearancePolicy === 'library' && this.reader.enhancements?.editorial.home;
-    const paper = state.mode === 'immersive' && state.background !== 'native' && !document.body.hasAttribute('data-fq-revealed');
-    const next = home && !home.overlay.classList.contains('fq-tools-visible') ? colors.panel : paper ? colors.immersivePaper : colors.panel;
-    this.setColor(next);
+    this.setColor(reading ? colors.immersivePaper : colors.panel);
   }
   setColor(next) {
     if (this.color === next) return;
@@ -101,7 +104,7 @@ export class NativeUIColorBridge {
     layer(document.getElementById('bg_custom'));
     const top = document.getElementById('top-bar');
     const holder = document.getElementById('top-settings-holder');
-    if (this.reader.state.mode === 'immersive' && !document.body.hasAttribute('data-fq-revealed')) {
+    if (this.reader.state.mode === 'immersive' && (this.reader.state.appearancePolicy === 'library' || !document.body.hasAttribute('data-fq-revealed'))) {
       layer(this.reader.sheld);
       layer(this.reader.chat);
       layer(this.reader.readerTop);
@@ -136,6 +139,7 @@ export class NativeUIColorBridge {
     }
   }
   restore() {
+    document.documentElement?.removeAttribute('data-fq-panel-top');
     this.stopFollowingHost();
     this.restoreMeta();
   }
