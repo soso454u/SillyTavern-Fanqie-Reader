@@ -34,9 +34,53 @@ function loadStore() {
     }
 }
 
+function commentChapterFlags(entry) {
+    let hasUser = false, hasLiked = false;
+    const scan = rows => {
+        if (!Array.isArray(rows)) return;
+        for (const row of rows) {
+            if (row?.isUser === true) hasUser = true;
+            if (row?.liked === true) hasLiked = true;
+            if (hasUser && hasLiked) return;
+        }
+    };
+    scan(entry?.chapterReviews);
+    if (entry?.paragraphs && typeof entry.paragraphs === 'object') {
+        for (const rows of Object.values(entry.paragraphs)) {
+            scan(rows);
+            if (hasUser && hasLiked) break;
+        }
+    }
+    return { hasUser, hasLiked };
+}
+
+export function pruneCommentChapters(chapters, max = MAX_STORED_CHAPTERS, protectedKey = '') {
+    if (!chapters || typeof chapters !== 'object') return 0;
+    const keys = Object.keys(chapters);
+    let excess = keys.length - max;
+    if (excess <= 0) return 0;
+    const candidates = [];
+    for (const key of keys) {
+        if (key === protectedKey) continue;
+        const entry = chapters[key];
+        const { hasUser, hasLiked } = commentChapterFlags(entry);
+        // 手写段评绝不自动淘汰。
+        if (hasUser) continue;
+        candidates.push({ key, tier: hasLiked ? 1 : 0, updatedAt: Number(entry?.updatedAt) || 0 });
+    }
+    candidates.sort((a, b) => a.tier - b.tier || a.updatedAt - b.updatedAt);
+    let removed = 0;
+    for (const item of candidates) {
+        if (excess <= 0) break;
+        delete chapters[item.key];
+        excess--; removed++;
+    }
+    return removed;
+}
+
 function saveStore(store) {
     try {
-        if (Object.keys(store.chapters).length > MAX_STORED_CHAPTERS) throw new Error('段评已达 120 章，请先备份并整理。');
+        if (Object.keys(store.chapters).length > MAX_STORED_CHAPTERS) throw new Error('手写段评已达 120 章，请先备份并整理。');
         localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
     } catch (error) {
         throw new Error(error?.message || '段评保存失败：本机存储空间不足或不可用。');
@@ -69,6 +113,7 @@ export function importCommentData(chapters) {
         if (chapterReviews.length > 200) throw new Error('导入后的单章评论超过 200 条。');
         store.chapters[key] = { paragraphs, chapterReviews, updatedAt: Date.now() };
     }
+    pruneCommentChapters(store.chapters, MAX_STORED_CHAPTERS);
     saveStore(store);
 }
 
@@ -114,6 +159,7 @@ export function setChapterComments(bookKey, mesId, data) {
         chapterReviews: Array.isArray(data.chapterReviews) ? data.chapterReviews : [],
         updatedAt: Date.now(),
     };
+    pruneCommentChapters(store.chapters, MAX_STORED_CHAPTERS, key);
     saveStore(store);
 }
 

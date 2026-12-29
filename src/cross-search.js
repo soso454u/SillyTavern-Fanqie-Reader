@@ -38,6 +38,62 @@ export function parseCrossQuery(query) {
   }, ''));
   return { terms, pieces, server: pieces.join(' '), length: terms.join('').length };
 }
+export function buildSearchSegments(text, from, to, terms, folded = foldSearchText(text)) {
+  const { plain, at } = folded;
+  const spanEnd = idx => {
+    const tail = at[idx];
+    return tail + String.fromCodePoint(text.codePointAt(tail)).length;
+  };
+  // at 按原文位置递增，只在摘要对应的折叠文本中查找重复命中。
+  let low = 0, high = at.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (at[mid] < from) low = mid + 1;
+    else high = mid;
+  }
+  let stop = low;
+  while (stop < at.length && at[stop] < to) stop++;
+  const excerpt = plain.slice(low, stop);
+  const ranges = [], missedTerms = [];
+  for (const term of terms) {
+    if (!term) continue;
+    let pos = excerpt.indexOf(term);
+    if (pos < 0) {
+      const first = plain.indexOf(term);
+      if (first >= 0) missedTerms.push([at[first], spanEnd(first + term.length - 1)]);
+    }
+    while (pos >= 0) {
+      ranges.push([at[low + pos], spanEnd(low + pos + term.length - 1)]);
+      pos = excerpt.indexOf(term, pos + 1);
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged = [];
+  for (const [s, e] of ranges) {
+    const last = merged.at(-1);
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  const segments = [];
+  if (from > 0) segments.push({ text: '…', mark: false });
+  let cursor = from;
+  for (const [s, e] of merged) {
+    if (s > cursor) segments.push({ text: text.slice(cursor, s), mark: false });
+    segments.push({ text: text.slice(s, e), mark: true });
+    cursor = e;
+  }
+  if (cursor < to) segments.push({ text: text.slice(cursor, to), mark: false });
+  if (to < text.length && !missedTerms.length) segments.push({ text: '…', mark: false });
+  // 多词距离较远时，在末尾补充其余词的首次命中短摘录。
+  for (const [s, e] of missedTerms) {
+    const winStart = Math.max(0, s - 12), winEnd = Math.min(text.length, e + 12);
+    segments.push({ text: ' … ', mark: false });
+    if (winStart < s) segments.push({ text: text.slice(winStart, s), mark: false });
+    segments.push({ text: text.slice(s, e), mark: true });
+    if (e < winEnd) segments.push({ text: text.slice(e, winEnd) + (winEnd < text.length ? '…' : ''), mark: false });
+  }
+  return segments;
+}
 export function searchChatMessages(messages, { terms, pieces }, limit = CROSS_PER_CHAT) {
   const hits = [];
   let total = 0;
@@ -46,13 +102,19 @@ export function searchChatMessages(messages, { terms, pieces }, limit = CROSS_PE
     const raw = item.mes.toLowerCase();
     // 先做最便宜的判断，绝大多数楼层到此为止。
     if (!pieces.every(piece => raw.includes(piece))) return;
-    const text = cleanSearchText(item.mes), { plain, at } = foldSearchText(text);
+    const text = cleanSearchText(item.mes), folded = foldSearchText(text), { plain, at } = folded;
     if (!terms.every(term => plain.includes(term))) return;
     total++;
     if (hits.length >= limit) return;
     const found = plain.indexOf(lead), start = at[found], tail = at[found + lead.length - 1];
     const end = tail + String.fromCodePoint(text.codePointAt(tail)).length, from = Math.max(0, start - CROSS_CONTEXT), to = Math.min(text.length, end + CROSS_CONTEXT);
-    hits.push({ id, speaker: item.name, before: (from ? '…' : '') + text.slice(from, start), match: text.slice(start, end), after: text.slice(end, to) + (to < text.length ? '…' : '') });
+    hits.push({
+      id, speaker: item.name,
+      before: (from ? '…' : '') + text.slice(from, start),
+      match: text.slice(start, end),
+      after: text.slice(end, to) + (to < text.length ? '…' : ''),
+      segments: buildSearchSegments(text, from, to, terms, folded),
+    });
   });
   return { hits, total };
 }
@@ -248,9 +310,12 @@ export function openCrossSearch({ context, headers, signal, saved, query = '', o
     finally { row.disabled = false; row.removeAttribute('aria-busy'); }
   });
   const hitRow = (book, hit) => {
+    const excerptNodes = Array.isArray(hit.segments) && hit.segments.length
+      ? hit.segments.map(seg => seg.mark ? element('mark', { text: seg.text }) : document.createTextNode(seg.text))
+      : [document.createTextNode(hit.before), element('mark', { text: hit.match }), document.createTextNode(hit.after)];
     const row = element('button', { type: 'button', class: 'fq-radar-result' }, [
       element('span', { class: 'fq-radar-heading', text: `第 ${hit.id} 章${hit.speaker ? ` · ${hit.speaker}` : ''}` }),
-      element('span', { class: 'fq-radar-excerpt' }, [document.createTextNode(hit.before), element('mark', { text: hit.match }), document.createTextNode(hit.after)]),
+      element('span', { class: 'fq-radar-excerpt' }, excerptNodes),
     ]);
     row.addEventListener('click', () => open(book, hit, row));
     return row;

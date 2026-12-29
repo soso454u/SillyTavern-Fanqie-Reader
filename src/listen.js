@@ -84,11 +84,27 @@ function roleSpeechVoice(voices, language, prefs, role, value = prefs[role]) {
   }
   return pickSpeechVoice(voices, language, role === 'voice' ? value : prefs.voice);
 }
-function readListenPrefs() {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(LISTEN_STORE)); } catch { /* 使用默认值 */ }
+function normalizeListenPrefs(saved) {
   const prefs = { rate: LISTEN_RATES.includes(saved?.rate) ? saved.rate : 1, localOnly: saved?.localOnly === true };
-  for (const key of Object.keys(LISTEN_ROLES)) prefs[key] = typeof saved?.[key] === 'string' ? saved[key] : '';
+  for (const key of Object.keys(LISTEN_ROLES)) prefs[key] = typeof saved?.[key] === 'string' ? saved[key].slice(0, 300) : '';
+  return prefs;
+}
+function readListenPrefs() {
+  return exportListenPrefs() ?? normalizeListenPrefs();
+}
+export function exportListenPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LISTEN_STORE));
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? normalizeListenPrefs(saved) : null;
+  } catch { return null; }
+}
+export function importListenPrefs(saved) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+  const current = readListenPrefs();
+  const prefs = normalizeListenPrefs({ ...current, ...saved });
+  // 备份不能替本机用户解除语音隐私限制。
+  prefs.localOnly ||= current.localOnly;
+  localStorage.setItem(LISTEN_STORE, JSON.stringify(prefs));
   return prefs;
 }
 
@@ -183,9 +199,12 @@ export class BookListener {
     this.chat.addEventListener('touchmove', touched, { signal, passive: true });
     this.chat.addEventListener('fq-page-turn', () => { if (!this.turning) touched(); }, { signal });
     document.addEventListener('visibilitychange', () => {
-      // iOS 切到后台或锁屏会掐断语音且不通知，回来后从断开处继续。
-      if (document.visibilityState !== 'visible' || this.status !== 'playing') return;
-      if (!speechSynthesis.speaking) this.speak(); else this.reveal();
+      // 部分声音不发 boundary 事件，回到前台时不能据此判定卡死并重读。
+      if (document.visibilityState !== 'visible' || this.status !== 'playing' || this.timeUp()) return;
+      if (speechSynthesis.paused) { try { speechSynthesis.resume(); } catch {} }
+      if (!speechSynthesis.speaking && !speechSynthesis.pending) { this.speak(); return; }
+      this.lastProgressAt = performance.now();
+      this.reveal();
     }, { signal });
     if (canListen()) {
       speechSynthesis.addEventListener?.('voiceschanged', () => {
@@ -234,6 +253,16 @@ export class BookListener {
     this.parts = null; this.failures = 0;
     this.sync();
     if (this.status === 'playing') this.speak();
+  }
+  reloadPrefs(prefs) {
+    if (this.previewing) this.cancelSpeech();
+    this.pause();
+    this.prefs = prefs;
+    const localOnly = this.reader.panel?.querySelector?.('#fq-listen-local-only');
+    if (localOnly) localOnly.checked = this.prefs.localOnly;
+    this.parts = null; this.failures = 0; this.fallback = false;
+    if (!this.options.hidden) this.fillVoices();
+    this.sync();
   }
   fillVoices(keepDraft = false) {
     const select = this.voiceSelect, saved = this.prefs[this.role];
@@ -398,10 +427,16 @@ export class BookListener {
     // 无句末标点的中文段落补一个收尾，长句中间的切片不补。原文和定位范围不变。
     let text = this.spoken.slice(from, to);
     if (to === this.spoken.length && /[\u3400-\u9fff]\s*$/.test(text)) text += '。';
+    this.lastProgressAt = performance.now();
+    this.expectedMaxMs = Math.max(18000, Math.ceil((text.length / Math.max(0.5, this.prefs.rate)) * 450) + 10000);
     const speech = this.speech = new SpeechSynthesisUtterance(text);
     speech.rate = this.prefs.rate; speech.lang = voice?.lang ?? LISTEN_LANGS[this.language];
     if (voice) speech.voice = voice;
-    speech.onboundary = event => { if (token === this.token && event.charIndex > 0) this.offset = Math.min(to, from + event.charIndex); };
+    speech.onboundary = event => {
+      if (token !== this.token) return;
+      this.lastProgressAt = performance.now();
+      if (event.charIndex > 0) this.offset = Math.min(to, from + event.charIndex);
+    };
     speech.onend = () => {
       if (token !== this.token) return;
       this.failures = 0; this.offset = to;
@@ -483,13 +518,23 @@ export class BookListener {
     this.blocks = this.parts = this.spoken = null; this.deadline = 0;
     this.sync();
   }
-  // 有的系统会悄悄停掉语音而不触发任何事件，低频检查一次并续上。
+  // 有的系统会悄悄停掉或卡住语音而不触发任何事件，低频检查一次并续上。
   watch() {
     clearInterval(this.watchdog); this.watchdog = 0;
     if (this.status !== 'playing') return;
-    let idle = 0;
+    let idle = 0, stuckPaused = 0;
     this.watchdog = setInterval(() => {
-      if (document.visibilityState !== 'visible' || speechSynthesis.speaking || speechSynthesis.pending) { idle = 0; return; }
+      if (document.visibilityState !== 'visible') { idle = stuckPaused = 0; return; }
+      if (speechSynthesis.paused) {
+        if (++stuckPaused === 1) { try { speechSynthesis.resume?.(); } catch {} return; }
+        stuckPaused = 0; idle = 0; this.retry(); return;
+      }
+      stuckPaused = 0;
+      if (speechSynthesis.speaking || speechSynthesis.pending) {
+        idle = 0;
+        if (this.expectedMaxMs && this.lastProgressAt && performance.now() - this.lastProgressAt > this.expectedMaxMs) this.retry();
+        return;
+      }
       if (++idle >= 2) { idle = 0; this.retry(); }
     }, 1500);
   }
@@ -500,8 +545,10 @@ export class BookListener {
     if (status === 'off') return;
     const minutes = this.deadline ? Math.max(1, Math.ceil((this.deadline - Date.now()) / 60000)) : 0;
     const timer = minutes ? ` · 剩 ${minutes} 分钟` : this.timer === 'chapter' ? ' · 读完本章停' : '';
-    const text = status === 'paused' ? `已暂停 · 第 ${this.mesId} 章` : `第 ${this.mesId} 章${timer}`;
-    if (this.label.textContent !== text) this.label.textContent = text;
+    const customTitle = this.reader.record?.()?.titles?.[String(this.mesId)]?.title?.trim();
+    const chapter = customTitle ? `第 ${this.mesId} 章 · ${customTitle}` : `第 ${this.mesId} 章`;
+    const text = status === 'paused' ? `已暂停 · ${chapter}` : `${chapter}${timer}`;
+    if (this.label.textContent !== text) { this.label.textContent = text; this.label.title = text; }
     this.toggle.textContent = status === 'playing' ? '暂停' : '继续';
     this.toggle.setAttribute('aria-label', status === 'playing' ? '暂停朗读' : '继续朗读');
     this.more.textContent = `音色 ${this.prefs.rate}×`;

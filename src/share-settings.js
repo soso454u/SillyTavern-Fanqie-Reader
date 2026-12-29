@@ -200,24 +200,52 @@ export function shareSnapshot(settings) {
   return copy;
 }
 export const shareStorageKey = 'fanqie_reader_share_v2';
-export function readShareLibrary() {
-  try {
-    const data = JSON.parse(localStorage.getItem(shareStorageKey) || '{}');
-    const last = normalizeShare(data.last);
-    const backgroundByLayout = {};
-    for (const layout of Object.keys(SHARE_LAYOUTS)) {
-      const saved = data.backgroundByLayout?.[layout];
-      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
-      const defaults = shareBackgroundDefaults(layout);
-      const background = normalizeShare({ ...defaults, ...saved });
-      backgroundByLayout[layout] = shareBackgroundValues(background);
-    }
-    // 旧版只保存最后使用的参数，将它们归到当时所选的版式。
-    if (data.last) backgroundByLayout[last.layout] = shareBackgroundValues(last);
-    const recentLayouts = Array.isArray(data.recentLayouts) ? [...new Set(data.recentLayouts.filter(key => Object.hasOwn(SHARE_LAYOUTS, key)))].slice(0, 6) : [];
-    return { last, backgroundByLayout, recentLayouts, templates: Array.isArray(data.templates) ? data.templates.slice(0,50).filter(t => typeof t?.name === 'string').map(t => ({ name: t.name.slice(0,40), settings: shareSnapshot(t.settings), policies: safeSharePolicies(t.policies) })) : [] };
-  } catch { return { last: normalizeShare(), backgroundByLayout: {}, recentLayouts: [], templates: [] }; }
-}
 export function safeSharePolicies(people = []) {
   return (Array.isArray(people)?people:[]).slice(0,100).filter(p=>p&&typeof p==='object').map(p => ({ role: ['char','user','npc'].includes(p.role) ? p.role : 'npc', mode: ['original','hidden','anonymous','custom'].includes(p.mode) ? p.mode : 'original', color: /^#[\da-f]{6}$/i.test(p.color) ? p.color : '#7c8273' }));
+}
+function cleanShareLibrary(data, snapshot = false) {
+  const last = snapshot ? shareSnapshot(data?.last) : normalizeShare(data?.last);
+  const backgroundByLayout = {};
+  for (const layout of Object.keys(SHARE_LAYOUTS)) {
+    const saved = data?.backgroundByLayout?.[layout];
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
+    backgroundByLayout[layout] = shareBackgroundValues(normalizeShare({ ...shareBackgroundDefaults(layout), ...saved }));
+  }
+  // 兼容只保存了最后一个版式的旧数据。
+  if (data?.last) backgroundByLayout[last.layout] = shareBackgroundValues(last);
+  const recentLayouts = Array.isArray(data?.recentLayouts) ? [...new Set(data.recentLayouts.filter(key => Object.hasOwn(SHARE_LAYOUTS, key)))].slice(0, 6) : [];
+  const templates = Array.isArray(data?.templates) ? data.templates.slice(0, 50)
+    .filter(t => typeof t?.name === 'string' && t.name.trim())
+    .map(t => ({ name: t.name.slice(0, 40), settings: shareSnapshot(t.settings), policies: safeSharePolicies(t.policies) })) : [];
+  return { last, backgroundByLayout, recentLayouts, templates };
+}
+export function readShareLibrary() {
+  try { return cleanShareLibrary(JSON.parse(localStorage.getItem(shareStorageKey))); }
+  catch { return cleanShareLibrary(null); }
+}
+export function exportShareLibrary() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(shareStorageKey));
+    return saved ? cleanShareLibrary(saved, true) : null;
+  } catch { return null; }
+}
+export function importShareLibrary(incoming) {
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return null;
+  const existing = exportShareLibrary();
+  const clean = cleanShareLibrary(incoming, true);
+  // 本机允许同名模板。先保留原顺序及所有本机条目，再用剩余名额补充其他模板。
+  const templates = existing?.templates ?? [];
+  const names = new Set(templates.map(t => t.name));
+  for (const template of clean.templates) {
+    if (templates.length >= 50) break;
+    if (!names.has(template.name)) templates.push(template);
+  }
+  const merged = {
+    last: existing?.last ?? clean.last,
+    backgroundByLayout: { ...clean.backgroundByLayout, ...existing?.backgroundByLayout },
+    recentLayouts: [...new Set([...(existing?.recentLayouts ?? []), ...clean.recentLayouts])].slice(0, 6),
+    templates,
+  };
+  localStorage.setItem(shareStorageKey, JSON.stringify(merged));
+  return merged;
 }

@@ -43,27 +43,84 @@ export async function collectLoreEntries(bookKey, context, { worldModule, onToas
   for (const item of getCustomLoreEntries(bookKey)) entries.set(item.key, item);
   return [...entries.values()].slice(0, 500).sort((a,b) => b.key.length-a.key.length);
 }
+const escapeLoreRegExp = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const loreMatcherCache = new WeakMap();
+const loreDelegatedHosts = new WeakMap();
+function compileLoreMatcher(entries) {
+  if (!Array.isArray(entries) || !entries.length) return null;
+  const cached = loreMatcherCache.get(entries);
+  if (cached && cached.length === entries.length) return cached;
+  const map = new Map();
+  for (const entry of entries) if (entry?.key && !map.has(entry.key)) map.set(entry.key, entry);
+  if (!map.size) return null;
+  const ordered = [...map.keys()].sort((a, b) => b.length - a.length);
+  const compiled = { length: entries.length, regex: new RegExp(ordered.map(escapeLoreRegExp).join('|'), 'g'), map };
+  loreMatcherCache.set(entries, compiled);
+  return compiled;
+}
+function ensureLoreDelegation(host, map, signal, onToast) {
+  const previous = loreDelegatedHosts.get(host);
+  if (previous && previous.signal === signal) {
+    previous.map = map;
+    previous.onToast = onToast;
+    return;
+  }
+  previous?.controller.abort();
+  const controller = new AbortController();
+  const state = { map, signal, onToast, controller };
+  loreDelegatedHosts.set(host, state);
+  const openTarget = event => {
+    const span = event.target?.closest?.('span.fq-lore-term[data-fq-lore-key]');
+    if (!span || !host.contains(span) || event.defaultPrevented) return;
+    const entry = state.map.get(span.dataset.fqLoreKey);
+    if (!entry || globalThis.getSelection?.()?.isCollapsed === false) return;
+    event.stopPropagation();
+    if (event.type === 'keydown') event.preventDefault();
+    const dialog = openEditorialDialog({ id: 'fq-lore-dialog', title: `${entry.key} · ${entry.category}`, signal, onToast: state.onToast });
+    dialog.body.append(element('p', { class: 'fq-lore-summary', text: entry.summary }));
+  };
+  host.addEventListener('click', openTarget, { signal: controller.signal });
+  host.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') openTarget(e);
+  }, { signal: controller.signal });
+  signal?.addEventListener('abort', () => {
+    controller.abort();
+    if (loreDelegatedHosts.get(host) === state) loreDelegatedHosts.delete(host);
+  }, { once: true });
+}
 export function clearLoreAnnotations(root) { root?.querySelectorAll('span[data-fq-lore-key]').forEach(span => { const parent = span.parentNode; span.replaceWith(...span.childNodes); parent?.normalize(); }); }
 export function annotateLoreTerms(message, { entries = [], signal, onToast }) {
+  if (signal?.aborted) return;
+  const matcher = compileLoreMatcher(entries);
+  if (!matcher) return;
+  const { regex, map } = matcher;
+  ensureLoreDelegation(message.closest?.('#chat') ?? message, map, signal, onToast);
   const seen = new Set(), paragraphs = message.querySelectorAll(':scope > .mes_block > .mes_text > p:not([class],[id],[style],[role],[onclick])');
   for (const p of paragraphs) {
     if (p.querySelector('a,input,textarea,iframe,details,pre,code,img,video,canvas,[onclick]')) continue;
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, { acceptNode: node => node.parentElement.closest('button,a,[data-fq-replaced],[data-fq-lore-key],[data-fq-underline],script,style,code') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     const nodes = []; let node; while ((node = walker.nextNode())) nodes.push(node);
     for (const node of nodes) {
-      const value = node.nodeValue, fragment = document.createDocumentFragment(); let offset = 0, changed = false;
-      while (offset < value.length) {
-        let match, start = value.length;
-        for (const entry of entries) { if (seen.has(entry.key)) continue; const index = value.indexOf(entry.key, offset); if (index >= 0 && index < start) { start = index; match = entry; } }
-        if (!match) break;
-        fragment.append(document.createTextNode(value.slice(offset, start)));
-        const span = element('span', { class: 'fq-lore-term', 'data-fq-lore-key': match.key, tabindex: '0', title: `查看「${match.key}」设定`, text: match.key });
-        const open = () => { if (!window.getSelection()?.isCollapsed) return; const dialog = openEditorialDialog({ id: 'fq-lore-dialog', title: `${match.key} · ${match.category}`, signal, onToast }); dialog.body.append(element('p', { class: 'fq-lore-summary', text: match.summary })); };
-        span.addEventListener('click', e => { e.stopPropagation(); if (!e.defaultPrevented) open(); });
-        span.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); open(); } });
-        fragment.append(span); seen.add(match.key); offset = start + match.key.length; changed = true;
+      const value = node.nodeValue;
+      regex.lastIndex = 0;
+      let match = regex.exec(value);
+      if (!match) continue;
+      let fragment = null, offset = 0;
+      while (match) {
+        const key = match[0];
+        if (!seen.has(key)) {
+          fragment ??= document.createDocumentFragment();
+          if (match.index > offset) fragment.append(document.createTextNode(value.slice(offset, match.index)));
+          fragment.append(element('span', { class: 'fq-lore-term', 'data-fq-lore-key': key, tabindex: '0', title: `查看「${key}」设定`, text: key }));
+          seen.add(key);
+          offset = match.index + key.length;
+        }
+        match = regex.exec(value);
       }
-      if (changed) { fragment.append(document.createTextNode(value.slice(offset))); node.replaceWith(fragment); }
+      if (fragment) {
+        if (offset < value.length) fragment.append(document.createTextNode(value.slice(offset)));
+        node.replaceWith(fragment);
+      }
     }
   }
 }

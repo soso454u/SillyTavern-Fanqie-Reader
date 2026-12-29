@@ -8,7 +8,8 @@ import { assetURL, imageStore, fontStore, prepareImage, chatDataStore, closeAsse
 import { buildPanel, syncPanel, syncTypographySlider, syncPreview, confirmReader, buildReadingSheet, syncReadingSheet, buildDirectorySheet, element, setCommentModels, bindReaderModal, dismissOverlay } from './ui.js';
 import { openCommandPalette } from './command-palette.js';
 import { readBackupState, saveBackupState, personalData, backupDue, backupNotice, requestStoragePersistence } from './backup-reminder.js';
-import { BookListener } from './listen.js';
+import { BookListener, exportListenPrefs, importListenPrefs } from './listen.js';
+import { exportShareLibrary, importShareLibrary } from './share-settings.js';
 import { ScreenAwake } from './screen-awake.js';
 import { openDataManager, readBackupFile, formatBytes, BACKUP_PARTS } from './data-manager.js';
 import { ViewportPager } from './pager.js';
@@ -2002,7 +2003,11 @@ export class Reader {
     this.flush();
     const payload = { format: 'fanqie-reader-backup', version: 2, exportedAt: new Date().toISOString(), parts: BACKUP_PARTS.map(([id]) => id).filter(id => include.has(id)) };
     const saved = this.savedState();
-    if (include.has('settings')) Object.assign(payload, { settings: themeSnapshot(saved), themes: saved.themes ?? [], presets: saved.presets ?? [], toolbar: saved.toolbar });
+    if (include.has('settings')) {
+      Object.assign(payload, { settings: themeSnapshot(saved), themes: saved.themes ?? [], presets: saved.presets ?? [], toolbar: saved.toolbar });
+      const shareLibrary = exportShareLibrary(); if (shareLibrary) payload.shareLibrary = shareLibrary;
+      const listenPrefs = exportListenPrefs(); if (listenPrefs) payload.listenPrefs = listenPrefs;
+    }
     let chatCount = 0;
     if (include.has('chats')) {
       let chats;
@@ -2064,6 +2069,9 @@ export class Reader {
     }
     const settings = parts.has('settings') && data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings) ? data.settings : null;
     if (settings) {
+      if (data.shareLibrary) importShareLibrary(data.shareLibrary);
+      const prefs = importListenPrefs(data.listenPrefs);
+      if (prefs) this.listener?.reloadPrefs(prefs);
       this.presetPreview = null; this.panel.fqPresetPreview = null;
       this.state = normalize({ ...settings, appearancePolicy: this.state.appearancePolicy, enabled: true, toolbar: Array.isArray(data.toolbar) ? data.toolbar : this.state.toolbar, themes: Array.isArray(data.themes) ? data.themes : this.state.themes, presets: Array.isArray(data.presets) ? data.presets : this.state.presets, records: nextRecords, annotations: nextAnnotations });
     } else { this.state.records = nextRecords; this.state.annotations = nextAnnotations; }
@@ -2086,7 +2094,7 @@ export class Reader {
       { label: '背景图库', value: `${images.length} / 128 张 · ${formatBytes(imageBytes)} / 50 MB`, ratio: Math.max(images.length / 128, imageBytes / (50 * 1024 * 1024)) },
       { label: '字体库', value: `${fontRows.length} / 12 款 · ${formatBytes(fontBytes)}`, ratio: fontRows.length / 12 },
       { label: '阅读进度与摘录', value: `${chats.length} 个聊天 · ${formatBytes(size(chats))}` },
-      { label: '设置、主题与方案', value: `主题 ${this.state.themes.length} / 20 · 方案 ${this.state.presets.length} / 12 · ${formatBytes(size(this.savedState()))}` },
+      { label: '设置、主题与方案', value: `主题 ${this.state.themes.length} / 20 · 方案 ${this.state.presets.length} / 12 · ${formatBytes(size(this.savedState()) + size(exportShareLibrary()) + size(exportListenPrefs()))}` },
       { label: '段评、手账与书架', value: formatBytes(size(exportCommentData()) + size(exportNotebookData()) + size(exportEditorialData())) },
     ];
     if (estimate?.quota) rows.push({ label: '浏览器为本站分配', value: `已用 ${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}`, ratio: estimate.usage / estimate.quota });

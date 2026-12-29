@@ -9,7 +9,7 @@ import { readBackupState, backupAgeText, storagePersistence, requestStoragePersi
 
 // 备份分三类；完整备份仍是同一 fanqie-reader-backup v2 格式，缺少的分类在恢复时跳过。
 export const BACKUP_PARTS = Object.freeze([
-  ['settings', '外观设置、主题库与阅读方案'],
+  ['settings', '外观设置、主题库、阅读方案、分享模板与听书偏好'],
   ['chats', '阅读进度、收藏、章节名与摘录批注'],
   ['extras', '段评、手账本、书架、词条与替换词典'],
 ]);
@@ -29,7 +29,8 @@ export async function readBackupFile(file) {
 export function summarizeBackup(data) {
   const parts = {};
   if (isObject(data.settings)) {
-    parts.settings = `主题 ${Array.isArray(data.themes) ? data.themes.length : 0} 个 · 阅读方案 ${Array.isArray(data.presets) ? data.presets.length : 0} 个`;
+    const shareCount = Array.isArray(data.shareLibrary?.templates) ? data.shareLibrary.templates.length : 0;
+    parts.settings = `主题 ${Array.isArray(data.themes) ? data.themes.length : 0} 个 · 阅读方案 ${Array.isArray(data.presets) ? data.presets.length : 0} 个${shareCount ? ` · 分享模板 ${shareCount} 个` : ''}${isObject(data.listenPrefs) ? ' · 听书偏好' : ''}`;
   }
   if (isObject(data.chats)) {
     const rows = Object.values(data.chats).filter(isObject);
@@ -87,7 +88,7 @@ export function openDataManager({ signal, loadUsage, onExport, onImport, onGotoI
     restore.replaceChildren(
       element('p', { class: 'fq-data-file', text: `${name || '备份文件'} · 导出于 ${summary.exportedAt}` }),
       checks, backupFirst,
-      element('p', { class: 'fq-note', text: '设置会覆盖当前外观；阅读进度与摘录按聊天写入本机，当前聊天以备份为准；段评、手账与书架合并，已有内容优先。' }),
+      element('p', { class: 'fq-note', text: '外观和所选聊天的进度、摘录以备份为准。分享模板保留本机同名项，最多 50 个。段评、手账与书架合并，段评超过 120 章时优先清理未点赞的纯 AI 章节。' }),
       element('div', { class: 'fq-data-actions' }, [editorialButton('取消', () => { restore.replaceChildren(chooseButton); toast('已取消恢复。'); }), confirm]),
     );
   };

@@ -31,14 +31,19 @@ function hashSpeakerColor(name) {
     return MORANDI_PALETTE[h % MORANDI_PALETTE.length];
 }
 
+export function prepareDialogueSpeakers(knownSpeakers = []) {
+    return [...new Set(knownSpeakers.filter(Boolean))].sort((a, b) => b.length - a.length);
+}
+
 /**
  * 尝试从单个对话段落中识别说话人
  * @param {string} text
  * @param {string[]} knownSpeakers  已知角色名列表（按长度降序优先匹配）
+ * @param {boolean} [preSorted=false]
  * @returns {string}
  */
-export function detectParagraphSpeaker(text, knownSpeakers = []) {
-    const sorted = [...knownSpeakers].filter(Boolean).sort((a, b) => b.length - a.length);
+export function detectParagraphSpeaker(text, knownSpeakers = [], preSorted = false) {
+    const sorted = preSorted ? knownSpeakers : prepareDialogueSpeakers(knownSpeakers);
 
     // 1. 优先匹配引号前出现的已知角色名
     const firstQuotePos = text.search(/[“「『"]/);
@@ -62,7 +67,7 @@ export function detectParagraphSpeaker(text, knownSpeakers = []) {
 /**
  * 对阅读区内的对话段落应用极克制的侧边色条微高亮
  *
- * @param {HTMLElement | null} rootEl          阅读区容器（如 #chat）
+ * @param {HTMLElement | null} rootEl          阅读区容器（如 #chat 或单条 .mes）
  * @param {object} [options]
  * @param {boolean} [options.enabled=true]
  * @param {string[]} [options.speakers=[]]     当前群像角色名列表
@@ -74,7 +79,11 @@ export function applyDialogueTint(rootEl, options = {}) {
 
     if (!enabled) { clearDialogueTint(rootEl); return; }
 
-    const paragraphs = rootEl.querySelectorAll('.mes_text > p:not([class], [id], [style], [role], [onclick])');
+    const sortedSpeakers = options.sortedSpeakers ?? prepareDialogueSpeakers(speakers);
+    const selector = rootEl.matches?.('.mes')
+        ? ':scope > .mes_block > .mes_text > p:not([class], [id], [style], [role], [onclick])'
+        : '.mes_text > p:not([class], [id], [style], [role], [onclick])';
+    const paragraphs = rootEl.querySelectorAll(selector);
     paragraphs.forEach((p) => {
         if (p.closest('think, details, .fq-chapter-reviews')) return;
         if (p.querySelector('button:not(.fq-para-bubble),a,input,textarea,iframe,details,canvas,table,pre')) return;
@@ -83,7 +92,7 @@ export function applyDialogueTint(rootEl, options = {}) {
             delete p.dataset.fqDialogueTint; delete p.dataset.fqSpeaker; delete p.dataset.fqDialogueColor; return;
         }
 
-        const speaker = detectParagraphSpeaker(text, speakers);
+        const speaker = detectParagraphSpeaker(text, sortedSpeakers, true);
         const color = customColors[speaker] || hashSpeakerColor(speaker);
         p.dataset.fqDialogueTint = '1';
         p.dataset.fqSpeaker = speaker;

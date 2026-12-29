@@ -29,6 +29,12 @@ export class ReaderEditorial {
     const root = message?.querySelector(':scope > .mes_block > .mes_text'); if (!root) return;
     this.paused.add(root); restoreReplacedText(root);
   }
+  stripInlineDecorations(root) {
+    if (!root) return;
+    restoreReplacedText(root);
+    clearLoreAnnotations(root);
+    this.cache.delete(root);
+  }
   restoreForSelection(selection) {
     const node = selection?.rangeCount ? selection.getRangeAt(0).startContainer : null;
     const root = (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement)?.closest('.mes_text');
@@ -66,19 +72,25 @@ export class ReaderEditorial {
     const marked = new Set(reader.annotations?.marks()?.map(x => x.id) || []), titles = reader.record().titles;
     const settings = JSON.stringify([s.enableLorePopover, this.loreState, s.enableTextReplacer, rules, s.enableVolumeFrontispiece, titles]);
     let changed = false;
-    for (const message of changedMessages ?? reader.getMessages()) {
-      const id = Number(message.getAttribute('mesid')), root = message.querySelector(':scope > .mes_block > .mes_text');
-      if (!root) continue;
-      if (message.querySelector('.edit_textarea')) { this.prepareMessage(message); clearLoreAnnotations(message); this.cache.delete(root); continue; }
-      const source = context.chat?.[id]?.mes, signature = `${settings}:${marked.has(id)}:${this.paused.has(root)}`;
-      const old = this.cache.get(root);
-      if (old?.source === source && old.signature === signature && old.children.length === root.children.length && old.children.every((node, i) => node === root.children[i])) continue;
-      restoreReplacedText(root); clearLoreAnnotations(root);
-      if (s.enableTextReplacer && !marked.has(id) && !this.paused.has(root)) applyTextReplacements(message, rules);
-      if (s.enableLorePopover) annotateLoreTerms(message, { entries: this.entries, signal: this.session.signal, onToast: text => reader.notice(text) });
-      if (s.enableVolumeFrontispiece) mountVolumeFrontispieces(message, { bookKey: reader.chatKey, titles, signal: this.session.signal, onToast: text => reader.notice(text), onLayout: () => reader.queueLayout(true) });
-      this.cache.set(root, { source, signature, children: [...root.children] }); changed = true;
-    }
+    const onToast = text => reader.notice(text);
+    const applyPass = () => {
+      for (const message of changedMessages ?? reader.getMessages()) {
+        const id = Number(message.getAttribute('mesid')), root = message.querySelector(':scope > .mes_block > .mes_text');
+        if (!root) continue;
+        if (message.querySelector('.edit_textarea')) { this.prepareMessage(message); clearLoreAnnotations(message); this.cache.delete(root); continue; }
+        const source = context.chat?.[id]?.mes, replace = s.enableTextReplacer && !marked.has(id) && !this.paused.has(root);
+        const old = this.cache.get(root);
+        if (old && old.source === source && old.settings === settings && old.replace === replace && old.children.length === root.children.length && old.children.every((node, i) => node === root.children[i])) continue;
+        reader.enhancements?.tintCache?.delete(root);
+        restoreReplacedText(root); clearLoreAnnotations(root);
+        if (replace) applyTextReplacements(message, rules);
+        if (s.enableLorePopover) annotateLoreTerms(message, { entries: this.entries, signal: this.session.signal, onToast });
+        if (s.enableVolumeFrontispiece) mountVolumeFrontispieces(message, { bookKey: reader.chatKey, titles, signal: this.session.signal, onToast: text => reader.notice(text), onLayout: () => reader.queueLayout(true) });
+        this.cache.set(root, { source, settings, replace, children: [...root.children] }); changed = true;
+      }
+    };
+    if (reader.annotations?.withoutObserver) reader.annotations.withoutObserver(applyPass);
+    else applyPass();
     if (changed) reader.queueLayout(true);
   }
   refresh() { this.cache = new WeakMap(); this.paused = new WeakSet(); this.reader.enhancements.schedule(); }

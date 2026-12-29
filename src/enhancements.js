@@ -5,7 +5,7 @@
 
 import { mountChapterCommentsUI, exportCommentData } from './para-comments.js';
 import { addNotebookEntry, openNotebookDialog } from './notebook.js';
-import { applyDialogueTint, clearDialogueTint } from './dialogue-tint.js';
+import { applyDialogueTint, clearDialogueTint, prepareDialogueSpeakers } from './dialogue-tint.js';
 import { perfStart, perfEnd } from './perf.js';
 import { ReaderEditorial } from './editorial.js';
 import { originalReadingText } from './text-replacer.js';
@@ -23,9 +23,9 @@ export function saveCommentApiKey(value) {
 // 复用原有消息观察器及帧合并，不增加全聊天轮询或另一套滚屏器。
 export class ReaderEnhancements {
   constructor(reader, signal) {
-    this.reader = reader; this.signal = signal; this.mounts = new Map();
+    this.reader = reader; this.signal = signal; this.mounts = new Map(); this.tintCache = new WeakMap();
     this.editorial = new ReaderEditorial(reader, signal);
-    this.spotlight = new FocusSpotlightController(() => reader.chat);
+    this.spotlight = new FocusSpotlightController(() => reader.chat, () => reader.getMessages());
     signal.addEventListener('abort', () => this.dispose(), { once: true });
   }
   saveSelection(selected, kind = 'highlight', note = '') {
@@ -54,6 +54,7 @@ export class ReaderEnhancements {
     cancelAnimationFrame(this.frame); this.frame = 0; this.changedMessages = null;
     this.session?.abort(); this.session = new AbortController(); this.editorial?.reset();
     if (this.tintEnabled) clearDialogueTint(this.reader.chat);
+    this.tintCache = new WeakMap();
     this.commentsEnabled = this.tintEnabled = false;
     const hadComments = this.mounts.size > 0;
     for (const ctx of this.mounts.values()) ctx.cleanup?.();
@@ -85,25 +86,28 @@ export class ReaderEnhancements {
     const reader = this.reader, state = reader.state;
     if (this.signal.aborted || !reader.active) return;
     if (this.chatKey !== reader.chatKey || !this.session) { this.reset(); changedMessages = null; }
-    if (!state.enableParaComments && !state.dialogueTint && !state.focusSpotlight) {
-      if (this.mounts.size || this.commentsEnabled || this.tintEnabled || this.spotlight._enabled) this.reset();
-      this.commentsEnabled = this.tintEnabled = false; this.editorial.sync(changedMessages); return;
-    }
-    this.editorial.sync(changedMessages);
     const enabled = state.enableParaComments && !!reader.chatKey;
     const tint = state.dialogueTint && !reader.isGenerating;
-    if (!enabled) {
-      if (this.commentsEnabled) this.reset();
-      this.commentsEnabled = false;
-    } else this.commentsEnabled = true;
-    this.spotlight.setEnabled(state.focusSpotlight && !reader.isGenerating && !reader.editingMessage && !reader.pager?.active());
-    if (!tint && this.tintEnabled) clearDialogueTint(reader.chat);
+    // 先卸载旧段评，再恢复本轮词典和词条，避免关闭段评时一并清掉正文装饰。
+    if (!enabled && this.commentsEnabled) { this.reset(); changedMessages = null; }
+    this.commentsEnabled = enabled;
+    this.editorial.sync(changedMessages);
+    this.spotlight.setEnabled(state.focusSpotlight && !reader.isGenerating && !reader.editingMessage && !reader.pager?.active(), changedMessages);
+    if (!tint && this.tintEnabled) {
+      clearDialogueTint(reader.chat);
+      this.tintCache = new WeakMap();
+    }
     this.tintEnabled = tint;
     if (reader.isGenerating || (!enabled && !tint)) return;
     const context = reader.host.context();
-    const speakers = tint ? [...new Set([context.name1, context.name2, ...(context.chat ?? []).slice(-200).map(m => m?.name)].filter(Boolean))] : [];
-    if (tint && (speakers.length !== this.speakers?.length || speakers.some((name, i) => name !== this.speakers[i]))) changedMessages = null;
-    this.speakers = speakers;
+    if (tint) {
+      const speakers = prepareDialogueSpeakers([context.name1, context.name2, ...(context.chat ?? []).slice(-200).map(m => m?.name)]);
+      if (speakers.length !== this.speakers?.length || speakers.some((name, i) => name !== this.speakers[i])) {
+        this.speakers = speakers;
+        this.tintCache = new WeakMap();
+        changedMessages = null;
+      }
+    }
     const nodes = changedMessages ?? reader.getMessages();
     if (!changedMessages && this.mounts.size) {
       const present = new Set(nodes);
@@ -112,10 +116,17 @@ export class ReaderEnhancements {
     let changed = false, chapters;
     for (const message of nodes) {
       const editing = !!message.querySelector('.edit_textarea');
-      if (tint && !editing) applyDialogueTint(message, { speakers });
-      if (!enabled) continue;
       const text = message.querySelector(':scope > .mes_block > .mes_text');
       const id = message.getAttribute('mesid');
+      if (tint && !editing && text) {
+        const rawMes = context.chat?.[Number(id)]?.mes;
+        const cachedTint = this.tintCache.get(text);
+        if (!cachedTint || cachedTint.rawMes !== rawMes || cachedTint.childCount !== text.childElementCount || changedMessages) {
+          applyDialogueTint(message, { sortedSpeakers: this.speakers });
+          this.tintCache.set(text, { rawMes, childCount: text.childElementCount });
+        }
+      }
+      if (!enabled) continue;
       const old = this.mounts.get(message);
       if (!text || editing || message.getAttribute('is_system') === 'true') {
         if (old) { old.cleanup?.(); this.mounts.delete(message); changed = true; }

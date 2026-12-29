@@ -26,12 +26,32 @@ export function deleteReplacementRule(id, bookKey) {
   if (bookKey) store.books = { ...store.books, [bookKey]: (Array.isArray(store.books?.[bookKey]) ? store.books[bookKey] : []).filter(x => x.id !== id) };
   saveEditorialStore(EDITORIAL_KEYS.replacer, store);
 }
+const escapeReplaceRegExp = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// 同一轮正文同步共用同一份规则，换书或编辑后会取得新数组。
+const replaceRuleCache = new WeakMap();
+function compileReplacementMatcher(rules) {
+  if (!Array.isArray(rules) || !rules.length) return null;
+  if (replaceRuleCache.has(rules)) return replaceRuleCache.get(rules);
+  const valid = rules.filter(r => typeof r?.find === 'string' && r.find && r.enabled !== false && !r.isRegex);
+  if (!valid.length) return null;
+  const map = new Map();
+  // getReplacementRules 中本书规则排在全局规则前，同名原词保留首次出现。
+  for (const rule of valid) if (!map.has(rule.find)) map.set(rule.find, rule);
+  const ordered = [...map.keys()].sort((a, b) => b.length - a.length);
+  const matcher = { regex: new RegExp(ordered.map(escapeReplaceRegExp).join('|'), 'g'), map };
+  replaceRuleCache.set(rules, matcher);
+  return matcher;
+}
 export function restoreReplacedText(root) {
-  root?.querySelectorAll('span[data-fq-replaced]').forEach(span => {
+  if (!root) return;
+  const parents = new Set();
+  root.querySelectorAll('span[data-fq-replaced]').forEach(span => {
+    if (span.parentNode) parents.add(span.parentNode);
     // 仅还原仍保持本插件显示值的节点；宿主或其他扩展之后改过的文本不覆盖。
     if (span.textContent === span.dataset.fqReplacement) span.replaceWith(document.createTextNode(span.dataset.fqOriginal));
     else span.replaceWith(...span.childNodes);
   });
+  for (const parent of parents) parent.normalize?.();
 }
 export function originalReadingText(root) {
   if (!root) return '';
@@ -41,21 +61,29 @@ export function originalReadingText(root) {
   return copy.textContent;
 }
 export function applyTextReplacements(message, rules) {
+  const matcher = compileReplacementMatcher(rules);
+  if (!matcher) return;
+  const { regex, map } = matcher;
   for (const p of message.querySelectorAll(':scope > .mes_block > .mes_text > p:not([class],[id],[style],[role],[onclick])')) {
     if (p.querySelector('a,input,textarea,iframe,details,pre,code,img,video,canvas,[onclick]')) continue;
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('button,a,[data-fq-replaced],[data-fq-lore-key],[data-fq-underline],script,style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     const nodes = []; let node; while ((node = walker.nextNode())) nodes.push(node);
     for (const node of nodes) {
-      const text = node.nodeValue, frag = document.createDocumentFragment(); let offset = 0, changed = false;
-      while (offset < text.length) {
-        let match, start = text.length;
-        for (const rule of rules) { const idx = text.indexOf(rule.find, offset); if (idx >= 0 && idx < start) { start = idx; match = rule; } }
-        if (!match) break;
-        frag.append(document.createTextNode(text.slice(offset, start)));
-        frag.append(element('span', { 'data-fq-replaced': '1', 'data-fq-original': match.find, 'data-fq-replacement': String(match.replace || ''), text: String(match.replace || '') }));
-        offset = start + match.find.length; changed = true;
+      const text = node.nodeValue;
+      regex.lastIndex = 0;
+      let match = regex.exec(text);
+      if (!match) continue;
+      const frag = document.createDocumentFragment();
+      let offset = 0;
+      while (match) {
+        const rule = map.get(match[0]);
+        if (match.index > offset) frag.append(document.createTextNode(text.slice(offset, match.index)));
+        frag.append(element('span', { 'data-fq-replaced': '1', 'data-fq-original': rule.find, 'data-fq-replacement': String(rule.replace || ''), text: String(rule.replace || '') }));
+        offset = match.index + match[0].length;
+        match = regex.exec(text);
       }
-      if (changed) { frag.append(document.createTextNode(text.slice(offset))); node.replaceWith(frag); }
+      if (offset < text.length) frag.append(document.createTextNode(text.slice(offset)));
+      node.replaceWith(frag);
     }
   }
 }

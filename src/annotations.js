@@ -344,6 +344,13 @@ export class ReaderAnnotations {
   }
 
   observe() { this.observer.observe(this.reader.chat, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['mesid'] }); }
+  withoutObserver(task) {
+    const records = this.observer.takeRecords();
+    if (records.length) this.changed(records);
+    this.observer.disconnect();
+    try { return task(); }
+    finally { if (!this.signal.aborted) this.observe(); }
+  }
   clearFallback(root = this.reader.chat) { for (const span of root.querySelectorAll('span[data-fq-underline]')) span.replaceWith(...span.childNodes); }
   clearDialogue(root = this.reader.chat) {
     for (const span of root.querySelectorAll('span[data-fq-dialogue]')) {
@@ -356,9 +363,10 @@ export class ReaderAnnotations {
 
   applyDialogue(message) {
     if (!this.reader.state.dialogueHighlight || this.dialogueApplied.has(message)) return;
-    this.reader.enhancements?.editorial?.prepareMessage(message);
     const root = message.querySelector('.mes_text');
     if (!root || message.querySelector('.edit_textarea')) return;
+    const hadInline = !!root.querySelector('[data-fq-replaced],[data-fq-lore-key]');
+    if (hadInline) this.reader.enhancements?.editorial?.stripInlineDecorations?.(root);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const targets = [];
     let node;
@@ -383,6 +391,7 @@ export class ReaderAnnotations {
       }
     }
     this.dialogueApplied.add(message);
+    if (hadInline) this.reader.enhancements?.schedule?.(new Set([message]));
   }
 
   refreshDialogue() {
