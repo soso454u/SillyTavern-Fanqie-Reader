@@ -495,10 +495,12 @@ export function syncTypographySlider(panel, sheet, state, key) {
   if (input.value !== String(value)) input.value = value;
   output.value = formatSetting(key, value, output.dataset.unit, true);
   field.querySelector('[data-reset]').disabled = value === DEFAULTS[key];
-  const slider = sheet.querySelector(`[data-sheet-setting="${key}"]`);
-  const label = sheet.querySelector(`[data-sheet-output="${key}"]`);
-  if (slider && slider.value !== String(value)) slider.value = value;
-  if (label) label.value = value;
+  if (!sheet.hidden) {
+    const slider = sheet.querySelector(`[data-sheet-setting="${key}"]`);
+    const label = sheet.querySelector(`[data-sheet-output="${key}"]`);
+    if (slider && slider.value !== String(value)) slider.value = value;
+    if (label) label.value = value;
+  }
   panel.fqRunSearch?.();
 }
 
@@ -683,6 +685,8 @@ export function buildReadingSheet(signal, onSetting, onAction) {
   return sheet;
 }
 export function syncReadingSheet(sheet, state) {
+  // 打开快捷设置时会先取消隐藏，再按最新状态同步。
+  if (sheet.hidden) return;
   for (const input of sheet.querySelectorAll('[data-sheet-setting]')) input.value = state[input.dataset.sheetSetting];
   for (const output of sheet.querySelectorAll('[data-sheet-output]')) output.value = state[output.dataset.sheetOutput];
   for (const button of sheet.querySelectorAll('[data-sheet-choice]')) {
