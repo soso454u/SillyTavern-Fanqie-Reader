@@ -29,7 +29,7 @@ export function deleteReplacementRule(id, bookKey) {
 const escapeReplaceRegExp = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // 同一轮正文同步共用同一份规则，换书或编辑后会取得新数组。
 const replaceRuleCache = new WeakMap();
-function compileReplacementMatcher(rules) {
+export function compileReplacementMatcher(rules) {
   if (!Array.isArray(rules) || !rules.length) return null;
   if (replaceRuleCache.has(rules)) return replaceRuleCache.get(rules);
   const valid = rules.filter(r => typeof r?.find === 'string' && r.find && r.enabled !== false && !r.isRegex);
@@ -113,9 +113,11 @@ export function restoreReplacementSelection(selection, root) {
   if (began && ended) { selection.removeAllRanges(); selection.addRange(restored); }
   return true;
 }
-export function openReplacerDialog({ bookKey, signal, onChanged, onToast }) {
+export function openReplacerDialog({ bookKey, initialFind = '', signal, onChanged, onToast }) {
   const dialog = openEditorialDialog({ id: 'fq-replacer-dialog', title: '阅读替换词典', signal, onToast });
   const find = element('input', { maxlength: '100' }), replace = element('input', { maxlength: '200' }), scope = element('select', {}, [element('option', { value: 'book', text: '仅本书' }), element('option', { value: 'global', text: '全局' })]), list = element('div');
+  const preset = String(initialFind || '').trim().slice(0, 100);
+  if (preset) find.value = preset;
   if (!bookKey) {
     scope.options[0].remove();
     dialog.body.append(element('p', { class: 'fq-note', text: '当前未打开聊天，只显示全局规则。打开聊天后可设置「仅本书」。' }));
@@ -124,5 +126,6 @@ export function openReplacerDialog({ bookKey, signal, onChanged, onToast }) {
     list.replaceChildren();
     for (const rule of getReplacementRules(bookKey)) list.append(element('div', { class: 'fq-editorial-row' }, [element('span', { text: `「${rule.find}」 → 「${rule.replace || '隐藏'}」 · ${rule.scope === 'global' ? '全局' : '本书'}` }), editorialButton('删除', () => dialog.run(() => { deleteReplacementRule(rule.id, bookKey); render(); onChanged(); }))]));
   };
-  dialog.body.append(element('p', { class: 'fq-note', text: '开启阅读替换后仅改变普通正文显示，不改原始聊天。按原词精确匹配，留空替换值可隐藏原词。选择文字或进入划线/编辑时恢复原文；已有划线章节保留原文。' }), editorialField('原词', find), editorialField('替换为', replace), editorialField('适用范围', scope), editorialButton('添加', () => dialog.run(() => { addReplacementRule({ bookKey, find: find.value, replace: replace.value, scope: scope.value }); find.value = replace.value = ''; render(); onChanged(); })), list); render();
+  dialog.body.append(element('p', { class: 'fq-note', text: '开启阅读替换后仅改变普通正文显示，不改原始聊天。按原词精确匹配，留空替换值可隐藏原词。选择文字或进入划线/编辑时恢复原文；已有划线章节保留原文。' }), editorialField('原词', find), editorialField('替换为', replace), editorialField('适用范围', scope), editorialButton('添加', () => dialog.run(() => { addReplacementRule({ bookKey, find: find.value, replace: replace.value, scope: scope.value }); find.value = replace.value = ''; render(); onChanged('save'); })), list); render();
+  if (preset) queueMicrotask(() => replace.focus({ preventScroll: true }));
 }

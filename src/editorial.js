@@ -9,7 +9,7 @@ import { mountVolumeFrontispieces, clearVolumeFrontispieces } from './volume-fro
 import { perfStart, perfEnd } from './perf.js';
 import { exportNotebookData } from './notebook.js';
 import { collectExcerpts } from './daily-excerpt.js';
-import { renderLibraryShortcuts, upsertShelfBook, listShelfBooks, openBookshelfDialog, openLibraryHome, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
+import { renderLibraryShortcuts, upsertShelfBook, listShelfBooks, openBookshelfDialog, openLibraryHome, openLibraryBookSwitcher, readShelfHistory, shelfContextFile, shelfFileId, shelfHasGroup } from './bookshelf.js';
 import { openCrossSearch } from './cross-search.js';
 import { element } from './ui.js';
 import { chatDataStore } from './assets.js';
@@ -17,6 +17,7 @@ import { chatDataStore } from './assets.js';
 export class ReaderEditorial {
   constructor(reader, signal) {
     this.reader = reader; this.signal = signal; this.reset();
+    this.libraryState = { view: '角色', selectedType: '', selectedId: '', sort: 'default', favoritesOnly: false, untagged: false, filters: [], search: '', scrollTop: 0 };
     signal.addEventListener('abort', () => { this.syncLibrary(false); this.reset(); this.session.abort(); }, { once: true });
   }
   reset() {
@@ -574,11 +575,46 @@ export class ReaderEditorial {
     const excerpts = { load: () => this.loadExcerpts(), share: item => this.shareExcerpt(item), open: (item, dialog) => this.openExcerpt(item, dialog) };
     return openBookshelfDialog({ signal: this.session.signal, loadStats, excerpts, onUndo: (text, undo) => this.reader.offerUndo?.(text, undo), onToast: text => this.reader.notice(text), onAddCurrent: () => this.syncShelf(true), onRemoved: book => { if (book.bookKey === this.reader.chatKey) this.shelfSignature = JSON.stringify([book.bookKey, this.reader.record().id, Math.floor((this.reader.record().ratio || 0)*10), this.reader.host.context().chat?.length, this.reader.record().endAt]); }, onCrossSearch: (query, dialog) => this.openCrossSearch(query, dialog), onOpenBook: (book, dialog) => this.openBook(book, dialog) });
   }
-  async openLore() {
+  async openNotebookEntry(item, dialog) {
+    const home = this.home;
+    if (home && !home.signal.aborted) {
+      const { report } = home;
+      home.signal.addEventListener('abort', dialog.close, { once: true, signal: dialog.signal });
+      home.report = dialog.report;
+      try { await this.openExcerpt(item, home); }
+      finally {
+        home.signal.removeEventListener('abort', dialog.close);
+        home.report = report;
+      }
+      return;
+    }
+    return this.openExcerpt(item, dialog);
+  }
+  async openBookSwitcher() {
+    if (!this.reader.chatKey) return this.openShelf();
+    return openLibraryBookSwitcher(this);
+  }
+  async openLore(initialKey = '') {
     if (!this.reader.chatKey) return this.reader.notice('请先打开聊天。');
     const key = this.reader.chatKey, session = this.session;
     await this.reloadLore(); if (session.signal.aborted || this.signal.aborted || this.reader.chatKey !== key) return;
-    openLoreEditor({ bookKey: this.reader.chatKey, entries: this.entries, signal: this.session.signal, onChanged: () => this.reloadLore().catch(error => this.reader.notice(error.message)), onToast: text => this.reader.notice(text) });
+    openLoreEditor({
+      bookKey: this.reader.chatKey, entries: this.entries, initialKey, signal: this.session.signal,
+      onChanged: action => {
+        if (action === 'save' && initialKey && !this.reader.state.enableLorePopover) this.reader.setting('enableLorePopover', true);
+        this.reloadLore().catch(error => this.reader.notice(error.message));
+      },
+      onToast: text => this.reader.notice(text),
+    });
   }
-  openReplacer() { openReplacerDialog({ bookKey: this.reader.chatKey, signal: this.session.signal, onChanged: () => this.refresh(), onToast: text => this.reader.notice(text) }); }
+  openReplacer(initialFind = '') {
+    openReplacerDialog({
+      bookKey: this.reader.chatKey, initialFind, signal: this.session.signal,
+      onChanged: action => {
+        if (action === 'save' && initialFind && !this.reader.state.enableTextReplacer) this.reader.setting('enableTextReplacer', true);
+        else this.refresh();
+      },
+      onToast: text => this.reader.notice(text),
+    });
+  }
 }

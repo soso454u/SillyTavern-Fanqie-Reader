@@ -102,6 +102,32 @@ export function removeNotebookEntry(id) {
     return list;
 }
 
+export function updateNotebookEntry(id, patch = {}) {
+    const list = loadNotebook(true);
+    const index = list.findIndex((e) => e.id === id);
+    if (index < 0) throw new Error('这条手账已不存在。');
+    const prev = list[index];
+    const next = {
+        ...prev,
+        ...(Object.hasOwn(patch, 'note') ? { note: String(patch.note ?? '').trim().slice(0, 2000) } : {}),
+        ...(Array.isArray(patch.tags) ? { tags: patch.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 24)).slice(0, 20) } : {}),
+        updatedAt: Date.now(),
+    };
+    list[index] = next;
+    saveNotebook(list);
+    return next;
+}
+
+export function restoreNotebookEntry(entry, index = 0) {
+    const list = loadNotebook(true);
+    if (!entry?.id || typeof entry.text !== 'string' || list.some((e) => e.id === entry.id)) return list;
+    if (list.length >= 1000) throw new Error('手账已达 1000 条，无法撤销恢复。');
+    const at = Math.max(0, Math.min(Number(index) || 0, list.length));
+    list.splice(at, 0, entry);
+    saveNotebook(list);
+    return list;
+}
+
 /**
  * 查询与筛选全局手账本
  */
@@ -176,7 +202,7 @@ export function chapterNotebookMarkdown({ title, items }) {
 /**
  * 打开全局「名场面手账本」弹窗
  */
-export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = {}) {
+export function openNotebookDialog({ onToast = () => {}, signal, getChapter, resolveBook, onOpen, onShare, onUndo } = {}) {
     if (signal?.aborted) return;
     closeNotebookDialog?.();
     document.getElementById('fq-notebook-backdrop')?.remove();
@@ -184,12 +210,14 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
     const backdrop = document.createElement('div');
     backdrop.id = 'fq-notebook-backdrop';
     backdrop.className = 'fq-drawer-backdrop';
+    const dialogAbort = new AbortController();
     let restoreViewport = () => {}, releaseModal = () => {};
     const previousFocus = document.activeElement;
     const downloads = new Map();
     const close = () => {
         for (const [url, timer] of downloads) { clearTimeout(timer); URL.revokeObjectURL(url); }
         downloads.clear();
+        dialogAbort.abort();
         restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); dismissOverlay(backdrop, signal);
         if (closeNotebookDialog === close) closeNotebookDialog = null;
         if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
@@ -208,8 +236,12 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
     let selectedKind = 'ALL';
     let keyword = '';
     let chapter = null;
-    const status = element('div', { class: 'fq-nb-note', role: 'status' });
+    let editingId = null;
+    const status = document.createElement('div');
+    status.className = 'fq-nb-note';
+    status.setAttribute('role', 'status');
     const notify = text => { status.textContent = text; onToast(text); };
+    const dialogHandle = { signal: dialogAbort.signal, close, report: notify };
 
     const render = () => {
         const all = chapter ? [] : loadNotebook();
@@ -336,12 +368,51 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
                 metaRow.className = 'fq-comment-head fq-nb-source';
                 metaRow.append(meta);
                 if (!chapter) {
+                    const actions = element('div', { class: 'fq-nb-actions' });
+                    const mesId = Number(item.mesId);
+                    const book = onOpen && Number.isSafeInteger(mesId) && mesId >= 0 ? resolveBook?.(item) : null;
+                    if (book) {
+                        const openBtn = element('button', { type: 'button', class: 'fq-comment-del', text: '看原文' });
+                        openBtn.addEventListener('click', async () => {
+                            openBtn.disabled = true;
+                            try { await onOpen({ book, bookKey: item.bookKey, mesId, text: item.text }, dialogHandle); }
+                            catch (error) { if (!dialogAbort.signal.aborted) notify(error.message || '打开原文失败'); }
+                            finally { openBtn.disabled = false; }
+                        });
+                        actions.append(openBtn);
+                    }
+                    if (onShare) {
+                        const shareBtn = element('button', { type: 'button', class: 'fq-comment-del', text: '做分享图' });
+                        shareBtn.addEventListener('click', () => {
+                            Promise.resolve().then(() => onShare({ bookKey: item.bookKey, mesId: Math.max(0, mesId || 0), text: item.text, note: item.note, name: item.character || item.bookTitle }))
+                                .catch(error => notify(error.message || '打开分享图失败'));
+                        });
+                        actions.append(shareBtn);
+                    }
+                    const noteBtn = element('button', { type: 'button', class: 'fq-comment-del', text: item.note ? '改批注' : '写批注' });
+                    noteBtn.addEventListener('click', () => { editingId = editingId === item.id ? null : item.id; renderListOnly(); });
+                    actions.append(noteBtn);
                     const delBtn = element('button', { type: 'button', class: 'fq-comment-del', text: '移除' });
                     delBtn.addEventListener('click', async () => {
+                        if (onUndo) {
+                            try {
+                                const origIdx = Math.max(0, loadNotebook(true).findIndex(e => e.id === item.id));
+                                const snapshot = { ...item };
+                                removeNotebookEntry(item.id);
+                                render(); panel.focus({ preventScroll: true });
+                                const snippet = String(snapshot.text).slice(0, 12);
+                                onUndo(`已移出手账「${snippet}${snapshot.text.length > 12 ? '…' : ''}」`, () => {
+                                    restoreNotebookEntry(snapshot, origIdx);
+                                    if (panel.isConnected) render();
+                                });
+                            } catch (error) { notify(error.message); }
+                            return;
+                        }
                         if (!await confirmReader({ title: '移除手账', message: '确定从手账本移除此条收藏吗？移除后无法撤销。', confirmText: '移除', danger: true, signal }) || !delBtn.isConnected) return;
                         try { removeNotebookEntry(item.id); render(); panel.focus({ preventScroll: true }); notify('已从手账本移除。'); } catch (error) { notify(error.message); }
                     });
-                    metaRow.append(delBtn);
+                    actions.append(delBtn);
+                    metaRow.append(actions);
                 }
 
                 const quote = document.createElement('blockquote');
@@ -349,7 +420,19 @@ export function openNotebookDialog({ onToast = () => {}, signal, getChapter } = 
                 quote.textContent = item.text;
 
                 card.append(quote);
-                if (item.note) {
+                if (!chapter && editingId === item.id) {
+                    const input = element('textarea', { class: 'fq-cr-input', rows: '2', maxlength: '2000', placeholder: '写下批注或感受…' });
+                    input.value = item.note || '';
+                    const saveNote = element('button', { type: 'button', class: 'fq-cr-ai-btn', text: '保存' });
+                    const cancelNote = element('button', { type: 'button', class: 'fq-comment-del', text: '取消' });
+                    saveNote.addEventListener('click', () => {
+                        try { updateNotebookEntry(item.id, { note: input.value }); editingId = null; render(); notify('已更新批注。'); }
+                        catch (error) { notify(error.message); }
+                    });
+                    cancelNote.addEventListener('click', () => { editingId = null; renderListOnly(); });
+                    card.append(element('div', { class: 'fq-nb-edit' }, [input, element('div', { class: 'fq-nb-edit-btns' }, [cancelNote, saveNote])]));
+                    queueMicrotask(() => input.focus({ preventScroll: true }));
+                } else if (item.note) {
                     const note = document.createElement('div');
                     note.className = 'fq-nb-note';
                     note.textContent = `批注：${item.note}`;

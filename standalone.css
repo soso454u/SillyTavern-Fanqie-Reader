@@ -939,7 +939,33 @@ body #chat .mes_text ::selection {
   text-shadow: none;
 }
 
-/* 08 · 预设列表：不划掉名称，以开关和字色区分启停 */
+/* 08 · AI 预设只让酒馆已有的内容区滚动，避免书架工具页和抽屉争抢滚动。 */
+body #left-nav-panel.fillLeft.openDrawer:has(> .scrollableInner) {
+  overflow: hidden !important;
+}
+body #left-nav-panel > .scrollableInner {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-behavior: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 整行被标为排序区域的版本也允许从名称、空白处起滑，独立手柄仍交给原生排序。 */
+body #left-nav-panel #completion_prompt_manager_list > li.completion_prompt_manager_prompt {
+  touch-action: pan-y pinch-zoom;
+}
+body #left-nav-panel #completion_prompt_manager_list .drag-handle.ui-sortable-handle {
+  touch-action: none;
+}
+body #left-nav-panel #completion_prompt_manager_list li.completion_prompt_manager_prompt span span span {
+  filter: none;
+  transition-property: opacity;
+}
+
+/* 不划掉名称，以开关和字色区分启停 */
 body #completion_prompt_manager .completion_prompt_manager_header,
 body #completion_prompt_manager .completion_prompt_manager_header * {
   color: var(--fq-ink) !important;

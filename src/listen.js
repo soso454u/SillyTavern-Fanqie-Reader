@@ -155,6 +155,28 @@ function speechRange(block, start, end) {
   return range;
 }
 
+export function locateSpeechSelection(blocks, selected) {
+  if (!Array.isArray(blocks) || !blocks.length) return { index: 0, offset: 0 };
+  const startNode = selected?.range?.startContainer;
+  if (startNode) {
+    for (let index = 0; index < blocks.length; index++) {
+      const hit = blocks[index].nodes?.find(([node]) => node === startNode);
+      if (hit) {
+        const offset = hit[1] + Math.max(0, Number(selected.range.startOffset) || 0);
+        return { index, offset: Math.min(offset, blocks[index].text.length) };
+      }
+    }
+  }
+  const needle = String(selected?.quote ?? '').trim().slice(0, 32);
+  if (needle) {
+    for (let index = 0; index < blocks.length; index++) {
+      const at = blocks[index].text.indexOf(needle);
+      if (at >= 0) return { index, offset: at };
+    }
+  }
+  return { index: 0, offset: 0 };
+}
+
 export class BookListener {
   constructor(reader, signal) {
     this.reader = reader; this.chat = reader.chat; this.signal = signal;
@@ -333,6 +355,17 @@ export class BookListener {
     if (!canListen()) { this.reader.notice('当前浏览器不支持语音朗读。'); return false; }
     const place = this.firstVisible();
     if (!place) { this.reader.notice('这里没有可以朗读的正文。'); return false; }
+    return this.startAt(place);
+  }
+  startFromSelection(selected) {
+    if (!canListen()) { this.reader.notice('当前浏览器不支持语音朗读。'); return false; }
+    const message = this.messageNode(Number(selected?.id));
+    const blocks = speechBlocks(message);
+    if (!message || !blocks.length) { this.reader.notice('这里没有可以朗读的正文。'); return false; }
+    const { index, offset } = locateSpeechSelection(blocks, selected);
+    return this.startAt({ message, blocks, index, offset });
+  }
+  startAt(place) {
     this.timer = '0'; this.deadline = 0; this.failures = 0; this.touched = this.detached = false; this.warned = false;
     this.status = 'playing';
     this.fallback = false; this.role = 'voice';
@@ -545,8 +578,9 @@ export class BookListener {
     if (status === 'off') return;
     const minutes = this.deadline ? Math.max(1, Math.ceil((this.deadline - Date.now()) / 60000)) : 0;
     const timer = minutes ? ` · 剩 ${minutes} 分钟` : this.timer === 'chapter' ? ' · 读完本章停' : '';
-    const customTitle = this.reader.record?.()?.titles?.[String(this.mesId)]?.title?.trim();
-    const chapter = customTitle ? `第 ${this.mesId} 章 · ${customTitle}` : `第 ${this.mesId} 章`;
+    const customTitle = (this.reader.resolvedChapterTitle?.(this.mesId) || this.reader.record?.()?.titles?.[String(this.mesId)]?.title || '').trim();
+    const baseChapter = `第 ${this.mesId} 章`;
+    const chapter = customTitle && customTitle !== baseChapter ? `${baseChapter} · ${customTitle}` : baseChapter;
     const text = status === 'paused' ? `已暂停 · ${chapter}` : `${chapter}${timer}`;
     if (this.label.textContent !== text) { this.label.textContent = text; this.label.title = text; }
     this.toggle.textContent = status === 'playing' ? '暂停' : '继续';

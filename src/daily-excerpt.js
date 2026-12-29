@@ -8,22 +8,24 @@ import { editorialButton } from './editorial-common.js';
 
 const EXCERPT_MIN_LENGTH = 6;
 
+export function resolveExcerptBook(bookKey, { books = [], characters = [], groups = [] } = {}) {
+  const key = String(bookKey ?? ''), split = key.indexOf(':', key.startsWith('group:') ? 6 : 5);
+  const saved = books.find(book => book?.bookKey === key);
+  const group = key.startsWith('group:') ? groups.find(item => String(item?.id) === key.slice(6, split)) : null;
+  const card = key.startsWith('char:') ? characters.find(item => item?.avatar === key.slice(5, split)) : null;
+  const file = key.slice(split + 1), name = group?.name || card?.name || saved?.characterName || '';
+  const book = file && split > 0 && (group || card)
+    ? { ...saved, bookKey: key, title: saved?.title || file, characterName: name, chatFile: file, avatar: card?.avatar ?? '', groupId: group?.id ?? null }
+    : null;
+  return { book, name, avatar: card?.avatar ?? '' };
+}
+
 // 汇总划线和手账摘录。段评是书友的话，不当作原文摘录。
 export function collectExcerpts({ chats = {}, notebook = [], books = [], characters = [], groups = [] } = {}) {
-  const shelf = new Map(books.map(book => [book.bookKey, book]));
-  const cards = new Map(characters.filter(card => card?.avatar).map(card => [card.avatar, card]));
-  const rooms = new Map(groups.map(group => [String(group.id), group]));
   const sources = new Map();
   const sourceOf = bookKey => {
     if (sources.has(bookKey)) return sources.get(bookKey);
-    const key = String(bookKey), split = key.indexOf(':', key.startsWith('group:') ? 6 : 5), saved = shelf.get(key);
-    const group = key.startsWith('group:') ? rooms.get(key.slice(6, split)) : null;
-    const card = key.startsWith('char:') ? cards.get(key.slice(5, split)) : null;
-    const file = key.slice(split + 1), name = group?.name || card?.name || saved?.characterName || '';
-    const book = file && split > 0 && (group || card)
-      ? { ...saved, bookKey: key, title: saved?.title || file, characterName: name, chatFile: file, avatar: card?.avatar ?? '', groupId: group?.id ?? null }
-      : null;
-    const source = { book, name, avatar: card?.avatar ?? '' };
+    const source = resolveExcerptBook(bookKey, { books, characters, groups });
     sources.set(bookKey, source);
     return source;
   };

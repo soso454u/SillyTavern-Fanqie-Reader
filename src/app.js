@@ -23,7 +23,7 @@ import { NativeUIColorBridge, NativeThemeIsolation } from './native-ui.js';
 import { openEbookDialog } from './ebook.js';
 import { ReadingTimeTracker, openReadingReportDialog } from './stats-card.js';
 import { openYearReport, readingDayKey } from './year-report.js';
-import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword, createSearchIndex } from './radar-timeline.js';
+import { buildVolumeGroups, buildTimelineNodes, searchKeywordRadar, highlightTempKeyword, createSearchIndex, detectAutoChapterTitle } from './radar-timeline.js';
 import { ReaderCommentHook } from './comment-hook.js';
 import { fetchCommentModels } from './comment-api.js';
 import { exportCommentData, importCommentData } from './para-comments.js';
@@ -395,7 +395,7 @@ export class Reader {
     this.controls.append(this.footerPage, this.pagerBar, this.penButton, this.readingOptions);
     chat.after(this.controls);
     this.listener = new BookListener(this, signal);
-    this.readerTitle = readerButton('library-character', '', '打开当前角色管理');
+    this.readerTitle = readerButton('library-character', '', '切换分支存档与本书操作');
     this.readingProgress = readerButton('progress-directory', '', '打开章节目录');
     this.readingProgress.id = 'fq-reading-progress'; this.readingProgress.hidden = true;
     this.readingProgressBar = element('span', { class: 'fq-progress-fill' });
@@ -420,6 +420,7 @@ export class Reader {
       else if (action === 'smaller' || action === 'larger') this.setting('size', this.state.size + (action === 'larger' ? 1 : -1));
       else if (action === 'night') this.toggleNight();
       else if (action === 'listen') this.toggleListening();
+      else if (action.startsWith('preset:')) this.action('preset', { op: 'apply', id: action.slice(7) }).catch(error => this.notice(error.message));
       else this.openReadingPanel(action === 'directory').catch(error => this.notice(error.message));
     });
     sheld.append(this.readingSheet);
@@ -468,7 +469,7 @@ export class Reader {
       if (action === 'prev' || action === 'next') this.pager.turn(action === 'next' ? 1 : -1);
       else if (action === 'reveal') this.reveal(!document.body.hasAttribute('data-fq-revealed'));
       else if (action === 'exit') this.setting('mode', this.returnMode ?? 'standard');
-      else if (action === 'library-character') this.enhancements.editorial.openCharacters('阅读', true).catch(error => this.notice(error.message));
+      else if (action === 'library-character') this.enhancements.editorial.openBookSwitcher().catch(error => this.notice(error.message));
       else if (action === 'library-shelf' || action === 'library-mine') this.enhancements.editorial.openShelf(action === 'library-mine' ? '我的' : '书架');
       else if (action === 'compose') { if (this.isGenerating) (this.host.context().stopGeneration ?? (() => document.getElementById('mes_stop')?.click()))(); else this.compose(!document.body.hasAttribute('data-fq-composing')); }
       else if (action === 'close-compose') this.compose(false);
@@ -1446,7 +1447,7 @@ export class Reader {
     const info = total && anchor ? readingProgressInfo(anchor.id, anchor.ratio, total, this.progressEnd(total)) : null;
     const fraction = info?.fraction ?? Math.max(0, Math.min(1, this.chat.scrollTop / Math.max(1, this.chat.scrollHeight - this.chat.clientHeight)));
     const id = this.progressId = info ? info.floor - 1 : null;
-    const title = info && s.progressChapter ? this.record().titles[id]?.title || this.chapterExcerpt(this.progressChat, id) || `第 ${id} 章` : '';
+    const title = info && s.progressChapter ? this.record().titles[id]?.title || this.autoChapterTitle(this.progressChat, id) || this.chapterExcerpt(this.progressChat, id) || `第 ${id} 章` : '';
     const meta = info ? [s.progressFloor && `第 ${info.floor} / ${total} 层`, s.progressPercent && `${info.percent}%`, s.progressRemaining && `余 ${info.remaining} 章`].filter(Boolean).join(' · ') : '';
     setValue(this.readingProgress, 'hidden', false);
     setValue(this.readingProgressBar.style, 'transform', `scaleX(${fraction.toFixed(4)})`);
@@ -1456,10 +1457,23 @@ export class Reader {
     const label = [title, meta, '打开章节目录'].filter(Boolean).join('，');
     if (this.readingProgress.getAttribute('aria-label') !== label) this.readingProgress.setAttribute('aria-label', label);
   }
+  autoChapterTitle(chat, id) {
+    return this.searchIndex.derive(chat, id, 'autoTitle', mes => detectAutoChapterTitle(mes)) ?? '';
+  }
+  resolvedChapterTitle(id, chat = this.host.context().chat) {
+    return this.record().titles?.[String(id)]?.title?.trim() || (chat?.[id] ? this.autoChapterTitle(chat, id) : '') || '';
+  }
+  formatRunningChapter(id) {
+    const manual = this.record().titles?.[String(id)]?.title?.trim();
+    if (manual) return manual;
+    const auto = this.autoChapterTitle(this.host.context().chat, id);
+    if (!auto) return `第 ${id} 章`;
+    return /^(?:第\s*[零一二三四五六七八九十百千万0-9]+|序|楔子|尾声|番外)/.test(auto) ? auto : `第 ${id} 章 · ${auto}`;
+  }
   showsChapterTitle() { return this.state.mode === 'immersive' || this.state.readingProgress && this.state.progressChapter; }
-  // 章名取目录里的自定义名称；楼层未变时不写 DOM。
+  // 章名取目录里的自定义名称，其次识别正文首行章题；楼层未变时不写 DOM。
   updateRunningHead(id) {
-    const title = id == null ? '' : this.record().titles?.[String(id)]?.title || `第 ${id} 章`;
+    const title = id == null ? '' : this.formatRunningChapter(id);
     setValue(this.runningChapter, 'textContent', title);
   }
   updateControls(shared, scrolling = false) {
@@ -1512,7 +1526,7 @@ export class Reader {
     if (library) {
       setValue(this.readerTitle, 'textContent', name);
       setValue(this.readerTitle, 'disabled', !name);
-      setValue(this.readerTitle, 'ariaLabel', `${name}，打开角色管理`);
+      setValue(this.readerTitle, 'ariaLabel', `${name}，切换分支存档与本书操作`);
     }
     const enabled = new Set(this.state.toolbar);
     let shown = 0;
@@ -1831,11 +1845,12 @@ export class Reader {
       const name = String(chat[id].name ?? '');
       const excerpt = this.chapterExcerpt(chat, id);
       const custom = titles[String(id)];
-      const rowKey = [name, excerpt, custom?.title ?? '', custom?.tag ?? '', id === current, bookmarks.has(id)].join('\u0001'), old = oldRows.get(id);
+      const displayTitle = custom?.title || this.autoChapterTitle(chat, id);
+      const rowKey = [name, excerpt, displayTitle, custom?.tag ?? '', id === current, bookmarks.has(id)].join('\u0001'), old = oldRows.get(id);
       if (old?.fqRowKey === rowKey) return old;
       const titleChildren = [];
       if (custom?.tag) titleChildren.push(element('span', { class: 'fq-chapter-tag', text: custom.tag }));
-      titleChildren.push(document.createTextNode(custom?.title ? `第 ${id} 章 · ${custom.title}` : `第 ${id} 章${excerpt ? ' · ' + excerpt : ''}`));
+      titleChildren.push(document.createTextNode(displayTitle ? `第 ${id} 章 · ${displayTitle}` : `第 ${id} 章${excerpt ? ' · ' + excerpt : ''}`));
       const row = element('div', { class: 'fq-chapter', 'aria-current': String(id === current) }, [
         element('button', { type: 'button', 'data-jump': id }, [element('span', { class: 'fq-chapter-title' }, titleChildren), element('small', { text: `${name}${id === current ? ' · 正在阅读' : ''}` })]),
         element('button', { type: 'button', class: 'fq-chapter-rename', 'data-rename-chapter': id, 'aria-label': `重命名或标注第${id}章`, title: '自定义章节名 / 卷标', text: '✎' }),
@@ -1950,6 +1965,13 @@ export class Reader {
     if (!this.listener.start()) return;
     this.closeDirectory(); this.showReaderTools(false);
     if (this.panel.classList.contains('openDrawer')) this.host.toggleDrawer(this.toggle).catch(error => this.notice(error.message));
+  }
+  listenFromSelection(selected) {
+    this.stopAutoScroll();
+    if (!this.listener.startFromSelection(selected)) return false;
+    this.closeDirectory(); this.showReaderTools(false);
+    if (this.panel.classList.contains('openDrawer')) this.host.toggleDrawer(this.toggle).catch(error => this.notice(error.message));
+    return true;
   }
   syncListening() {
     this.syncAwake();
@@ -2358,7 +2380,7 @@ export class Reader {
       this.notice(existing ? `已更新方案「${name}」。` : `已保存方案「${name}」，可随时一键应用。`);
     }
     if (action === 'fetch-comment-models') await this.fetchCommentModels();
-    if (action === 'reading-recap') openReaderRecap({ chat: this.host.context().chat ?? [], record: this.record(), signal: this.enhancements.session?.signal ?? this.abort.signal, onJump: (id, ratio) => this.jump(id, ratio), onToast: text => this.notice(text) });
+    if (action === 'reading-recap') openReaderRecap({ chat: this.host.context().chat ?? [], record: this.record(), signal: this.enhancements.session?.signal ?? this.abort.signal, onJump: (id, ratio) => this.jump(id, ratio), onToast: text => this.notice(text), resolveTitle: id => this.resolvedChapterTitle(id) });
     if (action === 'bookshelf') this.enhancements.editorial.openShelf();
     if (action === 'lore-editor') await this.enhancements.editorial.openLore();
     if (action === 'text-replacer') this.enhancements.editorial.openReplacer();
@@ -2393,7 +2415,7 @@ export class Reader {
       this.closeDirectory();
       const context = this.host.context();
       const bookTitle = context.groups?.find(g => String(g.id) === String(context.groupId))?.name || context.characters?.[context.characterId]?.name || '未命名故事';
-      openEbookDialog({ signal: this.abort.signal, context, messages: context.chat ?? [], bookTitle, authorName: context.name1 || '', record: this.record(), annotations: this.annotations.marks(), coverColors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
+      openEbookDialog({ signal: this.abort.signal, context, bookKey: this.chatKey, currentChapterId: this.anchor(.5)?.id ?? this.record().id ?? 0, enableTextReplacer: this.state.enableTextReplacer, messages: context.chat ?? [], bookTitle, authorName: context.name1 || '', record: this.record(), annotations: this.annotations.marks(), coverColors: this.panel.fqResolvedColors, onToast: text => this.notice(text) });
     }
     if (action === 'export-notes') this.annotations.exportAnnotationsMarkdown();
     if (action === 'toggle-autoscroll') this.toggleAutoScroll();

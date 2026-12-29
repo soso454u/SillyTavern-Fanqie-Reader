@@ -9,6 +9,8 @@ import { applyDialogueTint, clearDialogueTint, prepareDialogueSpeakers } from '.
 import { perfStart, perfEnd } from './perf.js';
 import { ReaderEditorial } from './editorial.js';
 import { originalReadingText } from './text-replacer.js';
+import { resolveExcerptBook } from './daily-excerpt.js';
+import { listShelfBooks } from './bookshelf.js';
 import { FocusSpotlightController } from './reading-modes.js';
 
 const commentSecretKey = 'fanqie_reader_comment_api_key';
@@ -38,8 +40,18 @@ export class ReaderEnhancements {
   }
   openNotebook() {
     const reader = this.reader, bookKey = reader.chatKey;
+    const context = reader.host.context();
+    const sources = { books: listShelfBooks(), characters: context.characters ?? [], groups: context.groups ?? [] };
+    const books = new Map();
     openNotebookDialog({
       signal: this.session?.signal ?? this.signal, onToast: text => reader.notice(text),
+      resolveBook: item => {
+        if (!books.has(item.bookKey)) books.set(item.bookKey, resolveExcerptBook(item.bookKey, sources).book);
+        return books.get(item.bookKey);
+      },
+      onOpen: (item, dialog) => this.editorial.openNotebookEntry(item, dialog),
+      onShare: item => this.editorial.shareExcerpt(item),
+      onUndo: (text, undo) => reader.offerUndo?.(text, undo),
       getChapter: () => {
         const context = reader.host.context();
         if (!bookKey || reader.chatKey !== bookKey || reader.getChatKey(context) !== bookKey) throw new Error('请先打开要整理的聊天。');

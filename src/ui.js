@@ -661,6 +661,7 @@ export function buildReadingSheet(signal, onSetting, onAction) {
   const sheet = element('section', { id: 'fq-reading-sheet', class: 'fq-bottom-sheet', hidden: '', role: 'dialog', 'aria-modal': 'false', 'aria-label': '阅读快捷设置' }, [
     element('div', { class: 'fq-sheet-handle', 'aria-hidden': 'true' }),
     element('div', { class: 'fq-sheet-heading' }, [element('span', { text: '阅读设置' }), btn('close', '收起')]),
+    row('方案', [element('div', { class: 'fq-sheet-presets', role: 'group', 'aria-label': '阅读方案' })]),
     row('字体', [element('div', { class: 'fq-sheet-size' }, [btn('smaller', 'A−'), element('output', { 'data-sheet-output': 'size', 'aria-label': '正文字号' }), btn('larger', 'A＋')]), element('select', { 'data-sheet-setting': 'font', 'aria-label': '正文字体' }, schema.typography.find(field => field[0] === 'font')[2].map(([value, text]) => element('option', { value, text })))]),
     row('颜色', [element('div', { class: 'fq-sheet-colors' }, Object.entries(PALETTES).map(([value, palette]) => element('button', { type: 'button', 'data-sheet-choice': 'theme', 'data-value': value, 'aria-label': palette[0], title: palette[0], 'aria-pressed': 'false', style: `--fq-swatch:${palette[1]}` })))]),
     row('背景', [element('div', { class: 'fq-sheet-backgrounds' }, BACKGROUNDS.filter(([key]) => key !== 'custom').map(([value, title]) => element('button', { type: 'button', 'data-sheet-choice': 'background', 'data-value': value, 'aria-label': title, title, 'aria-pressed': 'false' }, ['none', 'native'].includes(value) ? [element('span', { text: value === 'native' ? '原生' : '无' })] : [element('img', { src: assetURL(value, true), alt: '', loading: 'lazy' })])))]),
@@ -673,6 +674,8 @@ export function buildReadingSheet(signal, onSetting, onAction) {
     onSetting(input.dataset.sheetSetting, input.type === 'range' ? Number(input.value) : input.value);
   }, { signal });
   sheet.addEventListener('click', event => {
+    const preset = event.target.closest('[data-sheet-preset]');
+    if (preset) { onAction(`preset:${preset.dataset.sheetPreset}`); return; }
     const choice = event.target.closest('[data-sheet-choice]');
     if (choice) onSetting(choice.dataset.sheetChoice, choice.dataset.value);
     const action = event.target.closest('[data-sheet-action]'); if (action) onAction(action.dataset.sheetAction);
@@ -687,6 +690,22 @@ export function syncReadingSheet(sheet, state) {
     button.setAttribute('aria-pressed', String(pressed));
   }
   for (const list of sheet.querySelectorAll('.fq-sheet-segment')) markSegment(list, 'aria-pressed');
+  const presetBox = sheet.querySelector('.fq-sheet-presets');
+  if (presetBox) {
+    const allPresets = [...BUILTIN_PRESETS, ...(state.presets ?? [])];
+    const sig = allPresets.map(p => `${p.id}:${p.name}`).join('\u0001');
+    if (presetBox.fqPresetSig !== sig) {
+      presetBox.fqPresetSig = sig;
+      presetBox.replaceChildren(...allPresets.map(p => element('button', { type: 'button', 'data-sheet-preset': p.id, 'aria-pressed': 'false', text: p.name })));
+    }
+    const current = { ...state, background: effectiveBackground(state), customImage: effectiveImage(state) };
+    allPresets.forEach((preset, index) => {
+      const btn = presetBox.children[index];
+      const active = Object.entries(preset.settings).every(([key, value]) =>
+        current[key] === value || (value && typeof value === 'object' && JSON.stringify(current[key]) === JSON.stringify(value)));
+      if (btn.getAttribute('aria-pressed') !== String(active)) btn.setAttribute('aria-pressed', String(active));
+    });
+  }
   sheet.querySelector('[data-sheet-action="night"]').textContent = state.theme === 'night' ? '日间' : '夜间';
 }
 

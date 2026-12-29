@@ -124,14 +124,21 @@ export function annotateLoreTerms(message, { entries = [], signal, onToast }) {
     }
   }
 }
-export function openLoreEditor({ bookKey, entries, signal, onChanged, onToast }) {
+export function openLoreEditor({ bookKey, entries, initialKey = '', signal, onChanged, onToast }) {
   const dialog = openEditorialDialog({ id: 'fq-lore-editor', title: '人物与词条', signal, onToast });
   const name = element('input', { maxlength: '40', placeholder: '名称 / 关键词' }), summary = element('textarea', { maxlength: '4000', rows: '4', placeholder: '设定、关系或备忘' }), list = element('div');
+  const preset = String(initialKey || '').trim().slice(0, 40);
+  if (preset) {
+    name.value = preset;
+    const matched = getCustomLoreEntries(bookKey).find(item => item.key === preset) ?? entries.find(item => item.key === preset);
+    if (matched?.summary) summary.value = matched.summary;
+  }
   const render = () => {
     list.replaceChildren();
     for (const entry of getCustomLoreEntries(bookKey)) list.append(element('div', { class: 'fq-editorial-row' }, [element('span', { text: entry.key }), editorialButton('编辑', () => { name.value = entry.key; summary.value = entry.summary; }), editorialButton('删除', () => dialog.run(() => { deleteCustomLoreEntry(bookKey, entry.key); render(); onChanged(); }))]));
   };
   const source = element('details', {}, [element('summary', { text: `已读取的角色 / 世界书词条（${entries.length}）` })]);
   for (const entry of entries) source.append(editorialButton(entry.key, () => { name.value = entry.key; summary.value = entry.summary; }));
-  dialog.body.append(element('p', { class: 'fq-note', text: '开启人物小卡后，每章只标注首次出现；角色与已关联世界书只读。手动词条优先，可能包含设定剧透。' }), editorialField('名称', name), editorialField('内容', summary), editorialButton('保存 / 覆盖本书词条', () => dialog.run(() => { saveCustomLoreEntry(bookKey, { key: name.value, summary: summary.value }); name.value = summary.value = ''; render(); onChanged(); })), list, source); render();
+  dialog.body.append(element('p', { class: 'fq-note', text: '开启人物小卡后，每章只标注首次出现；角色与已关联世界书只读。手动词条优先，可能包含设定剧透。' }), editorialField('名称', name), editorialField('内容', summary), editorialButton('保存 / 覆盖本书词条', () => dialog.run(() => { saveCustomLoreEntry(bookKey, { key: name.value, summary: summary.value }); name.value = summary.value = ''; render(); onChanged('save'); })), list, source); render();
+  if (preset) queueMicrotask(() => summary.focus({ preventScroll: true }));
 }

@@ -6,6 +6,8 @@
 import { bindReaderModal, fitReaderOverlay, dismissOverlay } from './ui.js';
 import { sharePeople, privateTokens } from './share-privacy.js';
 import { generateEpubCoverBytes, injectEpubCover } from './epub-cover.js';
+import { getReplacementRules, compileReplacementMatcher } from './text-replacer.js';
+import { detectAutoChapterTitle } from './radar-timeline.js';
 
 let closeEbookDialog = null;
 const encoder = new TextEncoder();
@@ -81,6 +83,7 @@ function cleanMessageText(raw, { cleanOOC = true, excludeTags = [] } = {}) {
     text = stripCustomExcludedTags(text, excludeTags);
   }
   return text
+    .replace(/<\/h[1-3]>/gi, '\n\n')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
     .replace(/<[^>]+>/g, '')
@@ -99,31 +102,84 @@ function applyPrivacyText(text, people) {
   return privateTokens(String(text), people, true).map(t => t.mask ? `人物${(t.mask.index ?? 0) + 1}` : t.value).join('');
 }
 
-function collectBookChapters(messages, options, privacyPeople) {
-  const chapters = [];
-  const { cleanOOC, useCustomTitles, titles, privacy, excludeTags } = options;
-  for (let i = 0; i < messages.length; i++) {
+export function applyRulesToPlainText(text, rules = []) {
+  const source = String(text ?? '');
+  const matcher = compileReplacementMatcher(rules);
+  if (!source || !matcher) return source;
+  return source.replace(matcher.regex, match => String(matcher.map.get(match).replace ?? ''));
+}
+
+export function filterMessagesByScope(messages = [], { rangeMode = 'all', startChapter = 1, endChapter = messages.length, volumeTag = '', titles = {} } = {}) {
+  const total = Array.isArray(messages) ? messages.length : 0;
+  const list = [];
+  if (!total) return list;
+  let from = 1, to = total;
+  if (rangeMode === 'range') {
+    const a = Math.max(1, Math.min(total, Math.floor(Number(startChapter) || 1)));
+    const b = Math.max(1, Math.min(total, Math.floor(Number(endChapter) || total)));
+    from = Math.min(a, b); to = Math.max(a, b);
+  }
+  for (let i = 0; i < total; i++) {
     const msg = messages[i];
+    if (!msg) continue;
+    if (rangeMode === 'range' && (i + 1 < from || i + 1 > to)) continue;
+    if (rangeMode === 'volume') {
+      const tag = String(titles?.[String(i)]?.tag || '').trim() || '未分卷';
+      if (tag !== volumeTag) continue;
+    }
+    list.push({ index: i, msg });
+  }
+  return list;
+}
+
+export function collectBookChapters(messages, options = {}, privacyPeople = null) {
+  const chapters = [];
+  const { cleanOOC = true, useCustomTitles = true, titles = {}, privacy = false, excludeTags = [], excludeUser = false, replacementRules = [] } = options;
+  const scoped = filterMessagesByScope(messages, options);
+  const hasRules = Array.isArray(replacementRules) && replacementRules.length > 0;
+  for (const { index: i, msg } of scoped) {
     if (!msg || msg.is_system) continue;
-    let body = cleanMessageText(msg.mes ?? msg.text ?? '', { cleanOOC, excludeTags });
+    if (excludeUser && msg.is_user) continue;
+    const rawMes = msg.mes ?? msg.text ?? '';
+    let body = cleanMessageText(rawMes, { cleanOOC, excludeTags });
     if (!body) continue;
     let speaker = String(msg.name ?? (msg.is_user ? '我' : '角色'));
-    let heading = chapterHeading(i, titles, speaker, useCustomTitles);
+    const manualMeta = useCustomTitles ? titles?.[String(i)] : null;
+    const autoTitle = useCustomTitles && !manualMeta?.title ? detectAutoChapterTitle(rawMes) : '';
+    let heading = manualMeta?.title
+      ? chapterHeading(i, titles, speaker, true)
+      : autoTitle
+        ? `${manualMeta?.tag ? `[${manualMeta.tag}] ` : ''}${autoTitle}`
+        : chapterHeading(i, titles, speaker, useCustomTitles);
+    // 在替换、匿名化前比对，单换行标题也只去掉首行，保留只有章名的短消息。
+    if (autoTitle) {
+      const lineEnd = body.indexOf('\n');
+      if (lineEnd >= 0 && body.slice(0, lineEnd).replace(/^#{1,4}\s+/, '').trim() === autoTitle) {
+        body = body.slice(lineEnd + 1).trimStart();
+      }
+    }
+    if (hasRules) {
+      body = applyRulesToPlainText(body, replacementRules);
+      heading = applyRulesToPlainText(heading, replacementRules);
+    }
     if (privacy && privacyPeople?.length) {
       body = applyPrivacyText(body, privacyPeople);
       speaker = applyPrivacyText(speaker, privacyPeople);
       heading = applyPrivacyText(heading, privacyPeople);
     }
-    chapters.push({ index: i, speaker, isUser: Boolean(msg.is_user), heading, paragraphs: body.split(/\n{2,}/).map(p => p.trim()).filter(Boolean) });
+    const paragraphs = body.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+    chapters.push({ index: i, speaker, isUser: Boolean(msg.is_user), heading, paragraphs });
   }
   return chapters;
 }
 
-function collectBookNotes(annotations, options, privacyPeople) {
+function collectBookNotes(annotations, options, privacyPeople, exportedIndices = null) {
   if (!options.includeNotes || !Array.isArray(annotations) || !annotations.length) return [];
-  return annotations.map(mark => {
+  const hasRules = Array.isArray(options.replacementRules) && options.replacementRules.length > 0;
+  return annotations.filter(mark => !exportedIndices || exportedIndices.has(mark.id)).map(mark => {
     let quote = String(mark.quote ?? '').trim();
     let note = String(mark.note ?? '').trim();
+    if (hasRules) quote = applyRulesToPlainText(quote, options.replacementRules);
     if (options.privacy && privacyPeople?.length) {
       quote = applyPrivacyText(quote, privacyPeople);
       note = applyPrivacyText(note, privacyPeople);
@@ -351,7 +407,7 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export function openEbookDialog({ context = null, messages = [], bookTitle = '未命名故事', authorName = '', record = {}, annotations = [], shareSettings = null, coverColors = {}, onToast = () => {}, signal }) {
+export function openEbookDialog({ context = null, bookKey = '', currentChapterId = 0, enableTextReplacer = false, messages = [], bookTitle = '未命名故事', authorName = '', record = {}, annotations = [], shareSettings = null, coverColors = {}, onToast = () => {}, signal }) {
   closeEbookDialog?.();
   document.getElementById('fq-ebook-dialog')?.remove();
   const dialog = el('div', { id: 'fq-ebook-dialog', className: 'fq-ebook-overlay', role: 'dialog', ariaModal: 'true', ariaLabel: '导出电子书' });
@@ -360,6 +416,10 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
   const close = () => { restoreViewport(); releaseModal(); signal?.removeEventListener('abort', close); dismissOverlay(dialog, signal); if (closeEbookDialog === close) closeEbookDialog = null; };
   closeEbookDialog = close;
 
+  const totalChapters = Math.max(1, messages.length);
+  const volumeTags = [...new Set(Object.values(record?.titles ?? {}).map(item => String(item?.tag || '').trim()).filter(Boolean))];
+  const rules = bookKey ? getReplacementRules(bookKey) : [];
+
   const titleInput = el('input', { className: 'fq-input', type: 'text', value: String(bookTitle || '未命名故事').slice(0, 60), maxLength: 60 });
   const authorInput = el('input', { className: 'fq-input', type: 'text', value: String(authorName || '').slice(0, 40), maxLength: 40, placeholder: '可选，显示在封面/扉页' });
   const formatSelect = el('select', { className: 'fq-select' },
@@ -367,7 +427,35 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
     el('option', { value: 'html', textContent: '精排单页 HTML（带目录，浏览器直接阅读）' }),
     el('option', { value: 'txt', textContent: '纯文本 TXT（轻量通用）' }),
   );
+  const rangeSelect = el('select', { className: 'fq-select' },
+    el('option', { value: 'all', textContent: `全部章节（共 ${messages.length} 章）` }),
+    el('option', { value: 'range', textContent: '指定起止章节' }),
+    ...(volumeTags.length ? [el('option', { value: 'volume', textContent: '按目录分卷导出' })] : []),
+  );
+  const startInput = el('input', { className: 'fq-input', type: 'number', min: '1', max: String(totalChapters), value: '1', ariaLabel: '起始章节' });
+  const endInput = el('input', { className: 'fq-input', type: 'number', min: '1', max: String(totalChapters), value: String(totalChapters), ariaLabel: '结束章节' });
+  const locateCurrentBtn = el('button', {
+    className: 'fq-button', type: 'button', textContent: '定位当前章',
+    onclick: () => {
+      const floor = Math.max(1, Math.min(totalChapters, (Number(currentChapterId) || 0) + 1));
+      startInput.value = String(floor);
+      endInput.value = String(totalChapters);
+    },
+  });
+  const rangeRow = el('div', { className: 'fq-ebook-range', hidden: true },
+    el('span', { textContent: '第' }), startInput, el('span', { textContent: '至' }), endInput, el('span', { textContent: '章' }), locateCurrentBtn,
+  );
+  const volumeSelect = el('select', { className: 'fq-select', ariaLabel: '选择分卷' },
+    ...[...volumeTags, '未分卷'].map(tag => el('option', { value: tag, textContent: tag })),
+  );
+  const volumeRow = el('label', { className: 'fq-ebook-field', hidden: true }, el('span', { textContent: '分卷' }), volumeSelect);
+  rangeSelect.addEventListener('change', () => {
+    rangeRow.hidden = rangeSelect.value !== 'range';
+    volumeRow.hidden = rangeSelect.value !== 'volume';
+  });
   const cleanOOC = el('input', { type: 'checkbox', checked: true });
+  const excludeUser = el('input', { type: 'checkbox', checked: false });
+  const applyReplacer = el('input', { type: 'checkbox', checked: Boolean(enableTextReplacer && rules.length) });
   const excludeTagsInput = el('input', {
     className: 'fq-ebook-filter-input',
     type: 'text',
@@ -394,6 +482,12 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
         ? sharePeople(context ?? { chat: messages }).map(p => ({ ...p, mode: 'hidden' }))
         : null;
       const options = {
+        rangeMode: rangeSelect.value,
+        startChapter: Number(startInput.value) || 1,
+        endChapter: Number(endInput.value) || messages.length,
+        volumeTag: volumeSelect.value,
+        excludeUser: excludeUser.checked,
+        replacementRules: rules.length && applyReplacer.checked ? rules : [],
         cleanOOC: cleanOOC.checked,
         excludeTags: normalizeExcludeTags(excludeTagsInput.value),
         useCustomTitles: useCustomTitles.checked,
@@ -402,8 +496,9 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
         titles: record?.titles ?? {},
       };
       const chapters = collectBookChapters(messages, options, privacyPeople);
-      if (!chapters.length) { onToast('当前聊天没有可导出的正文'); return; }
-      const notes = collectBookNotes(annotations, options, privacyPeople);
+      if (!chapters.length) { onToast('当前范围内没有可导出的正文'); return; }
+      const exportedIndices = rangeSelect.value === 'all' && !options.excludeUser ? null : new Set(chapters.map(ch => ch.index));
+      const notes = collectBookNotes(annotations, options, privacyPeople, exportedIndices);
       const safeName = title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 50) || 'story';
       const fmt = formatSelect.value;
       if (fmt === 'txt') {
@@ -434,7 +529,12 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
       el('label', { className: 'fq-ebook-field' }, el('span', { textContent: '书名' }), titleInput),
       el('label', { className: 'fq-ebook-field' }, el('span', { textContent: '作者 / 署名' }), authorInput),
       el('label', { className: 'fq-ebook-field' }, el('span', { textContent: '导出格式' }), formatSelect),
+      el('label', { className: 'fq-ebook-field' }, el('span', { textContent: '导出范围' }), rangeSelect),
+      rangeRow,
+      volumeRow,
       el('div', { className: 'fq-ebook-checks' },
+        checkRow(excludeUser, '仅导出角色正文（跳过我的消息楼层）'),
+        ...(rules.length ? [checkRow(applyReplacer, `套用阅读替换词典（${rules.length} 条有效规则）`)] : []),
         checkRow(cleanOOC, '自动过滤思考过程 / 折叠块 / 代码块 / OOC 行'),
         coverOption,
         el('label', { className: 'fq-ebook-filter-field' },
@@ -442,8 +542,8 @@ export function openEbookDialog({ context = null, messages = [], bookTitle = '�
           excludeTagsInput,
           el('small', { textContent: '多个标签用逗号分隔；填写标签名即可，无需尖括号，标签内部内容也会一并过滤' }),
         ),
-        checkRow(useCustomTitles, '使用目录中自定义的章节名与剧情卷标'),
-        checkRow(includeNotes, `文末附带当前聊天的划线与批注（${annotations.length} 条）`),
+        checkRow(useCustomTitles, '使用自定义与自动识别的章节名与剧情卷标'),
+        checkRow(includeNotes, `文末附带当前范围内的划线与批注（${annotations.length} 条）`),
         checkRow(applyPrivacy, '应用分享隐私替换（自动隐藏/替换角色与用户名）'),
       ),
     ),

@@ -8,6 +8,7 @@ import { openShareEditor } from './share-editor.js';
 import { MARK_STYLES } from './config.js';
 import { copyCleanSelection } from './ergonomics.js';
 import { perfStart, perfEnd } from './perf.js';
+import { canListen } from './listen.js';
 
 const emptyMarks = Object.freeze([]);
 const STYLE_LABELS = {
@@ -57,6 +58,9 @@ export class ReaderAnnotations {
       ]),
       button('note', '写批注'),
       button('clear', '取消划线'),
+      button('listen-here', '从这句听'),
+      button('replace-word', '替换'),
+      button('add-lore', '存词条'),
       button('share', '分享选段'),
       button('chapter', '分享本章'),
     ]);
@@ -86,6 +90,9 @@ export class ReaderAnnotations {
       if (action.startsWith('hl-')) this.toggleUnderline(action, selected);
       if (action === 'note') this.openNoteForSelection(selected);
       if (action === 'clear') this.toggleUnderline(null, selected);
+      if (action === 'listen-here') this.reader.listenFromSelection?.(selected);
+      if (action === 'replace-word') this.reader.enhancements?.editorial?.openReplacer?.(selected.quote.trim());
+      if (action === 'add-lore') this.reader.enhancements?.editorial?.openLore?.(selected.quote.trim())?.catch?.(error => this.reader.notice(error.message));
       if (action === 'share' || action === 'chapter') this.openShare(action === 'share', { selection: selected }).catch(error => this.reader.notice(error.message));
     }, { signal });
 
@@ -279,6 +286,11 @@ export class ReaderAnnotations {
     if (!selected) { this.toolbar.hidden = true; return; }
     const marked = this.marks().some(mark => mark.id === selected.id && mark.start < selected.end && mark.end > selected.start);
     this.toolbar.querySelector('[data-selection-action="clear"]').hidden = !marked;
+    const clean = selected.quote.trim();
+    const shortTerm = !/[\r\n]/.test(clean) && clean.length >= 1 && clean.length <= 40;
+    this.toolbar.querySelector('[data-selection-action="listen-here"]').hidden = !canListen() || !this.reader.listenFromSelection;
+    this.toolbar.querySelector('[data-selection-action="replace-word"]').hidden = !shortTerm || !this.reader.enhancements?.editorial?.openReplacer;
+    this.toolbar.querySelector('[data-selection-action="add-lore"]').hidden = !(shortTerm && clean.length >= 2) || !this.reader.enhancements?.editorial?.openLore;
     this.positionToolbar();
   }
 

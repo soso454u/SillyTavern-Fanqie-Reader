@@ -96,6 +96,35 @@ export function searchKeywordRadar(chat = [], query = "", maxHits = 80, contextC
   return hits;
 }
 
+export function detectAutoChapterTitle(rawMes = '') {
+  let raw = String(rawMes ?? '').trimStart();
+  if (!raw) return '';
+  // 先去掉开头的思考过程、折叠块、样式与脚本。
+  const head = raw.slice(0, 1200)
+    .replace(/^(?:\s*<(think|thinking|details|style|script)\b[^>]*>[\s\S]*?<\/\1>\s*)+/gi, '')
+    .slice(0, 400);
+  const htmlHeading = head.match(/^\s*<h[1-3]\b[^>]*>([\s\S]{1,48}?)<\/h[1-3]>/i);
+  if (htmlHeading) {
+    const clean = htmlHeading[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return clean.length >= 1 && clean.length <= 40 && !clean.includes('。') ? clean : '';
+  }
+  const firstLine = head
+    .replace(/<br\s*\/?>|<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .find(Boolean) ?? '';
+  if (!firstLine) return '';
+  const mdHeading = firstLine.match(/^#{1,4}\s+(.{1,42})$/);
+  if (mdHeading) {
+    const clean = mdHeading[1].replace(/^[*#\s]+|[*#\s]+$/g, '').replace(/\s+/g, ' ').trim();
+    return clean && !clean.includes('。') ? clean : '';
+  }
+  if (firstLine.length > 36 || /[。！？!?]/.test(firstLine)) return '';
+  const cnChapter = firstLine.match(/^(?:【\s*)?((?:第\s*[零一二三四五六七八九十百千万0-9]+\s*[章节回幕卷集篇部季折]|序[章幕言篇]|楔子|尾声|番外(?:\s*[零一二三四五六七八九十0-9]+)?)(?:$|[\s：:·—\-]+[^\n。！？!?】]{1,28}))(?:\s*】)?$/);
+  return cnChapter ? cnChapter[1].replace(/\s+/g, ' ').trim() : '';
+}
+
 export function buildVolumeGroups(chat = [], titles = {}, options = {}) {
   const groups = new Map(), currentId = Number(options.currentId ?? -1);
   for (let id = 0; id < chat.length; id++) {
@@ -103,10 +132,11 @@ export function buildVolumeGroups(chat = [], titles = {}, options = {}) {
     if (!item || item.is_system) continue;
     const meta = titles[String(id)] || titles[id] || {};
     const volume = String(meta.tag || "未分卷").trim() || "未分卷";
+    const autoTitle = !meta.title ? (options.index ? options.index.derive(chat, id, 'autoTitle', mes => detectAutoChapterTitle(mes)) : detectAutoChapterTitle(item.mes || "")) : "";
     if (!groups.has(volume)) groups.set(volume, []);
     groups.get(volume).push({
       id,
-      title: String(meta.title || (options.index ? options.index.text(chat, id) : cleanSearchText(item.mes || "")).slice(0, 32) || ("第 " + (id + 1) + " 章")),
+      title: String(meta.title || autoTitle || (options.index ? options.index.text(chat, id) : cleanSearchText(item.mes || "")).slice(0, 32) || ("第 " + (id + 1) + " 章")),
       current: id === currentId,
     });
   }
