@@ -88,6 +88,36 @@ const scenarios={
     });
     if(result.clickGeneration!==0||result.after!==1||!result.active||!result.allowed||result.anchor!=='auto')throw Error(JSON.stringify(result));
   },
+  'reading-taps-and-scroll':async page=>{
+    await page.evaluate(async()=>{
+      const {installReadingInteractions}=await import('../src/interactions.js');
+      const {resolveTapZone}=await import('../src/ergonomics.js');
+      window.r=createReader();delete document.body.dataset.fqComposing;
+      window.actions=[];
+      r.pager.active=()=>r.state.method==='pages';
+      r.pager.edge=event=>resolveTapZone(event.clientX,event.clientY,r.chat.getBoundingClientRect());
+      r.openFloorMenu=message=>actions.push('menu:'+message.getAttribute('mesid'));
+      r.showReaderTools=open=>{actions.push(open?'settings':'close');r.readingSheet.hidden=!open;};
+      r.compose=()=>{};
+      installReadingInteractions(r,r.abort.signal);
+      r.chat.addEventListener('scroll',r.onReadingScroll,{signal:r.abort.signal});
+    });
+    const text=page.locator('.mes[mesid="0"] p');
+    const expect=async expected=>{
+      await page.waitForTimeout(360);
+      const actions=await page.evaluate(()=>window.actions.splice(0));
+      if(actions.join()!==expected)throw Error(JSON.stringify({expected,actions}));
+    };
+    await page.evaluate(()=>{r.chat.scrollTop=8;return frames();});
+    await text.tap();await expect('menu:0');
+    await page.evaluate(()=>{r.state.method='pages';});
+    await text.click();await expect('menu:0');
+    await text.tap();await text.tap();await expect('settings');
+    await text.tap();await text.tap();await expect('close');
+    await text.dblclick();await expect('settings');
+    await page.evaluate(()=>{r.readingSheet.hidden=true;});
+    await text.tap();await page.evaluate(()=>{r.chat.scrollTop+=12;});await expect('');
+  },
   'message-edit-finish-respects-user-scroll':async page=>{
     const result=await page.evaluate(async()=>{
       const {installReadingInteractions}=await import('../src/interactions.js');window.r=createReader();delete document.body.dataset.fqComposing;r.bindScrollManagement(r.abort.signal);installReadingInteractions(r,r.abort.signal);
