@@ -3,6 +3,57 @@
  * 二改分享需注明原作者，禁止商用
  */
 
+// 顶栏名字保留原生点击和键盘激活。拖动、取消和长按后不再触发轻点。
+export function bindReaderTitle(reader, signal) {
+  const title = reader.readerTitle;
+  let press, suppressClick = false;
+  const cancel = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press = null;
+    suppressClick = true;
+  };
+  const showBooks = () => {
+    reader.toggleReadingOptions(false);
+    reader.enhancements.editorial.openBookSwitcher().catch(error => reader.notice(error.message));
+  };
+  title.addEventListener('pointerdown', event => {
+    cancel();
+    if (!event.isPrimary || event.button !== 0 || title.disabled) return;
+    suppressClick = false;
+    const key = reader.chatKey;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+      cancel();
+      if (key === reader.chatKey && !title.disabled && title.getClientRects().length) showBooks();
+    }, 500) };
+    if (event.isTrusted) title.setPointerCapture(event.pointerId);
+  }, { signal });
+  title.addEventListener('pointermove', event => {
+    if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancel();
+  }, { signal, passive: true });
+  title.addEventListener('pointerup', event => {
+    if (press?.id !== event.pointerId) return;
+    clearTimeout(press.timer);
+    press = null;
+  }, { signal });
+  for (const type of ['pointercancel', 'lostpointercapture']) title.addEventListener(type, cancel, { signal });
+  window.addEventListener('blur', cancel, { signal });
+  signal.addEventListener('abort', cancel, { once: true });
+  // 长按时面板已出现在手指下方，阻止松手后的合成点击落到遮罩上把面板关闭。
+  title.addEventListener('touchend', event => {
+    if (suppressClick && event.cancelable) event.preventDefault();
+  }, { signal, passive: false });
+  title.addEventListener('click', event => {
+    if (suppressClick && (event.detail || event.pointerType)) { event.preventDefault(); event.stopPropagation(); }
+  }, { signal });
+  title.addEventListener('contextmenu', event => event.preventDefault(), { signal });
+  title.addEventListener('keydown', event => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+    event.preventDefault();
+    if (!event.repeat) showBooks();
+  }, { signal });
+}
+
 // 单击编辑延迟识别，双击设置优先；选择文字、滑动、收起浮层均不编辑。
 export function installReadingInteractions(reader, signal) {
   const chat = reader.chat;

@@ -1048,7 +1048,7 @@ export function openLibraryHome(editorial, initialTab = '书架') {
   return dialog;
 }
 
-// 阅读页顶部点击书名弹出的本书快捷面板：同角色秒切分支、新建对话、改备注、打开原生角色管理。
+// 阅读页顶部长按书名弹出的本书快捷面板：同角色秒切分支、新建对话、改备注、打开原生角色管理。
 export async function openLibraryBookSwitcher(editorial) {
   const r = editorial.reader, c = r.host.context();
   const isGroup = shelfHasGroup(c.groupId);

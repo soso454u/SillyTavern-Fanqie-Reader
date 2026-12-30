@@ -14,7 +14,7 @@ import { ScreenAwake } from './screen-awake.js';
 import { openDataManager, readBackupFile, formatBytes, BACKUP_PARTS } from './data-manager.js';
 import { ViewportPager } from './pager.js';
 import { loadReaderStyles } from './styles.js';
-import { installReadingInteractions } from './interactions.js';
+import { bindReaderTitle, installReadingInteractions } from './interactions.js';
 import { ReaderCustomization } from './customization.js';
 import { TopIconCustomizer } from './top-icons.js';
 import { AmbientEffects } from './ambient.js';
@@ -395,7 +395,7 @@ export class Reader {
     this.controls.append(this.footerPage, this.pagerBar, this.penButton, this.readingOptions);
     chat.after(this.controls);
     this.listener = new BookListener(this, signal);
-    this.readerTitle = readerButton('library-character', '', '切换分支存档与本书操作');
+    this.readerTitle = readerButton('library-character', '', '轻点查看设定，长按切换存档');
     this.readingProgress = readerButton('progress-directory', '', '打开章节目录');
     this.readingProgress.id = 'fq-reading-progress'; this.readingProgress.hidden = true;
     this.readingProgressBar = element('span', { class: 'fq-progress-fill' });
@@ -403,6 +403,7 @@ export class Reader {
     this.progressMeta = element('span');
     this.readingProgress.append(this.readingProgressBar, this.progressChapter, this.progressMeta);
     this.readerTitle.className = 'fq-reader-title';
+    bindReaderTitle(this, signal);
     this.readerTop = element('div', { id: 'fq-reader-top', hidden: '' }, [
       element('div', { class: 'fq-top-side' }, [readerButton('library-shelf', '书架', '返回书架'), element('div', { class: 'fq-shortcuts-left' })]),
       this.readerTitle, readerButton('exit', '退出沉浸'),
@@ -470,7 +471,7 @@ export class Reader {
       if (action === 'prev' || action === 'next') this.pager.turn(action === 'next' ? 1 : -1);
       else if (action === 'reveal') this.reveal(!document.body.hasAttribute('data-fq-revealed'));
       else if (action === 'exit') this.setting('mode', this.returnMode ?? 'standard');
-      else if (action === 'library-character') this.enhancements.editorial.openBookSwitcher().catch(error => this.notice(error.message));
+      else if (action === 'library-character') this.enhancements.editorial.openCharacters('阅读', true).catch(error => this.notice(error.message));
       else if (action === 'library-shelf' || action === 'library-mine') this.enhancements.editorial.openShelf(action === 'library-mine' ? '我的' : '书架');
       else if (action === 'compose') { if (this.isGenerating) (this.host.context().stopGeneration ?? (() => document.getElementById('mes_stop')?.click()))(); else this.compose(!document.body.hasAttribute('data-fq-composing')); }
       else if (action === 'close-compose') this.compose(false);
@@ -1527,7 +1528,9 @@ export class Reader {
     if (library) {
       setValue(this.readerTitle, 'textContent', name);
       setValue(this.readerTitle, 'disabled', !name);
-      setValue(this.readerTitle, 'ariaLabel', `${name}，切换分支存档与本书操作`);
+      const hint = `轻点打开${shelfHasGroup(context.groupId) ? '群聊' : '角色'}设定，长按切换存档`;
+      setValue(this.readerTitle, 'title', hint);
+      setValue(this.readerTitle, 'ariaLabel', `${name}，${hint}`);
     }
     const enabled = new Set(this.state.toolbar);
     let shown = 0;

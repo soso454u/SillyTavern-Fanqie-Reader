@@ -21,7 +21,7 @@ const schema = {
   typography: [
     ['size', '正文字号', [12, 30, 1], 'px'], ['leading', '行间距', [1.3, 3, .05]],
     ['paragraph', '段落间距', [0, 2, .1], 'em'], ['letter', '字间距', [0, 3, .1], 'px'],
-    ['gutter', '左右留白', [0, 64, 1], 'px / 0 为原样'], ['floorGap', '楼层间距', [0, 60, 1], 'px'],
+    ['gutter', '左右留白', [0, 64, 1], 'px'], ['floorGap', '楼层间距', [0, 60, 1], 'px'],
     ['indent', '首行缩进', options('none:无|two:两字符')], ['align', '正文对齐', options('left:左对齐|justify:两端对齐')],
     ['width', '正文宽度', [0, 1600, 20], 'px / 0 自适应'],
     ['font', '正文字体', options('system:系统字体|song:宋体|hei:黑体|kai:楷体|custom:自定义字体')],
@@ -154,6 +154,7 @@ const tabTitles = {
 const commonPanes = ['plan', 'color', 'type', 'bg', 'read'];
 const percentSettings = new Set(['bgOpacity', 'mask', 'paperOpacity', 'panelOpacity', 'eyeCareWarmth', 'eyeCareDim']);
 function formatSetting(key, value, unit = '', full = false) {
+  if (key === 'gutter') return value ? `${value} px` : '自动';
   if (percentSettings.has(key)) return `${Math.round(value * 100)}%`;
   const suffix = full ? unit : unit.split(' / ')[0];
   return suffix ? `${value} ${suffix}` : String(value);
@@ -163,6 +164,7 @@ const toolbarLabels = Object.fromEntries(TOOLBAR_ITEMS);
 const modeNotes = { native: '保留聊天布局', standard: '头像 · 消息操作', illustrated: '横幅插画 · 柔和渐隐', light: '章节 · 底部输入', immersive: '全屏 · 独立书页' };
 const readerStyleNotes = { fanqie: '暖纸 · 连续书页', jjwxc: '晋江绿 · 清爽章节' };
 const searchAliases = {
+  gutter: '左右边距 页边距 两侧距离 页边留白 正文边距',
   nativeUI: '顶栏 顶栏颜色 顶部颜色 状态栏颜色 电量 时间 自动跟随 手机 iPhone',
   font: '字体 上传字体 自定义字体 字体大小', enableTextReplacer: '替换词典 屏蔽词 敏感词',
   enableLorePopover: '人物 词条 世界书', enableParaComments: '段评 评论 书友',
@@ -273,7 +275,7 @@ export function buildPanel(signal, onAction, onSetting) {
   section('手机状态栏').append(note('阅读时跟随纸页，进入书架或工具页后跟随面板。实际显示取决于系统和浏览器。'));
   section('自己的配色').append(note('开启后可调整纸页与文字颜色。点上方任一主题可一键切回。'));
   section('自定义字体').append(element('div', { class: 'fq-actions' }, [element('input', { id: 'fq-font-name', type: 'text', maxlength: '100', placeholder: '自定义字体名称', 'aria-label': '自定义字体名称' }), button('save-font', '保存字体'), button('upload-font', '上传字体'), button('rename-font', '修改名称'), button('delete-font', '删除选中字体')]), element('input', { id: 'fq-font-upload', type: 'file', accept: '.woff2,.woff,.ttf,.otf', hidden: '' }), note('支持本机字体名、字体直链、@font-face CSS 接口，或上传 WOFF2 / WOFF / TTF / OTF。最多 12 款，文件只存本设备。'));
-  section('更多排版').append(note('留白与宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
+  section('更多排版').append(note('左右留白滑到最左端恢复自动，宽度设为 0 时自适应；卡片、代码和嵌入内容保持各自排版。'));
   section('正文操作').append(note('楼层菜单包含编辑、复制、分支、翻译、朗读等这一层的全部操作。单击约 0.3 秒后确认；双击仍打开阅读设置，滑动和长按选字不触发。'));
   section('自动滚屏').append(note('生成跟随只在非原生的上下滚动阅读中生效；主动向上阅读、选字和编辑时会暂停。'));
   section('沉浸辅助').append(note('默认关闭。向下阅读或翻页后隐藏工具区，向上回滚或轻点正文唤出；生成、编辑、选字、输入和弹窗期间始终保留。'));
@@ -515,7 +517,7 @@ export function syncTypographySlider(panel, sheet, state, key) {
     const slider = sheet.querySelector(`[data-sheet-setting="${key}"]`);
     const label = sheet.querySelector(`[data-sheet-output="${key}"]`);
     if (slider && slider.value !== String(value)) slider.value = value;
-    if (label) label.value = value;
+    if (label) label.value = formatSetting(key, value);
   }
   panel.fqRunSearch?.();
 }
@@ -684,6 +686,7 @@ export function buildReadingSheet(signal, onSetting, onAction) {
     row('颜色', [element('div', { class: 'fq-sheet-colors' }, Object.entries(PALETTES).map(([value, palette]) => element('button', { type: 'button', 'data-sheet-choice': 'theme', 'data-value': value, 'aria-label': palette[0], title: palette[0], 'aria-pressed': 'false', style: `--fq-swatch:${palette[1]}` })))]),
     row('背景', [element('div', { class: 'fq-sheet-backgrounds' }, BACKGROUNDS.filter(([key]) => key !== 'custom').map(([value, title]) => element('button', { type: 'button', 'data-sheet-choice': 'background', 'data-value': value, 'aria-label': title, title, 'aria-pressed': 'false' }, ['none', 'native'].includes(value) ? [element('span', { text: value === 'native' ? '原生' : '无' })] : [element('img', { src: assetURL(value, true), alt: '', loading: 'lazy' })])))]),
     row('行距', [element('input', { type: 'range', min: '1.3', max: '3', step: '.05', 'data-sheet-setting': 'leading', 'aria-label': '行间距' }), element('output', { 'data-sheet-output': 'leading' })]),
+    row('留白', [element('input', { type: 'range', min: '0', max: '64', step: '1', 'data-sheet-setting': 'gutter', 'aria-label': '正文左右留白' }), element('output', { 'data-sheet-output': 'gutter' })]),
     row('翻页', [choices('method', [['pages', '左右'], ['scroll', '上下']]), choices('animation', [['none', '无动画'], ['slide', '平移'], ['paper', '纸张']])]),
     element('div', { class: 'fq-sheet-footer' }, [btn('directory', '目录'), btn('listen', '听书'), btn('night', '夜间'), btn('advanced', '更多设置'), btn('palette', '全部功能')]),
   ]);
@@ -704,7 +707,10 @@ export function syncReadingSheet(sheet, state) {
   // 打开快捷设置时会先取消隐藏，再按最新状态同步。
   if (sheet.hidden) return;
   for (const input of sheet.querySelectorAll('[data-sheet-setting]')) input.value = state[input.dataset.sheetSetting];
-  for (const output of sheet.querySelectorAll('[data-sheet-output]')) output.value = state[output.dataset.sheetOutput];
+  for (const output of sheet.querySelectorAll('[data-sheet-output]')) {
+    const key = output.dataset.sheetOutput;
+    output.value = formatSetting(key, state[key]);
+  }
   for (const button of sheet.querySelectorAll('[data-sheet-choice]')) {
     const key = button.dataset.sheetChoice, pressed = key === 'theme' ? !state.customColors && state.theme === button.dataset.value : (key === 'background' ? effectiveBackground(state) : state[key]) === button.dataset.value;
     button.setAttribute('aria-pressed', String(pressed));
