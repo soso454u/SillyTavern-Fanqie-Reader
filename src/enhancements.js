@@ -22,6 +22,30 @@ export function saveCommentApiKey(value) {
   else localStorage.removeItem(commentSecretKey);
 }
 
+// 章头和正文可能共用一个容器。只给紧随卡片或空行的正文补空白，不包裹正文或改写消息。
+function indentAfterCards(scope) {
+  const root = '#chat > .mes > .mes_block > .mes_text';
+  const starts = scope.querySelectorAll(
+    `${root} > :is(div, section, article, header, details, iframe, pre), ` +
+    `${root} > p:not([class], [id], [style], [role], [onclick]) > :is(iframe, style, span[style]:first-child, br:first-child)`
+  );
+  const blank = node => node.nodeType === Node.COMMENT_NODE ||
+    (node.nodeType === Node.TEXT_NODE && !/[^ \t\r\n]/.test(node.data));
+  for (const card of starts) {
+    // :first-child 不计文本节点，排除普通段落中途的手动换行。
+    if (card.tagName === 'BR' && card.previousSibling && !blank(card.previousSibling)) continue;
+    if (card.tagName === 'SPAN' && card.style.display !== 'block') continue;
+    let node = card.nextSibling;
+    while (node && (node.nodeName === 'BR' || blank(node))) node = node.nextSibling;
+    if (!node || (node.nodeType !== Node.TEXT_NODE && !node.matches?.('q, em, strong, b, i, [data-fq-dialogue]'))) continue;
+    if (/^[ \t\r\n]*[\u3000\u00a0]/.test(node.textContent)) continue;
+    const spacer = document.createElement('span');
+    spacer.className = 'fq-prose-indent';
+    spacer.setAttribute('aria-hidden', 'true');
+    node.before(spacer);
+  }
+}
+
 // 复用原有消息观察器及帧合并，不增加全聊天轮询或另一套滚屏器。
 export class ReaderEnhancements {
   constructor(reader, signal) {
@@ -65,6 +89,7 @@ export class ReaderEnhancements {
   reset() {
     cancelAnimationFrame(this.frame); this.frame = 0; this.changedMessages = null;
     this.session?.abort(); this.session = new AbortController(); this.editorial?.reset();
+    if (this.indentEnabled) this.clearIndents();
     if (this.tintEnabled) clearDialogueTint(this.reader.chat);
     this.tintCache = new WeakMap();
     this.commentsEnabled = this.tintEnabled = false;
@@ -94,6 +119,10 @@ export class ReaderEnhancements {
       try { this.sync(changed); } finally { perfEnd('chat.enhancements', started); }
     });
   }
+  clearIndents() {
+    this.reader.chat.querySelectorAll('.fq-prose-indent').forEach(node => node.remove());
+    this.indentEnabled = false;
+  }
   sync(changedMessages = null) {
     const reader = this.reader, state = reader.state;
     if (this.signal.aborted || !reader.active) return;
@@ -103,6 +132,14 @@ export class ReaderEnhancements {
     // 先卸载旧段评，再恢复本轮词典和词条，避免关闭段评时一并清掉正文装饰。
     if (!enabled && this.commentsEnabled) { this.reset(); changedMessages = null; }
     this.commentsEnabled = enabled;
+    if (state.indent !== 'two') {
+      if (this.indentEnabled) this.clearIndents();
+    } else if (!reader.isGenerating) {
+      if (changedMessages && this.indentEnabled) {
+        for (const message of changedMessages) indentAfterCards(message);
+      } else indentAfterCards(reader.chat);
+      this.indentEnabled = true;
+    }
     this.editorial.sync(changedMessages);
     this.spotlight.setEnabled(state.focusSpotlight && !reader.isGenerating && !reader.editingMessage && !reader.pager?.active(), changedMessages);
     if (!tint && this.tintEnabled) {
