@@ -1397,13 +1397,13 @@ html[data-fq-active] body[data-fq-active] #fq-share-dialog .fq-share-primary {
 }
 
 /* 阅读画布与消息流：覆盖高优先级外部气泡主题并确保第三方 HTML 卡片原样保留。 */
-html[data-fq-enabled]:has(> body[data-fq-enabled][data-fq-mode="immersive"]:not([data-fq-background="native"])),
+html[data-fq-enabled]:not([data-fq-panel-top]):has(> body[data-fq-enabled][data-fq-mode="immersive"]:not([data-fq-background="native"])),
 html[data-fq-enabled] body[data-fq-enabled][data-fq-mode="immersive"]:not([data-fq-background="native"]) {
   background: var(--fq-immersive-paper, var(--fq-paper)) !important;
 }
 /* 浏览器也可能取页面边缘底色。只切换根画布，保留工具页下方的正文纸色。 */
-html[data-fq-enabled][data-fq-panel-top]:has(> body[data-fq-library][data-fq-mode="immersive"]) {
-  background-color: var(--fq-panel) !important;
+html[data-fq-enabled][data-fq-panel-top] {
+  background: var(--fq-panel) !important;
 }
 html[data-fq-enabled] body[data-fq-enabled] #sheld {
   color: var(--fq-ink) !important;

@@ -136,9 +136,11 @@ test('全覆盖在反复切换主题、重建样式及修改 media 后持续隔�
 test('全覆盖切换原生主题不读写原生颜色选择器、不改变书籍配色，手机顶部退出时恢复新主题', () => {
   const previousDoc = globalThis.document, previousObserver = globalThis.MutationObserver;
   const meta = mockElement({ content: '#ffffff' });
+  meta.name = 'theme-color';
+  const late = mockElement({ content: '#20352c' });
+  late.name = '';
   globalThis.document = {
-    head: {},
-    querySelectorAll: selector => { assert.equal(selector, 'meta[name="theme-color"]'); return [meta]; },
+    head: { querySelectorAll: selector => { assert.equal(selector, 'meta'); return [late, meta]; } },
     getElementById: () => assert.fail('不应接触原生色板'),
   };
   let callback;
@@ -150,11 +152,15 @@ test('全覆盖切换原生主题不读写原生颜色选择器、不改变书�
     const bridge = new NativeUIColorBridge(reader, controller.signal);
     bridge.sync(resolveColors(state, false));
     assert.equal(meta.getAttribute('content'), '#f5f8ef');
+    assert.equal(late.getAttribute('content'), '#20352c');
+    late.name = 'theme-color'; callback();
+    assert.equal(late.getAttribute('content'), '#f5f8ef');
     meta.setAttribute('content', '#000000'); callback();
     assert.equal(meta.getAttribute('content'), '#f5f8ef');
     assert.deepEqual(state, before);
     state.appearancePolicy = 'fusion'; bridge.sync(resolveColors(state, false));
     assert.equal(meta.getAttribute('content'), '#000000');
+    assert.equal(late.getAttribute('content'), '#20352c');
     state.appearancePolicy = 'full'; bridge.sync(resolveColors(state, false));
     controller.abort(); assert.equal(meta.getAttribute('content'), '#000000');
   } finally {
@@ -166,9 +172,10 @@ test('全覆盖切换原生主题不读写原生颜色选择器、不改变书�
 test('书架、工具页与阅读页切换时，手机顶部跟随当前页面并在关闭时恢复', () => {
   const previousDoc = globalThis.document, previousObserver = globalThis.MutationObserver;
   const meta = mockElement({ content: '#123456' });
+  meta.name = 'theme-color';
   const root = mockElement();
   root.toggleAttribute = (key, on) => on ? root.setAttribute(key, '') : root.removeAttribute(key);
-  globalThis.document = { documentElement: root, body: { hasAttribute: () => true }, head: {}, querySelectorAll: () => [meta] };
+  globalThis.document = { documentElement: root, body: { hasAttribute: () => true }, head: { querySelectorAll: () => [meta] } };
   globalThis.MutationObserver = class { observe() {} disconnect() {} };
   try {
     const state = normalize({ mode: 'immersive', appearancePolicy: 'library', theme: 'apricot' });
@@ -188,6 +195,12 @@ test('书架、工具页与阅读页切换时，手机顶部跟随当前页面�
     check('#2b2d29', true);
     editorial.library.expanded = false;
     check('#242523', false);
+    state.appearancePolicy = 'full';
+    check('#2b2d29', true);
+    document.body.hasAttribute = () => false;
+    check('#242523', false);
+    state.mode = 'standard';
+    check('#2b2d29', true);
     state.nativeUI = false;
     check('#123456', false);
     controller.abort();

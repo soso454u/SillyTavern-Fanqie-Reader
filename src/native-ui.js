@@ -19,10 +19,12 @@ export class NativeUIColorBridge {
     const library = state.appearancePolicy === 'library' && state.mode === 'immersive';
     const editorial = this.reader.enhancements?.editorial;
     // 书架与整页工具共用面板色。阅读页隐藏酒馆顶栏，不能沿用之前的展开状态。
-    const panelTop = library && !!(editorial?.home || editorial?.library?.expanded);
-    document.documentElement?.toggleAttribute('data-fq-panel-top', panelTop);
-    const reading = state.mode === 'immersive' && (library ? !panelTop : !document.body?.hasAttribute('data-fq-revealed'));
-    if (state.mode === 'native' || state.appearancePolicy === 'fusion' || (reading && state.background === 'native')) {
+    const reading = state.mode === 'immersive' && (library
+      ? !editorial?.home && !editorial?.library?.expanded
+      : !document.body?.hasAttribute('data-fq-revealed'));
+    const followHost = state.mode === 'native' || state.appearancePolicy === 'fusion' || (reading && state.background === 'native');
+    document.documentElement?.toggleAttribute('data-fq-panel-top', !followHost && !reading);
+    if (followHost) {
       if (!document.body) return this.restore();
       this.followHost();
       return;
@@ -115,16 +117,35 @@ export class NativeUIColorBridge {
     const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
     return a ? '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('') : null;
   }
-  refresh() {
+  resume() {
+    if (this.hostWatch) return this.scheduleSample();
+    if (!this.color || this.resumeFrame) return;
+    // 从后台或页面缓存恢复时，系统栏可能仍使用旧色，即使 DOM 里的值没变。
+    this.resumeFrame = requestAnimationFrame(() => {
+      this.resumeFrame = 0;
+      this.refresh(true);
+    });
+  }
+  refresh(reapply = false) {
     if (!this.color) return;
     this.observer.disconnect();
-    this.observer.observe(document.head, { childList: true });
-    let metas = [...document.querySelectorAll('meta[name="theme-color"]')];
-    if (!metas.length) {
-      this.ownMeta = document.createElement('meta');
+    const metas = [];
+    for (const meta of document.head.querySelectorAll('meta')) {
+      if (meta === this.ownMeta) continue;
+      // 酒馆可能先插入空标签，再补 name。只监听标签，不观察样式表或正文变化。
+      if (meta.name.toLowerCase() === 'theme-color') metas.push(meta);
+      else this.observer.observe(meta, { attributes: true, attributeFilter: ['name'] });
+    }
+    // 只有条件配色时，补一条无条件的后备色，避免切换明暗时回落到宿主主题。
+    if (!metas.some(meta => !meta.getAttribute('media'))) {
+      this.ownMeta ??= document.createElement('meta');
       this.ownMeta.name = 'theme-color';
-      document.head.append(this.ownMeta);
-      metas = [this.ownMeta];
+      this.ownMeta.removeAttribute('media');
+      if (this.ownMeta.parentNode !== document.head) document.head.append(this.ownMeta);
+      metas.push(this.ownMeta);
+    } else if (this.ownMeta) {
+      this.ownMeta.remove();
+      this.ownMeta = null;
     }
     for (const [meta] of this.original) if (!metas.includes(meta)) this.original.delete(meta);
     for (const meta of metas) {
@@ -134,9 +155,10 @@ export class NativeUIColorBridge {
       if (meta !== this.ownMeta && (!previous || now !== previous.applied)) {
         this.original.set(meta, { content: now, applied: this.color });
       } else if (previous) previous.applied = this.color;
-      if (now !== this.color) meta.setAttribute('content', this.color);
-      this.observer.observe(meta, { attributes: true, attributeFilter: ['content'] });
+      if (reapply || now !== this.color) meta.setAttribute('content', this.color);
+      this.observer.observe(meta, { attributes: true, attributeFilter: ['name', 'content', 'media'] });
     }
+    this.observer.observe(document.head, { childList: true });
   }
   restore() {
     document.documentElement?.removeAttribute('data-fq-panel-top');
@@ -144,6 +166,8 @@ export class NativeUIColorBridge {
     this.restoreMeta();
   }
   restoreMeta() {
+    if (this.resumeFrame) cancelAnimationFrame(this.resumeFrame);
+    this.resumeFrame = 0;
     this.color = null;
     this.observer.disconnect();
     for (const [meta, { content, applied }] of this.original) {

@@ -672,7 +672,15 @@ export class Reader {
     this.onNative('GENERATION_ENDED', () => this.generating(false));
     this.onNative('GENERATION_STOPPED', () => this.generating(false));
     window.addEventListener('pagehide', () => { this.capturePosition(); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); }, { signal });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.capturePosition(); this.flush(); this.flushChatData(this.chatKey).catch(() => {}); } else this.scheduleBackupCheck(); }, { signal });
+    window.addEventListener('pageshow', () => this.nativeUI.resume(), { signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        this.capturePosition(); this.flush(); this.flushChatData(this.chatKey).catch(() => {});
+      } else {
+        this.nativeUI.resume();
+        this.scheduleBackupCheck();
+      }
+    }, { signal });
     this.attribute(document.documentElement, 'data-fq-active', ''); this.attribute(document.body, 'data-fq-active', '');
     await this.migrateLegacyChatData().catch(() => {});
     this.activateBookPreset(false);
